@@ -1,0 +1,105 @@
+import { useState, type ReactNode } from "react";
+import { useBandmate } from "../bandmate/context";
+import { AI_MODELS } from "../core/ai/tools";
+import type { Quantize } from "../core/clock/clock";
+import { KNOBS } from "../core/intents/intents";
+import { getAiKey } from "../services/openrouter";
+import { speechSupported } from "../services/speech";
+import { useAppStore } from "../state/store";
+import { VocabularySettings } from "./VocabularySettings";
+
+const Opt = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="opt">
+    <span>{label}</span>
+    <span>{children}</span>
+  </div>
+);
+
+export function SettingsDrawer() {
+  const open = useAppStore((s) => s.settingsOpen);
+  if (!open) return null;
+  return <Drawer />;
+}
+
+function Drawer() {
+  const bandmate = useBandmate();
+  const s = useAppStore((st) => st.settings);
+  const midi = useAppStore((st) => st.midi);
+  const hasKey = useAppStore((st) => st.hasAiKey);
+  const [key, setKey] = useState(getAiKey());
+  const set = bandmate.updateSettings.bind(bandmate);
+  const knobOptions = [<option key={-1} value={-1}>nothing</option>, ...KNOBS.map((k, i) => <option key={k} value={i}>{k}</option>)];
+
+  return (
+    <aside id="settings" aria-label="Settings">
+      <div className="row">
+        <h2>Settings</h2>
+        <button onClick={() => useAppStore.setState({ settingsOpen: false })}>Close</button>
+      </div>
+
+      <h3>Vocabularies</h3>
+      <VocabularySettings />
+
+      <h3>Sound and timing</h3>
+      <Opt label="7th chords"><input type="checkbox" checked={s.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} /></Opt>
+      <Opt label="Chord changes land">
+        <select value={s.quant} onChange={(e) => set({ quant: e.target.value as Quantize })}>
+          <option value="none">right away</option>
+          <option value="beat">on the next beat</option>
+          <option value="bar">on the next bar</option>
+        </select>
+      </Opt>
+      <Opt label="App's own tempo (BPM)"><input type="number" min={40} max={220} value={s.bpm} onChange={(e) => set({ bpm: Number(e.target.value) })} /></Opt>
+      <Opt label="Metronome click"><input type="checkbox" checked={s.metro} onChange={(e) => set({ metro: e.target.checked })} /></Opt>
+      <Opt label="Mute browser sound"><input type="checkbox" checked={s.mute} onChange={(e) => set({ mute: e.target.checked })} /></Opt>
+      <p className="hint">Mute the browser sound when Logic is making the sound. If the MIDI port disappears, the browser sound comes back on by itself.</p>
+
+      <h3>Knobs (while holding a chord sign)</h3>
+      <Opt label="Raising / lowering controls"><select value={s.heightKnob} onChange={(e) => set({ heightKnob: Number(e.target.value) })}>{knobOptions}</select></Opt>
+      <Opt label="Tilting controls"><select value={s.tiltKnob} onChange={(e) => set({ tiltKnob: Number(e.target.value) })}>{knobOptions}</select></Opt>
+      <Opt label="Knob sensitivity"><input type="range" min={0.5} max={2} step={0.1} value={s.knobGain} onChange={(e) => set({ knobGain: Number(e.target.value) })} /></Opt>
+      <p className="hint">Knobs are sent on MIDI channel 16 (CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement). They latch when you let go, and move relative to where your hand comes back, so they never jump.</p>
+
+      <h3>Recognition</h3>
+      <Opt label="Hold before a sign counts"><><input type="number" min={0} max={1500} step={25} value={s.dwell} onChange={(e) => set({ dwell: Number(e.target.value) })} /> ms</></Opt>
+      <Opt label="Strictness"><><input type="range" min={0.6} max={2} step={0.1} value={s.strict} onChange={(e) => set({ strict: Number(e.target.value) })} /> <span className="kbd">{s.strict.toFixed(1)}</span></></Opt>
+      <p className="hint">Higher = fewer wrong triggers but more missed signs. A missed sign is just repeated; a wrong chord is heard by everyone.</p>
+      <Opt label="Ignore hands moving faster than"><><input type="number" min={0.5} max={20} step={0.5} value={s.motion} onChange={(e) => set({ motion: Number(e.target.value) })} /> palms/s</></Opt>
+      <p className="hint">Drumming hands move fast, signing hands pause, so fast frames are ignored.</p>
+
+      <h3>MIDI and Logic Pro</h3>
+      {!midi.supported && <p className="hint" style={{ color: "var(--bad)" }}>This browser has no Web MIDI. Use Chrome or Edge.</p>}
+      <Opt label="Send MIDI to">
+        <select value={s.midiOut} onChange={(e) => set({ midiOut: e.target.value })}>
+          <option value="">nothing (browser sound only)</option>
+          {s.midiOut && !midi.outputs.some((p) => p.name === s.midiOut) && <option value={s.midiOut}>{s.midiOut} (not connected)</option>}
+          {midi.outputs.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+        </select>
+      </Opt>
+      <Opt label="Follow the DAW's clock from">
+        <select value={s.clockIn} onChange={(e) => set({ clockIn: e.target.value })}>
+          <option value="auto">auto (a port named "Bandmate Clock")</option>
+          <option value="">nothing (app's own clock)</option>
+          {midi.inputs.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+        </select>
+      </Opt>
+      <p className="hint">
+        {midi.clockName ? `Clock input: ${midi.clockName}. ${midi.following ? `Following Logic at ${midi.bpm} BPM.` : "Logic isn't playing, so the app uses its own clock (tap tempo with T)."}` : "No clock input: the app uses its own clock (tap tempo with T)."}
+      </p>
+      <p className="hint">On the Mac: send to the <b>Bandmate</b> IAC bus, and have Logic send MIDI clock to the <b>Bandmate Clock</b> bus. Setup: docs/logic-integration.md.</p>
+
+      <h3>AI bandmate (Kazoo)</h3>
+      <Opt label="OpenRouter API key">
+        <input type="password" placeholder="sk-or-…" autoComplete="off" style={{ width: 200 }} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => key !== getAiKey() && bandmate.setAiKey(key)} />
+      </Opt>
+      <p className="hint">{hasKey ? "A key is saved in this browser." : "No key yet: simple commands still work."}</p>
+      <Opt label="Model">
+        <select value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })}>
+          {AI_MODELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </Opt>
+      <p className="hint">Simple commands (stop, louder, chord four, bring in the shaker, tempo 100…) work without a key and never leave this computer. Anything else is sent as text to OpenRouter. The key is stored only in this browser. At most one AI request every 2 seconds and 300 per session; set a spending limit on the key at openrouter.ai as well.</p>
+      <p className="hint">{speechSupported ? "🎤 Talk uses the browser's speech recognition, which sends the audio to Google (Chrome) or Microsoft (Edge) to transcribe. A fully local wake word is planned." : "This browser has no speech recognition: type commands instead, or use Chrome or Edge."}</p>
+    </aside>
+  );
+}
