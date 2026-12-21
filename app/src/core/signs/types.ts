@@ -18,6 +18,8 @@ export interface Variant {
 export interface Sign {
   id: string;
   name: string;
+  /** Names it had before, which Kazoo still understands. */
+  aliases?: string[];
   intent: Intent;
   variants: Variant[];
 }

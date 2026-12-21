@@ -115,7 +115,8 @@ function SignEditor({ sign }: { sign: Sign }) {
       {!isRest && (
         <div className="row">
           <label>Plays</label>
-          <select value={intentIndex(sign.intent)} onChange={(e) => bandmate.updateSign(sign.id, { intent: INTENT_CHOICES[Number(e.target.value)].intent })}>
+          <select value={intentIndex(sign.intent)} onChange={(e) => Number(e.target.value) >= 0 && bandmate.updateSign(sign.id, { intent: INTENT_CHOICES[Number(e.target.value)].intent })}>
+            {intentIndex(sign.intent) < 0 && <option value={-1}>{describeIntent(sign.intent)}</option>}
             {INTENT_CHOICES.map((c, i) => <option key={c.label} value={i}>{c.label}</option>)}
           </select>
         </div>

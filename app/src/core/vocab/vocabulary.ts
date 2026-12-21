@@ -19,7 +19,7 @@ export interface Library {
 /** File format of signs (shared with the earlier test page's "Save to file"). */
 export interface SignsFile {
   version: number;
-  signs: { id: string; name: string; intent: Intent; variants?: Sign["variants"] }[];
+  signs: { id: string; name: string; aliases?: string[]; intent: Intent; variants?: Sign["variants"] }[];
   kind?: "bandmate-vocabulary";
   name?: string;
 }
@@ -49,6 +49,7 @@ export function parseSigns(json: unknown): { signs: Sign[]; reRecord: boolean } 
   const signs = f.signs.map((s) => ({
     id: s.id,
     name: s.name,
+    ...(s.aliases?.length ? { aliases: s.aliases } : {}),
     intent: s.intent,
     variants: !old && s.variants?.length ? s.variants : [{ id: "v1", samples: [] }],
   }));

@@ -1,9 +1,11 @@
 // Common spoken/typed commands handled locally: no network, no cost, no delay.
+import type { Sign } from "../signs/types";
+import { patternIn } from "./patternWords";
 import { findProgression } from "./progressionWords";
+import { findSignCommand } from "./signWords";
 import type { ToolCall } from "./tools";
 
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
-const PATTERN_WORDS: [string, string][] = [["shaker", "shaker"], ["cong", "congas"], ["bass", "bassGroove"], ["arp", "arp"], ["rhythm", "all"]];
 
 const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{ name, args }];
 
@@ -18,9 +20,11 @@ const METER_WORDS: [RegExp, string][] = [
 const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|and|on|over|under|top|of|chords?|makes|sense|everything|music)\b/g;
 const onlyFiller = (t: string) => !t.replace(FILLER, " ").trim();
 
-/** The tool calls for a command, or null when it needs the AI. */
-export function localRoute(raw: string): ToolCall[] | null {
+/** The tool calls for a command, or null when it needs the AI. `signs` are the ones it may talk about. */
+export function localRoute(raw: string, signs: readonly Sign[] = []): ToolCall[] | null {
   const t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const sign = findSignCommand(t, signs);
+  if (sign) return [sign];
   // Before time signatures: "one three four" is three chords, not 3/4.
   const progression = findProgression(t);
   if (!progression) return routeMeter(t);
@@ -42,10 +46,10 @@ function routeMeter(t: string): ToolCall[] | null {
 }
 
 function routeWords(t: string): ToolCall[] | null {
-  const pat = PATTERN_WORDS.find(([w]) => t.includes(w));
+  const pat = patternIn(t);
   if (pat) {
-    if (/\b(stop|drop|kill|cut|lose|no more|without)\b/.test(t)) return one("rhythm", { pattern: pat[1], on: false });
-    if (/\b(start|play|bring in|add|give me|go|on)\b/.test(t) && pat[1] !== "all") return one("rhythm", { pattern: pat[1], on: true });
+    if (/\b(stop|drop|kill|cut|lose|no more|without)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
+    if (/\b(start|play|bring in|add|give me|go|on)\b/.test(t) && pat !== "all") return one("rhythm", { pattern: pat, on: true });
   }
   if (/^ (stop|stop all|stop everything|panic|kill it|kill everything|everybody stop) $/.test(t)) return one("stop_all");
   if (/^ (undo|undo that|undo it|go back|take that back|put it back|revert|revert that|never mind|nevermind) $/.test(t)) return one("undo");

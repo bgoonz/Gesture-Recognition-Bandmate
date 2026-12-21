@@ -3,7 +3,7 @@
 import type { ProgressionName } from "../music/progression";
 import type { ToolCall } from "./tools";
 
-const DEGREE: Record<string, number> = {
+export const DEGREE: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7,
   "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7,
 };

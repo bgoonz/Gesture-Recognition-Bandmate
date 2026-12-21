@@ -33,14 +33,19 @@ const fn = (name: string, description: string, properties: object = {}, required
   function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
 });
 
+export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing"] as const;
+export type SignAction = (typeof SIGN_ACTIONS)[number];
+
+const CHORDS = {
+  type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
+  items: { type: "object", properties: { degree: { type: "integer", minimum: 1, maximum: 7 }, bars: { type: "integer", minimum: 1, maximum: MAX_BARS_PER_CHORD } }, required: ["degree"], additionalProperties: false },
+};
+
 export const TOOLS: ToolDef[] = [
   fn("set_chord", "Hold ONE chord of the current key, by scale degree (1 = I ... 7 = VII). Ends a progression. Never call it several times in a row: use play_progression for more than one chord.", { degree: { type: "integer", minimum: 1, maximum: 7 } }, ["degree"]),
   fn("play_progression", "Loop a chord progression, changing chord on bar lines in the current time signature, from the next bar until stopped. It layers with the rhythms; bass and arpeggio follow it. Give either chords or a name; with neither, the app picks a common one.",
     {
-      chords: {
-        type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
-        items: { type: "object", properties: { degree: { type: "integer", minimum: 1, maximum: 7 }, bars: { type: "integer", minimum: 1, maximum: MAX_BARS_PER_CHORD } }, required: ["degree"], additionalProperties: false },
-      },
+      chords: CHORDS,
       name: { type: "string", enum: PROGRESSION_NAMES },
     }),
   fn("stop_progression", "Stop the chord progression and its chords on the next bar. Rhythms keep playing."),
@@ -55,7 +60,18 @@ export const TOOLS: ToolDef[] = [
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo in BPM (when the DAW sends its clock, the DAW's tempo wins).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
   fn("stop_all", "Panic: stop every sound immediately."),
-  fn("undo", "Undo Kazoo's last change: put the chord, drone, rhythms, knobs and settings back the way they were before it."),
+  fn("rename_sign", "Give one of the user's recorded hand signs a new name. Its old names keep working.", { sign: { type: "string", description: "the sign's current name" }, name: { type: "string" } }, ["sign", "name"]),
+  fn("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; give pattern, degree, scene, chords or name when the action needs them.",
+    {
+      sign: { type: "string", description: "the sign's name" },
+      action: { type: "string", enum: SIGN_ACTIONS },
+      pattern: { type: "string", enum: PATTERN_IDS },
+      degree: { type: "integer", minimum: 1, maximum: 7 },
+      scene: { type: "integer", minimum: 1, maximum: 8 },
+      chords: CHORDS,
+      name: { type: "string", enum: PROGRESSION_NAMES },
+    }, ["sign", "action"]),
+  fn("undo", "Undo Kazoo's last change: put the chord, drone, rhythms, knobs, settings and signs back the way they were before it."),
   fn("change_setting", `Change an app setting. Settings: ${Object.entries(SETTING_NAMES).map(([k, v]) => `${k}: ${v}`).join("; ")}.`,
     { setting: { type: "string", enum: Object.keys(SETTING_NAMES) }, value: { type: "string", description: "the new value, as text (numbers and true/false too)" } }, ["setting", "value"]),
 ];
@@ -66,7 +82,7 @@ If asked for a chord progression without the chords, choose one that fits the ke
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
-Things you cannot do: teach or record hand signs (that's the Train tab), write new melodies or sounds, change the DAW's own tempo, or anything outside this app.
+Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), write new melodies or sounds, change the DAW's own tempo, or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;
 

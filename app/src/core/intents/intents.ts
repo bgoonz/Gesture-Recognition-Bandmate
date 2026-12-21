@@ -1,5 +1,6 @@
 // What a sign (or a pad, a key, or Kazoo) can do. One list feeds the Train menu, the cheat
 // sheet, the Play table and the AI tools.
+import { NAMED_PROGRESSIONS, type Progression } from "../music/progression";
 import { ROMAN } from "../music/theory";
 
 export const PATTERN_IDS = ["shaker", "congas", "bassGroove", "arp"] as const;
@@ -13,9 +14,15 @@ export type Intent =
   | { type: "SET_SCENE"; scene: number }
   | { type: "RHYTHM_TOGGLE"; pattern: PatternId }
   | { type: "RHYTHM_STOP" }
+  | { type: "PROGRESSION_TOGGLE"; progression: Progression }
   | { type: "NONE" };
 
 export const PATTERN_LABELS: Record<PatternId, string> = { shaker: "Shaker", congas: "Congas", bassGroove: "Bass groove", arp: "Arpeggio" };
+
+/** "I V VI IV"; a chord held for several bars shows as "I×4". */
+export function romanProgression(p: Progression, numeral = (degree: number): string => ROMAN[degree]): string {
+  return p.map((s) => numeral(s.degree) + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
+}
 
 export const INTENT_CHOICES: { label: string; intent: Intent }[] = [
   ...ROMAN.map((r, i) => ({ label: `Chord ${r}`, intent: { type: "SET_CHORD", degree: i } as Intent })),
@@ -23,6 +30,7 @@ export const INTENT_CHOICES: { label: string; intent: Intent }[] = [
   { label: "Drone on/off", intent: { type: "DRONE_TOGGLE" } },
   { label: "Stop all (panic)", intent: { type: "STOP_ALL" } },
   ...PATTERN_IDS.map((p) => ({ label: `Rhythm on/off: ${PATTERN_LABELS[p]}`, intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })),
+  ...Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Chord loop on/off: ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })),
   { label: "Stop all rhythms", intent: { type: "RHYTHM_STOP" } },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Song section / scene ${n} (DAW)`, intent: { type: "SET_SCENE", scene: n } as Intent })),
 ];
@@ -51,6 +59,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return `scene ${intent.scene} (DAW)`;
     case "RHYTHM_TOGGLE":
       return `rhythm on/off: ${PATTERN_LABELS[intent.pattern].toLowerCase()}`;
+    case "PROGRESSION_TOGGLE":
+      return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "RHYTHM_STOP":
       return "stop rhythms";
     case "NONE":

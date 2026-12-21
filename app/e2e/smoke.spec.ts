@@ -62,7 +62,7 @@ test("starts camera and sound with the fake webcam and runs without errors", asy
 
   // A key press plays a chord through the scheduler and shows up in the MIDI log.
   await page.keyboard.press("1");
-  await expect(page.locator(".log")).toContainText("Note On", { timeout: 5000 });
+  await expect(page.locator("#log")).toContainText("Note On", { timeout: 5000 });
   await page.keyboard.press("Escape");
 
   expect(problems).toEqual([]);

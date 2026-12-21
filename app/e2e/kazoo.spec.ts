@@ -42,3 +42,23 @@ test("layers a looping chord progression over congas in 6/8, and undoes it", asy
   await expect(caption).toContainText("✓ Congas now playing in 6/8", { timeout: 10_000 });
   expect(problems).toEqual([]);
 });
+
+test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("button", { name: "+ New sign" }).click();
+  const row = page.locator("#signList tr").nth(1);
+  await expect(row).toContainText("Sign 1");
+
+  await say("Kazoo, sign one is called position one");
+  await expect(row).toContainText("Position one");
+  await say("Kazoo, play a two five one");
+  await say("Kazoo, put that on position one");
+  await expect(row).toContainText("chord loop on/off: II V I");
+  await say("Kazoo, sign one should turn the congas on and off"); // the old name still works
+  await expect(row).toContainText("rhythm on/off: congas");
+  await say("Kazoo, undo");
+  await expect(row).toContainText("chord loop on/off: II V I");
+});

@@ -55,13 +55,16 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "congas in 6/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4 and 6/8 version) |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
+| "sign one is called position one", "rename sign two to chorus" | Renames a sign you've recorded. The old name keeps working |
+| "position one should turn the congas on and off", "put a two five one on sign two" | Changes what a sign does. Rhythms, the drone and chord loops become on/off |
+| "put that on sign two" | Gives the sign the last thing Kazoo added |
 | "undo", "go back", "never mind" | Puts back what Kazoo last changed (chord, drone, rhythms, time signature, knobs, settings). Say it again to go back further |
 
 Those simple commands **don't need the OpenRouter key**. Once Kazoo has the words, they work **instantly and for free**: Bandmate understands them by itself, with no AI. Each thing Kazoo does also shows in the MIDI log with a ✦.
 
 Anything else ("make tilt control space", "shorter hold time", "put it in E minor and turn on seventh chords") goes to an AI model, which picks from the same list of things Bandmate can do. For that you need an **OpenRouter key** (below). Kazoo can change: the key, the tempo, any knob, which knobs height and tilt control, knob sensitivity, hold time, strictness, the motion limit, when chord changes land, 7th chords, the metronome, and muting the browser sound.
 
-Kazoo **can't** teach or record signs (that's Train), write brand-new melodies yet, or change Logic's own tempo.
+Kazoo **can't** record new signs (that's Train; it can rename and reassign the ones you have), write brand-new melodies yet, or change Logic's own tempo.
 
 A **stop always wins**: if you say "stop" while Kazoo is still thinking about an earlier request, the earlier one is cancelled so it can't start music after you stopped.
 

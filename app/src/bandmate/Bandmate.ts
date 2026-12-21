@@ -4,7 +4,7 @@
 import { Assistant } from "../core/ai/assistant";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
-import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
+import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { BandmateMidiEngine } from "../core/midi/engine";
@@ -26,6 +26,7 @@ import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously } from "../services/speech";
+import { renameSign } from "../core/signs/names";
 import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
 import { WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
@@ -52,6 +53,8 @@ export class Bandmate {
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
   private undoStack: Snapshot[] = [];
   private undid = false;
+  /** The last thing Kazoo added, for "put that on sign two". */
+  lastAdded: Intent | null = null;
   private kazooEntries: KazooLogEntry[] = [];
   private kazooId = 0;
   private kazooTimer: ReturnType<typeof setTimeout> | undefined;
@@ -166,6 +169,7 @@ export class Bandmate {
       model: () => this.settings.aiModel,
       execute: (name, args) => executeTool(this, name, args),
       state: () => aiState(this),
+      signs: () => this.signs,
       onEvent: ({ kind, text }) => {
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
@@ -446,6 +450,10 @@ export class Bandmate {
       case "RHYTHM_TOGGLE":
         this.player.toggle(intent.pattern);
         break;
+      case "PROGRESSION_TOGGLE":
+        if (sameProgression(intent.progression, this.progression.current)) this.progression.stopAtBar();
+        else this.progression.start(intent.progression);
+        break;
       case "RHYTHM_STOP":
         this.player.stopAllAtBar();
         break;
@@ -475,7 +483,7 @@ export class Bandmate {
 
   /** "I V vi IV" in the current key; a chord held for several bars shows as "I×4". */
   describeProgression(p: Progression) {
-    return p.map((s) => this.engine.chordFor(s.degree).numeral + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
+    return romanProgression(p, (d) => this.engine.chordFor(d).numeral);
   }
 
   panic() {
@@ -604,6 +612,11 @@ export class Bandmate {
 
   updateSign(id: string, patch: Partial<Pick<Sign, "name" | "intent">>) {
     this.commitSigns(this.signs.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }
+
+  /** Throws if another sign has that name. */
+  renameSign(id: string, name: string) {
+    this.commitSigns(renameSign(this.signs, id, name));
   }
 
   /** Delete a sign; for "just playing", clear its samples instead. */
@@ -798,9 +811,15 @@ export class Bandmate {
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
+    const signs = this.signs.map(({ id, name, aliases, intent }) => ({ id, name, aliases, intent }));
     void this.assistant.ask(text).then(() => {
-      if (this.undid) this.undid = false; // an undo is not itself undoable
-      else if (!sameSnapshot(before, this.snapshot())) this.undoStack = [...this.undoStack, before].slice(-20);
+      if (this.undid) {
+        this.undid = false; // an undo is not itself undoable
+        return;
+      }
+      // Only signs this command changed, so undo never reverts an edit made by hand since.
+      const changed = signs.filter((b) => this.signs.some((s) => s.id === b.id && (s.name !== b.name || !sameIntent(s.intent, b.intent))));
+      if (changed.length || !sameSnapshot(before, this.snapshot())) this.undoStack = [...this.undoStack, { ...before, signs: changed }].slice(-20);
     });
   }
 
@@ -812,6 +831,7 @@ export class Bandmate {
       progression: this.progression.current,
       drone: this.droneOn,
       rhythms: this.player.list(),
+      signs: [],
     };
   }
 
@@ -830,6 +850,10 @@ export class Bandmate {
     else if (this.progression.current || s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
     if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
     for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
+    if (s.signs.length) {
+      this.commitSigns(this.signs.map((x) => ({ ...x, ...s.signs.find((b) => b.id === x.id) })));
+      if (sameSnapshot({ ...s, signs: [] }, this.snapshot())) return s.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`).join("; ");
+    }
     this.expectConfirmation();
     return "put back the way it was";
   }
@@ -1136,6 +1160,8 @@ interface Snapshot {
   progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
+  /** Signs the command renamed or reassigned, as they were. */
+  signs: Pick<Sign, "id" | "name" | "aliases" | "intent">[];
 }
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);

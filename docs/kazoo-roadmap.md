@@ -50,7 +50,7 @@ Other signs while a loop plays: rhythm, drone and scene signs act on their own l
 
 **Signs that control what Kazoo added**
 
-- "Kazoo, put that on this sign": binds the last thing Kazoo made (progression, part, section) to a sign shown next. Needs a new intent type for saved layers.
+- "Kazoo, put that on sign two" (built). Later also "on this sign", meaning the one being shown.
 - Signs to mute or bring back a layer, or go to a saved section.
 - Option: height and tilt steer the layer added last instead of the two fixed knobs.
 
@@ -58,7 +58,9 @@ Other signs while a loop plays: rhythm, drone and scene signs act on their own l
 
 **Easy and Advanced settings.** Easy: key, tempo, time signature, when changes land, Kazoo on/off. Everything else is Advanced and collapsed. Every setting has a default that works untouched.
 
-**Chat about settings (Train and Settings, never Play).** A typed or spoken conversation with Kazoo, which is given every setting's name, meaning, range and current value from one settings catalog (the same one the AI tools and the Advanced panel use). "It keeps firing by accident" becomes proposed changes, applied at once and shown as old value → new value with Undo. It changes settings only through that checked catalog, never free-form.
+**No separate settings mode (Bryan, Dec 21).** Kazoo is one voice for everything: music, settings and signs. "It keeps firing by accident" said to Kazoo changes the right setting, shows old value → new value, and can be undone. The typed box in Train is the same Kazoo, for noisy rooms.
+
+**Signs by name (built Dec 21).** "Sign one is called position one" renames a sign, and its old name keeps working. "Position one should turn the congas on and off", "put a two five one on sign two" and "put that on sign two" (the last thing Kazoo added) change what a sign does. All of it works without the AI and can be undone.
 
 ## The plan
 
@@ -81,7 +83,7 @@ Each stage ships on its own. Order is by what Bryan hit first.
 
 ### Stage 3: see what Kazoo can do (Train only, never Play)
 
-- The settings chat and the Easy/Advanced split described above. The typed box is this chat.
+- The Easy/Advanced settings split described above.
 - A Kazoo panel in Train: a typed box (for noisy rooms and blocked mics), example chips that run when clicked and change with what's playing, and the last few exchanges with an Undo button.
 - "Kazoo, what can I say?" opens a one-screen command sheet, grouped like the manual.
 - Captions on the video in the performance text size, staying until the change is actually playing.
@@ -105,7 +107,7 @@ Each stage ships on its own. Order is by what Bryan hit first.
 
 ### Stage 6: signs and Kazoo together
 
-- "Add my chords", swap a slot, binding a layer to a sign, layer mute signs, sections, and changes over time, as described above.
+- "Add my chords", swap a slot, "on this sign", layer mute signs, sections, and changes over time, as described above.
 
 ### Stage 7: later
 

@@ -1,5 +1,6 @@
 // Kazoo: local router first, then an LLM that may only call the preset tools.
 // The network call is injected (services/openrouter.ts), so this runs in tests without one.
+import type { Sign } from "../signs/types";
 import { localRoute } from "./router";
 import { SYSTEM_PROMPT, TOOLS, type ToolDef } from "./tools";
 
@@ -21,6 +22,8 @@ export interface AssistantDeps {
   model: () => string;
   execute: (name: string, args: Record<string, unknown>) => string;
   state: () => object;
+  /** The signs a command may name. */
+  signs?: () => readonly Sign[];
   onEvent: (e: AssistantEvent) => void;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
@@ -44,7 +47,7 @@ export class Assistant {
   /** Handle one request (typed or spoken). Returns the reply. */
   async ask(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
-    const routed = localRoute(text);
+    const routed = localRoute(text, this.d.signs?.());
     this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
     if (!this.d.hasKey()) return this.say("For that I need the AI: add an OpenRouter key in Settings → AI bandmate.");

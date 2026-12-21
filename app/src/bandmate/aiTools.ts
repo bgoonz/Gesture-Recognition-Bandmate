@@ -1,9 +1,11 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
-import type { SettingName } from "../core/ai/tools";
-import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../core/intents/intents";
-import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type ProgressionName } from "../core/music/progression";
+import type { SettingName, SignAction } from "../core/ai/tools";
+import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
+import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { isMeter } from "../core/music/meter";
+import { findSign } from "../core/signs/names";
+import { REST_ID, type Sign } from "../core/signs/types";
 import type { Settings } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
@@ -34,7 +36,74 @@ const SETTING_PATCH: Record<SettingName, (v: unknown) => Partial<Settings>> = {
   mute_browser_sound: (v) => ({ mute: bool(v) }),
 };
 
+/** The progression in a tool's arguments, or null when they don't say. */
+function namedOrGiven(app: Bandmate, a: Record<string, unknown>): Progression | null {
+  if (a.chords !== undefined) return parseProgression(a.chords);
+  if (a.name === undefined) return null;
+  if (!PROGRESSION_NAMES.includes(a.name as ProgressionName)) throw new Error(`no progression named ${a.name}`);
+  return NAMED_PROGRESSIONS[a.name as ProgressionName][app.settings.mode];
+}
+
+function signNamed(app: Bandmate, name: unknown): Sign {
+  const sign = findSign(app.signs, String(name));
+  if (sign) return sign;
+  const names = app.signs.filter((s) => s.id !== REST_ID).map((s) => s.name);
+  throw new Error(names.length ? `no sign called ${name}; you have ${names.join(", ")}` : "no signs yet: teach one in Train first");
+}
+
+/** What a tool call adds, as something a sign can do: for "put that on sign two". */
+function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Intent | null {
+  switch (name) {
+    case "set_chord": return { type: "SET_CHORD", degree: Number(a.degree) - 1 };
+    case "chord_off": return { type: "CHORD_OFF" };
+    case "drone": return { type: "DRONE_TOGGLE" };
+    case "rhythm": return a.pattern === "all" ? { type: "RHYTHM_STOP" } : { type: "RHYTHM_TOGGLE", pattern: a.pattern as PatternId };
+    case "play_progression": return app.progression.current && { type: "PROGRESSION_TOGGLE", progression: app.progression.current };
+    case "launch_scene": return { type: "SET_SCENE", scene: Number(a.scene) };
+    default: return null;
+  }
+}
+
+function signIntent(app: Bandmate, a: Record<string, unknown>): Intent {
+  const whole = (v: unknown, max: number, what: string) => {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`say which ${what}, 1 to ${max}`);
+    return n;
+  };
+  switch (a.action as SignAction) {
+    case "last_change":
+      if (!app.lastAdded) throw new Error("I haven't added anything yet to put on a sign");
+      return app.lastAdded;
+    case "chord": return { type: "SET_CHORD", degree: whole(a.degree, 7, "chord") - 1 };
+    case "chord_off": return { type: "CHORD_OFF" };
+    case "drone": return { type: "DRONE_TOGGLE" };
+    case "stop_rhythms": return { type: "RHYTHM_STOP" };
+    case "scene": return { type: "SET_SCENE", scene: whole(a.scene, 8, "scene") };
+    case "stop_all": return { type: "STOP_ALL" };
+    case "nothing": return { type: "NONE" };
+    case "rhythm": {
+      // Just "the rhythm" means the one that's playing.
+      const playing = app.player.list();
+      const pattern = (a.pattern ?? (playing.length === 1 ? playing[0] : undefined)) as PatternId;
+      if (!PATTERN_IDS.includes(pattern)) throw new Error("say which rhythm: shaker, congas, bass or arpeggio");
+      return { type: "RHYTHM_TOGGLE", pattern };
+    }
+    case "progression": {
+      const p = namedOrGiven(app, a) ?? app.progression.current;
+      if (!p) throw new Error("say which chords, for example one four five");
+      return { type: "PROGRESSION_TOGGLE", progression: p };
+    }
+  }
+  throw new Error(`a sign can't do ${a.action}`);
+}
+
 export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
+  const result = runTool(app, name, a);
+  app.lastAdded = addedBy(app, name, a) ?? app.lastAdded;
+  return result;
+}
+
+function runTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
   switch (name) {
     case "set_chord": {
       const degree = Math.round(num(a.degree)) - 1;
@@ -44,8 +113,7 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
     }
     case "play_progression": {
       const { mode } = app.settings;
-      if (a.name !== undefined && !PROGRESSION_NAMES.includes(a.name as ProgressionName)) throw new Error(`no progression named ${a.name}`);
-      const p = a.chords !== undefined ? parseProgression(a.chords) : a.name ? NAMED_PROGRESSIONS[a.name as ProgressionName][mode] : pickProgression(mode, app.progression.current);
+      const p = namedOrGiven(app, a) ?? pickProgression(mode, app.progression.current);
       app.playProgression(p, "Kazoo");
       app.expectConfirmation();
       return `${app.describeProgression(p)} from the next bar`;
@@ -105,6 +173,18 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
     case "set_tempo":
       app.updateSettings({ bpm: num(a.bpm) });
       return `tempo ${app.settings.bpm}${app.clock.following ? " (the DAW's clock is in charge while it plays)" : ""}`;
+    case "rename_sign": {
+      const sign = signNamed(app, a.sign);
+      const spoken = String(a.name ?? "").trim();
+      app.renameSign(sign.id, spoken.charAt(0).toUpperCase() + spoken.slice(1));
+      return `${sign.name} is now called ${signNamed(app, spoken).name}`;
+    }
+    case "assign_sign": {
+      const sign = signNamed(app, a.sign);
+      const intent = signIntent(app, a);
+      app.updateSign(sign.id, { intent });
+      return `${sign.name}: ${describeIntent(intent)} (was ${describeIntent(sign.intent)})`;
+    }
     case "undo":
       return app.undoKazoo();
     case "stop_all":
@@ -140,6 +220,6 @@ export function aiState(app: Bandmate) {
       height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
       knob_sensitivity: s.knobGain, chord_changes_land: s.quant, seventh_chords: s.sevenths, metronome: s.metro, mute_browser_sound: s.mute,
     },
-    signs: app.trained().map((x) => `${x.name}: ${describeIntent(x.intent)}`),
+    signs: app.signs.filter((x) => x.id !== REST_ID).map((x) => `${x.name}: ${describeIntent(x.intent)}`),
   };
 }
