@@ -9,7 +9,7 @@ Everything that listens runs on the laptop for free, and the AI is called only w
 - **Always on, local, free:** voice detection and a custom wake word (the bandmate’s name). Nothing else is transcribed and no audio leaves the laptop.
 - **After the name, local and free:** a few seconds of speech-to-text, then a simple command router. Stop, louder, quieter, next section, tempo and key changes never touch the AI.
 - **Only creative asks go to the AI:** “play a funky bass line in D minor” becomes one short request. The AI returns a small pattern in a music notation, not audio and not code to run.
-- **The app turns that pattern into MIDI** on the channels from the Ableton MIDI contract, landing on the next bar. Ableton (or Surge XT on Bryan’s machine) makes the sound.
+- **The app turns that pattern into MIDI** on the channels from the MIDI contract (logic-integration.md), landing on the next bar. Logic Pro on the drummer’s Mac (or Surge XT on Bryan’s machine) makes the sound.
 - **Stop never waits on the AI or the network:** a spoken stop, a foot switch and an on-screen panic button all cut sound locally in well under half a second.
 
 ## How it fits together
@@ -24,7 +24,7 @@ AI endpoint · Haiku 5.5, paid\
 Check pattern · parse, then cache\
 Foot switch · hard stop\
 MIDI engine · next bar, ch 5, 6, 10\
-Ableton Live · makes the sound\
+Logic Pro · makes the sound\
 creative ask\
 stop, louder, next section\
 Kazoo, stop
@@ -70,7 +70,7 @@ While an AI request is in flight, a stop also cancels it, so a late reply can’
 
 The AI returns a short JSON “pattern spec” whose note lines use Strudel’s mini-notation. The app checks it and turns it into MIDI. The AI never returns code that runs.
 
-Strudel (the browser version of TidalCycles) is the live-coding language that fits best. Its mini-notation is compact, LLMs already write it well, and projects already pair it with LLMs ([apfelstrudel](https://github.com/rcarmo/apfelstrudel), [live-coding MCP server](https://glama.ai/mcp/servers/williamzujkowski/live-coding-music-mcp/schema)). Sonic Pi, SuperCollider and full Strudel programs were ruled out as the AI’s output because running AI-written code live is risky and its timing would fight Ableton’s clock.
+Strudel (the browser version of TidalCycles) is the live-coding language that fits best. Its mini-notation is compact, LLMs already write it well, and projects already pair it with LLMs ([apfelstrudel](https://github.com/rcarmo/apfelstrudel), [live-coding MCP server](https://glama.ai/mcp/servers/williamzujkowski/live-coding-music-mcp/schema)). Sonic Pi, SuperCollider and full Strudel programs were ruled out as the AI’s output because running AI-written code live is risky and its timing would fight the DAW’s clock.
 
 Example reply to “*Kazoo*, give me a funky bass line, kind of sparse”:
 
@@ -90,7 +90,7 @@ Why this shape:
 - **Small.** About 100 output tokens, so replies are fast and cheap.
 - **Safe.** The app parses it with Strudel’s own mini-notation parser and rejects anything that does not parse or is out of range. Nothing is executed.
 - **Musical context in, not out.** The app sends the current key, tempo, chord and section with each request, so the AI writes parts that fit the song.
-- **Fits the MIDI contract.** `part` maps to a channel. Nothing in Ableton changes.
+- **Fits the MIDI contract.** `part` maps to a channel. Nothing in Logic changes.
 
 ## AI endpoint and cost controls
 
@@ -119,10 +119,10 @@ Rough cost per request, assuming about 2,000 input tokens (instructions, example
 
 ## MIDI engine and timing
 
-The AI’s pattern plays through the same `AbletonMidiEngine` the gestures use, so Ableton set-up barely changes.
+The AI’s pattern plays through the same `BandmateMidiEngine` the gestures use, so the Logic setup barely changes.
 
-- **New channels for AI parts.** Proposed: ch 5 = AI bass line, ch 6 = AI melody or riff, ch 10 = AI percussion. Each gets one MIDI track in the Live set, like the Pad and Bass tracks.
-- **Loops, locked to the bar.** A pattern loops for its `bars` length. New patterns start on the next bar boundary from Live’s clock (the `Bandmate Clock` port), so a reply that lands mid-bar waits.
+- **New channels for AI parts.** Proposed: ch 5 = AI bass line, ch 6 = AI melody or riff, ch 10 = AI percussion. Each gets one instrument track in the Logic template, like the Pad and Bass tracks.
+- **Loops, locked to the bar.** A pattern loops for its `bars` length. New patterns start on the next bar boundary from Logic’s clock (the `Bandmate Clock` IAC bus), so a reply that lands mid-bar waits.
 - **Latency budget.** Name to new music is roughly speech-to-text (well under a second) plus the AI reply (about 1 to 2 seconds for a short reply). Starting on the next bar hides most of that, and the earcon tells you it’s coming.
 - **The gestures still win.** A chord sign changes the chord, and AI parts follow it by transposing to the current chord where the pattern allows.
 - **One owner per channel.** Pad, keys, bass and drone stay with the gestures (ch 1 to 4). The AI only writes ch 5, 6 and 10, so the two never fight.

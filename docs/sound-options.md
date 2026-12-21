@@ -2,6 +2,13 @@
 
 Research notes, December 2026. Goal: when the drummer throws a hand sign, what comes out of the speakers should sound like a produced record, not a General MIDI sound font.
 
+> **Update (2026-12-21):** the project now targets **Logic Pro** on the drummer's Mac. See
+> [logic-integration.md](logic-integration.md). The "brain + voice" split below still holds,
+> and most of this page (free instruments, the live-coding comparison, similar projects)
+> still applies. The Ableton-specific and Windows-routing details are kept for reference.
+> On the Mac, MIDI routing uses the built-in IAC Driver, and Logic's own instruments
+> (Alchemy, Studio Piano/Bass/Strings, Sample Alchemy) cover most needs for free.
+
 ## TL;DR recommendation
 
 **Split the app in two: the gesture app is the *brain*, a real instrument host is the *voice*.**

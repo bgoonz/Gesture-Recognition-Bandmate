@@ -2,7 +2,7 @@
 
 December 2026. A long list of features that other gesture-music projects have, and whether the bandmate should have them. Bryan decides each one; the **Decision** column is filled in as we go.
 
-Decision values: **MVP** (build in the first version), **Later** (keep on the roadmap), **Skip**, **Already planned** (covered by the Ableton MIDI contract in [ableton-integration.md](ableton-integration.md)).
+Decision values: **MVP** (build in the first version), **Later** (keep on the roadmap), **Skip**, **Already planned** (covered by the MIDI contract in [logic-integration.md](logic-integration.md); the target DAW is Logic Pro).
 
 ## Where the ideas came from
 
@@ -47,14 +47,14 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 | B1 | **Chord editor** (piano roll) per sign, saved with the song | AirChords | Pick exact voicings without code | **Later** |
 | B2 | **Continuous controls**: hand height or pinch → filter, intensity, reverb | airsynth, CamMIDI, Handmate | Swells and builds, not just on/off | **MVP, Bryan's version**: the sign picks the chord, and *how high the hand holds it* sets intensity/volume (raise the 1-finger sign higher = bigger swell). Height tracks while the sign is held, sent as the intensity macro (CC 20). No separate knob gesture. **Latching:** when the hand drops back to the drums, intensity stays where it was. To change it again, show the current chord's sign again (it doesn't re-attack the chord) and move it up or down. Moves are *relative* to where the hand reappears, so the level never jumps (like "soft takeover" on MIDI controllers). |
 | B3 | **Scale + root lock** for anything continuous (melody/theremin) | Wavr | Can't hit a wrong note | **Skip** (only needed for the skipped melody voice) |
-| B4 | **Glide / portamento** between notes | Wavr | Smoother drones and bass | **Already planned**: set portamento on the Ableton instrument; no app work |
+| B4 | **Glide / portamento** between notes | Wavr | Smoother drones and bass | **Already planned**: set glide/portamento on the Logic instrument; no app work |
 | B5 | **Melody / lead voice** from hand position | gesture.live, Wavr | A second musical part | **Skip** |
 | B6 | **Spawn a rhythm**: a sign starts a bass/drum/percussion pattern, not just a chord | gesture.live | More "band" than "pad" | **Wanted** (Bryan, Dec 21) |
 | B7 | **Sound "sculpt" mode**: one sign switches the other hand into timbre control | gesture.live | Expressive without more signs | **MVP, Bryan's version (no mode)**: the *tilt angle* of the held sign (rotating the hand) controls a second knob, alongside height = intensity. What height and tilt control (intensity, brightness, space, texture, movement) is **chosen in the UI**, not by signs. Same latching and relative moves as height. Note: recognition must tolerate tilt, so normalize hand rotation and record training samples at a few angles. |
 | B8 | **Looper**: record a phrase and keep it repeating | common in live-looping tools | Build layers solo | **Later** |
 | B9 | **AI-directed mode**: the bandmate suggests or chooses the next chord/section | project vision (README) | The long-term "bandmate" idea | **Skip**: the AI only follows commands (B11) |
 | B11 | **Talk to the AI bandmate**: speak an instruction ("half-time", "go to the bridge", "darker"), an LLM via OpenRouter turns it into calls to preset functions (set_chord, start_rhythm, launch_scene, set_macro...) | Bryan's idea; LLM tool calling | Hands-free control in plain words | **Wanted** (Bryan, Dec 21) |
-| B10 | Scenes / song sections, panic, tempo follow, arpeggiator | Ableton set | | **Already planned** |
+| B10 | Scenes / song sections, panic, tempo, arpeggiator | Logic template (Live Loops) | | **Already planned** |
 
 ### C. Feedback and UI
 
@@ -73,10 +73,10 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 |---|---|---|---|---|
 | D1 | **Save / load / export** sign sets and chord maps per song | AirChords (JSON) | Different songs, different signs | **MVP, one source of truth**: there is one main sign set that's used by default. Alternate sets can be created in Settings and selected if really wanted, but signs should mean the same thing everywhere. |
 | D2 | **Setlist**: switch the whole song setup with one sign | MiMU (sessions) | Gigs | **Skip**: signs changing meaning between songs is confusing |
-| D3 | **MIDI and OSC output choice** (device picker, refresh) | AirChords, airsynth, Glover | Swap Ableton for another host | **Already planned**: MIDI port output per the Ableton contract; OSC not needed now |
-| D4 | **Offline built-in synth** fallback (Tone.js) | gesture.live, Wavr | Practice without Ableton | **MVP** |
+| D3 | **MIDI and OSC output choice** (device picker, refresh) | AirChords, airsynth, Glover | Swap Logic for another host | **Already planned**: MIDI port output per the MIDI contract; OSC not needed now |
+| D4 | **Offline built-in synth** fallback (Tone.js) | gesture.live, Wavr | Practice without Logic | **MVP** |
 | D5 | **Camera error recovery** (permissions, lost camera, model load fail) | Wavr | Doesn't die on stage | **MVP**: show plainly on screen what went wrong (camera lost, permission denied, model failed), **fade out the held chord** (don't let it ring forever), and try to reconnect at the same time |
-| D6 | **Installable desktop app** alongside the website, from the same React codebase (Tauri preferred over Electron: much lighter on memory and CPU while video and audio run) | Hosting plan, Stage 4 | Stage reliability: works fully offline, no browser tab to close by accident, steadier MIDI to Ableton, launches full screen, remembers camera permission | **Later** (Bryan, Dec 21): build the website first, add the desktop app once the first version works |
+| D6 | **Installable desktop app** alongside the website, from the same React codebase (Tauri preferred over Electron: much lighter on memory and CPU while video and audio run) | Hosting plan, Stage 4 | Stage reliability: works fully offline, no browser tab to close by accident, steadier MIDI to Logic, launches full screen, remembers camera permission | **Later** (Bryan, Dec 21): build the website first, add the desktop app once the first version works |
 
 ## Ruling out false positives without extra signs
 
@@ -111,7 +111,7 @@ Guiding rule: lowest possible cognitive load for the performer.
 - Chords plus **spawn a rhythm** (B6)
 - Height of the held sign = intensity; tilt of the sign = a second knob; what each controls is chosen in the UI; latches when you let go, relative moves when you return (B2, B7)
 - **Voice commands to an AI bandmate** via OpenRouter with preset function calls; it only follows commands (B11)
-- Scenes, panic, tempo follow, arpeggiator, glide: in the Ableton plan (B10, B4)
+- Scenes, panic, tempo, arpeggiator, glide: in the Logic plan (B10, B4)
 
 **UI**
 - Big "now playing / next" display (C1)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bandmate → Ableton bridge test</title>
+<title>Bandmate MIDI bridge test</title>
 <style>
   :root { color-scheme: light dark; --bg:#111418; --panel:#1b2027; --text:#e8ecf1; --muted:#9aa5b1; --accent:#4cc38a; --warn:#e5a50a; --line:#2c333d; }
   @media (prefers-color-scheme: light) { :root { --bg:#f4f6f8; --panel:#fff; --text:#16191d; --muted:#5b6672; --line:#d9dee4; --accent:#1f8a5b; } }
@@ -34,14 +34,14 @@
 </head>
 <body>
 <main>
-  <h1>Bandmate → Ableton bridge test</h1>
-  <p class="lead">Sends the bandmate's MIDI contract (see <code>docs/ableton-integration.md</code>) to Ableton Live, so you can check the Live set before any camera code is involved. Keyboard: <b>1–7</b> chords, <b>D</b> drone, <b>X</b> chord off, <b>F1–F8</b> scenes, <b>Space</b> stop all, <b>Esc</b> panic.</p>
+  <h1>Bandmate MIDI bridge test</h1>
+  <p class="lead">Sends the bandmate's MIDI contract (see <code>docs/logic-integration.md</code>) to Logic Pro, so you can build and check the Logic project and its Learned controls before any camera code is involved. Keyboard: <b>1–7</b> chords, <b>D</b> drone, <b>X</b> chord off, <b>F1–F8</b> scenes, <b>Space</b> stop all, <b>Esc</b> panic.</p>
 
   <section>
     <h2>Connection</h2>
     <div class="row">
       <label>Send to <select id="out"></select></label>
-      <label>Clock from Live <select id="clockIn"><option value="">(none: play immediately)</option></select></label>
+      <label>Clock from Logic <select id="clockIn"><option value="">(none: play immediately)</option></select></label>
       <button id="refresh" title="Re-scan MIDI ports">Rescan</button>
       <span id="midiState" class="pill">MIDI not started</span>
     </div>
@@ -71,10 +71,10 @@
   </section>
 
   <section>
-    <h2>Scenes (control ch 16, notes 36–43, MIDI-mapped in Live)</h2>
+    <h2>Live Loops scenes (control ch 16, notes 36–43, Learned in Logic)</h2>
     <div class="row" id="scenes"></div>
     <div class="row" style="margin-top:10px">
-      <button id="stopAll">Stop all clips <span class="k">Space · note 48</span></button>
+      <button id="stopAll">Stop all <span class="k">Space · note 48</span></button>
       <button id="panic">Panic <span class="k">Esc</span></button>
     </div>
   </section>
@@ -91,7 +91,7 @@
 </main>
 
 <script type="module">
-import { AbletonMidiEngine, MidiClock, CONTRACT } from "./abletonMidi.js";
+import { BandmateMidiEngine, MidiClock, CONTRACT } from "./midiEngine.js";
 import { TONICS, diatonicChord } from "./theory.js";
 
 const $ = (id) => document.getElementById(id);
@@ -104,9 +104,9 @@ function log(line) {
 
 const clock = new MidiClock({
   onTick: (c) => { if (c.ticks % 24 === 0) renderClock(); },
-  onTransport: (s) => { log(`Live transport: ${s}`); renderClock(); },
+  onTransport: (s) => { log(`Logic transport: ${s}`); renderClock(); },
 });
-const engine = new AbletonMidiEngine({ clock, log });
+const engine = new BandmateMidiEngine({ clock, log });
 let midi = null;
 let droneOn = false;
 let activeDegree = -1;
@@ -194,7 +194,7 @@ function renderClock() {
   const beat = (clock.beat % beatsPerBar) + 1;
   el.textContent = clock.running
     ? `clock: running · ${bpm ? bpm.toFixed(1) : "…"} BPM · bar ${bar} beat ${beat}`
-    : `clock: connected, Live stopped${bpm ? ` · ${bpm.toFixed(1)} BPM` : ""}`;
+    : `clock: connected, Logic stopped${bpm ? ` · ${bpm.toFixed(1)} BPM` : ""}`;
   el.className = "pill " + (clock.running ? "ok" : "warn");
 }
 

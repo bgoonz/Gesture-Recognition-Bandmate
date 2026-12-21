@@ -9,7 +9,7 @@ Dec 21, 2026 · @Bryan Guner
 - **Stage 2 (accounts, saved gestures, shared presets): add a small backend-as-a-service** such as Supabase or Firebase for login and sync. The app still runs locally and works without it.
 - **Stage 3 (AI-directed mode): a thin serverless proxy** (Cloudflare Workers) that holds the LLM API key and makes slow, bar-level decisions. Never in the per-frame path.
 - **Stage 4 (planned future work, after the first version works): ship an installable desktop app with Tauri** (Electron as fallback) from the same React codebase as the website. It adds stage reliability (fully offline, no tab to close by accident, steadier MIDI, full screen, remembered camera permission), removes browser limits on MIDI, lets a Python or native audio engine sit beside it, and gives a one-click install.
-- **Don’t** move hand tracking to a GPU server, and don’t run Ableton or audio in the cloud.
+- **Don’t** move hand tracking to a GPU server, and don’t run Logic or audio in the cloud.
 
 ## What actually runs where
 
@@ -18,7 +18,7 @@ Dec 21, 2026 · @Bryan Guner
 | Camera + MediaPipe hand tracking | On the device (browser, WASM/WebGPU) | Latency, privacy, works offline |
 | Teach-a-sign classifier (k-NN / tiny net) | On the device | Trains instantly on a few dozen samples |
 | Intent → MIDI engine, clock sync | On the device | Must land on the beat |
-| Sound (Ableton Live) | Drummer’s PC | Already decided in ableton-integration.md |
+| Sound (Logic Pro) | Drummer’s Mac | Already decided in logic-integration.md |
 | The app’s files (HTML/JS/model weights) | Static host + CDN | Just downloads, then cached |
 | User accounts, saved gesture sets, presets | Hosted backend (later) | Only needed once there’s more than one user or device |
 | AI-directed mode (LLM picks next section, chord progression) | Serverless function calling an LLM API (later) | Keeps the API key secret; decisions are per bar, not per frame |
@@ -33,7 +33,7 @@ Alternatives that are also fine: **Netlify** (moved to credit-based pricing, sti
 Things to get right:
 
 - **HTTPS is required.** `getUserMedia` (camera) and Web MIDI only work in a secure context. All the hosts above give it by default. On the local network, `localhost` counts as secure; another machine’s IP does not.
-- **Browser support.** Web MIDI works in **Chrome and Edge**. Firefox gates it behind a site-permission add-on prompt. **Safari (and every browser on iPhone/iPad) has no Web MIDI.** So the Ableton path is desktop Chrome/Edge only; the Tone.js fallback engine covers everything else.
+- **Browser support.** Web MIDI works in **Chrome and Edge**. Firefox gates it behind a site-permission add-on prompt. **Safari (and every browser on iPhone/iPad) has no Web MIDI.** So the Logic path needs Chrome or Edge on the Mac (not Safari); the Tone.js fallback engine covers everything else.
 - **Bundle the model files** (`hand_landmarker.task`, WASM) with the app instead of loading them from Google’s CDN, so the app works offline and isn’t hit by upstream changes.
 - **Make it a PWA** (a service worker that caches the app and models). The drummer installs it once from Chrome; at a gig with no Wi-Fi it still opens.
 - **Version pinning for gigs.** Keep production on a tagged release; test new features on preview URLs. A bad deploy right before a show is the main real-world risk here.
@@ -43,7 +43,7 @@ Cost: $0. A custom domain is \~$10 to $15 a year if wanted.
 
 ## Stage 2: accounts, sync and sharing
 
-Trigger: when you want the same trained signs on two machines, multiple users, or a library of shared presets / Live set templates.
+Trigger: when you want the same trained signs on two machines, multiple users, or a library of shared presets / Logic templates.
 
 **Recommended: Supabase** (Postgres + auth + file storage, generous free tier, open source so it can be self-hosted later). **Firebase** is the equivalent on Google’s side and is also fine; pick whichever you already know.
 
@@ -76,10 +76,10 @@ Cost: Workers free tier covers 100k requests/day; LLM usage is the real cost and
 What the installed app adds, mainly stage reliability:
 
 - Works fully offline, with no browser tab to close by accident.
-- Steadier MIDI to Ableton (native MIDI instead of browser Web MIDI).
+- Steadier MIDI to Logic (native MIDI instead of browser Web MIDI).
 - Launches full screen and remembers camera permission.
 
-Other signs it would be needed sooner: you need Safari/Mac support without Web MIDI, a Python or native audio engine, direct access to loopMIDI / Windows MIDI Services settings, auto-launching Ableton, or a proper installer for non-technical users.
+Other signs it would be needed sooner: you need Safari/Mac support without Web MIDI, a Python or native audio engine, direct access to IAC / MIDI settings, auto-launching Logic, or a proper installer for non-technical users.
 
 - **Tauri 2** wraps the same web front end in a small native app (Rust backend, uses WebView2 on Windows). There’s a community `tauri-plugin-midi` that polyfills Web MIDI through native MIDI, which also fixes macOS where the system webview has no Web MIDI. Small installers (a few MB) and built-in auto-updates.
 - **Electron** is the heavier but most predictable option: it bundles Chromium, so camera, WebGPU and Web MIDI behave exactly as in Chrome. Larger downloads (\~100 MB+).

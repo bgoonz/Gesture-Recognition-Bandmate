@@ -18,10 +18,11 @@
 10. How important is a polished UI vs a functional rehearsal tool at first?
 
 ## Technical choices
-11. ~~Browser-first vs Python + MIDI?~~ Leaning browser front end + MIDI into Ableton
-    (decided to target Ableton, 2026-12-21).
-12. ~~Sound from the app or a DAW?~~ Decided: Ableton Live. Still open: which Live
-    edition/version he has, Windows or Mac, and which instruments he likes for pads.
+11. ~~Browser-first vs Python + MIDI?~~ Browser front end + MIDI into Logic Pro
+    (decided 2026-12-21; Ableton was the first pick the same day, then dropped).
+12. ~~Sound from the app or a DAW?~~ Decided: Logic Pro on the drummer's Mac. Still open:
+    his Logic version, which instruments he likes for pads, and whether he wants Logic to
+    set the tempo or to be followed (see logic-integration.md section 4).
 13. Target hardware: his laptop (Windows/Mac?), an iPad, a mini PC at the kit?
 14. AI role: purely deterministic for now, with an LLM/Strudel "pattern author" as a later
     mode? Any interest in hosted generative audio (Lyria RealTime) given it needs internet?

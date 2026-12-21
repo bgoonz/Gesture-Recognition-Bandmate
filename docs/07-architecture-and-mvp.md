@@ -1,9 +1,9 @@
 # 07 · Architecture options and MVP
 
-> **Decision (2026-12-21): target Ableton Live.** The drummer owns Ableton, so Ableton is
-> the voice and this app is the brain. The chosen MVP shape is Stack A's browser front end
-> with a MIDI engine into Ableton (the "Hybrid" below). See "Ableton MVP" further down. The
-> stack comparison is kept for the record.
+> **Decision (2026-12-21): target Logic Pro on the drummer's Mac.** (This replaced an
+> earlier Ableton plan the same day.) Logic is the voice and this app is the brain. The
+> chosen MVP shape is Stack A's browser front end with a MIDI engine into Logic (the
+> "Hybrid" below). See "Logic MVP" further down. The stack comparison is kept for the record.
 
 ## Two candidate stacks
 
@@ -38,52 +38,48 @@ OpenCV capture ─▶ MediaPipe Python (Tasks API) ─▶ classifier (scikit-lea
 - **Cons:** Python 3.12 max for MediaPipe; Windows needs loopMIDI; more moving parts at a
   gig; building a nice training UI takes more work (Tkinter/Qt/Gradio).
 
-### Hybrid (chosen, with Ableton)
-Browser front end for vision + training + UI, sending MIDI (Web MIDI) or OSC (via a tiny
-bridge) to a DAW/SuperCollider for sound. Stack A grows into this naturally.
+### Hybrid (chosen, with Logic Pro)
+Browser front end for vision + training + UI, sending MIDI (Web MIDI) to a DAW for sound.
+Stack A grows into this naturally.
 
-## Ableton MVP
+## Logic MVP
 
 ```
-Browser app (camera, MediaPipe, teach mode, action map)
-   │  Web MIDI out (Chrome/Edge)                     ▲ Web MIDI in: MIDI clock + start/stop
+Browser app on the Mac (Chrome/Edge: camera, MediaPipe, teach mode, action map)
+   │  Web MIDI out                                   ▲ Web MIDI in: MIDI clock + start/stop
    ▼                                                 │
-loopMIDI port "Bandmate" (Windows) / IAC Driver (Mac) ── Ableton Live
-   ├─ drone/chord notes → a "Drone" instrument track (pad: Wavetable/Drift/Surge XT)
-   ├─ root/bass notes → optional bass track
-   └─ control notes/CCs → MIDI-mapped scene/clip launch, mute, macro knobs
-   (exact channels, notes and CCs: see the MIDI contract in ableton-integration.md)
-Ableton Tempo Follower (mic on kit) or Link sets the tempo; Ableton sends MIDI clock back
-to the app so chord changes land on the next beat/bar.
+IAC bus "Bandmate"  ──▶  Logic Pro  ──▶  IAC bus "Bandmate Clock"
+   ├─ chord / drone / bass notes → one armed Software Instrument track per channel
+   ├─ rhythm patterns (ch 5, 6, 10) → Groove Bass, Riff, Perc tracks
+   └─ control notes/CCs (ch 16) → Learned Live Loops scene triggers, stop, Smart Controls
+   (exact channels, notes and CCs: see the MIDI contract in logic-integration.md)
+Logic sets the tempo and sends MIDI clock back, so chord changes land on the next bar.
 ```
 
-How each intent maps to Ableton:
+How each intent maps to Logic:
 
-| Intent | Ableton mechanism | Needs |
-|--------|-------------------|-------|
-| `SET_CHORD`, `DRONE_NOTE`, `DRONE_OFF` | Note on/off into the Drone track; app times the change to the next bar using Ableton's MIDI clock | loopMIDI, track armed/monitoring |
-| `SET_SCENE`, `START_PATTERN` | Ableton **MIDI Map Mode**: map a note/CC to a scene or clip; Ableton's launch quantization lands it on the bar | One-time mapping in the Live set |
-| `INTENSITY_UP/DOWN` | CC mapped to a rack macro (filter, reverb, volume) | MIDI Map Mode |
-| `STOP_ALL` | All-notes-off + a mapped "Stop All Clips" | MIDI Map Mode |
-| Tempo | Tempo Follower / Link / tap tempo in Ableton; app reads MIDI clock | Ableton sync prefs: send clock to the loopMIDI port |
-| Richer control later (read clip names, set tempo, query state) | **AbletonOSC** remote script (OSC ports 11000/11001) | A small Node/Python OSC bridge, since browsers can't send UDP |
+| Intent | Logic mechanism | Needs |
+|--------|-----------------|-------|
+| `SET_CHORD`, `DRONE_NOTE`, `DRONE_OFF` | Note on/off into instrument tracks; app times the change to the next bar from Logic's MIDI clock | IAC bus, tracks armed, "Auto demix by channel" |
+| `SET_SCENE`, `START_PATTERN` | **Live Loops** scene trigger, Learned to a ch 16 note; Live Loops quantize lands it on the bar | One-time Learn in the template |
+| `INTENSITY_UP/DOWN`, height/tilt | CC Learned to Smart Controls / plugin parameters | One-time Learn |
+| `STOP_ALL` | All-notes-off + Learned Live Loops stop (or transport Stop) | One-time Learn |
+| Tempo | Logic is the master clock and sends MIDI clock to the app. Logic can't follow incoming clock or a mic live; tap-in via the Tempo Interpreter is experimental | Project Settings → Synchronization → MIDI clock out |
 
-Why MIDI first and OSC later: MIDI Map Mode needs no extra install in Ableton and works in
-every edition, while AbletonOSC needs a remote script and a bridge process. Ableton Link
-also isn't reachable from a browser without a bridge, so reading Ableton's MIDI clock is
-the simplest way for the app to know where the bar is.
+Why plain MIDI: nothing to install in Logic, and the browser can reach it directly through
+Web MIDI and IAC buses.
 
 **Engine interface.** The app's music side is an `Engine` with methods like
 `setChord(notes, when)`, `droneNote(note, when)`, `stopAll()`, `trigger(controlId)`,
 `setIntensity(0..1)`, plus a clock source. Two implementations:
 - `MidiEngine`: speaks the MIDI contract defined in
-  [ableton-integration.md](ableton-integration.md) (the source of truth for channels, note
-  and CC numbers, and the optional `tools/ableton-bridge/`).
-- `ToneEngine`: in-browser fallback so the app runs on a machine without Ableton (Bryan's
-  dev machine), using its own internal clock.
+  [logic-integration.md](logic-integration.md) (the source of truth for channels, note
+  and CC numbers). Code: `BandmateMidiEngine` in `tools/midi-bridge/midiEngine.js`.
+- `ToneEngine`: in-browser fallback so the app runs without Logic (Bryan's Windows dev
+  machine), using its own internal clock.
 
-Ship a **template Live set** in the repo (Drone track, a few scenes, pre-made MIDI
-mappings) so setup at the kit is "open the set, open the app, pick the loopMIDI port".
+Ship a **Logic template** setup guide (logic-integration.md) so setup at the kit is "open
+the template, open the app, pick the Bandmate IAC bus".
 
 ## The extensible core: gesture → intent → action
 
@@ -112,16 +108,16 @@ sound = a new engine or preset. None of these touch the others.
 - k-NN classifier with a "none" class, distance rejection, smoothing, dwell (≈250 ms),
   cooldown.
 - Action map UI: bind a sign to `SET_CHORD (I–VII)`, `DRONE_NOTE`, `STOP_ALL`.
-- Key selector (tonic + major/minor). Tempo comes from Ableton (MIDI clock in), with a
+- Key selector (tonic + major/minor). Tempo comes from Logic (MIDI clock in), with a
   manual BPM fallback.
-- MIDI engine to Ableton via Web MIDI + loopMIDI: chord/drone notes on a channel,
+- MIDI engine to Logic via Web MIDI + IAC bus: chord/drone notes on a channel,
   changes quantized to the next beat or bar, optional root pedal, all-notes-off on stop.
-- A template Ableton Live set with a pad on the Drone track.
-- Optional Tone.js preview engine so the app can be tested without Ableton.
+- A Logic template (per logic-integration.md) with a pad on the Drone track.
+- Optional Tone.js preview engine so the app can be tested without Logic.
 - Save/load signs + bindings as a JSON file.
 
-**Out (next steps):** scene/clip launching via MIDI Map Mode (could slip into the MVP if
-easy), AbletonOSC bridge, rhythm patterns / Strudel (as MIDI into Ableton), progressions,
+**Out (next steps):** Live Loops scene triggering (could slip into the MVP if
+easy), rhythm patterns / Strudel (as MIDI into Logic), progressions,
 motion gestures (DTW), beat tracking from a mic, AI-written patterns, two-hand signs.
 
 **Success test:** at the actual kit, he can teach 4 signs in under 5 minutes, and during a
@@ -133,5 +129,5 @@ groove can switch between I, IV, V and stop with no false triggers over a 5-minu
 2. Lighting at rehearsal/gig spaces.
 3. How long he can hold a sign without dropping the groove (sets dwell time).
 4. Speaker/monitoring: where the drone comes out so he hears it with the drums.
-5. Ableton setup on his machine: which Live edition and version, Windows or Mac, audio
-   interface latency, and whether Tempo Follower works with his kit and mic.
+5. Logic setup on his Mac: Logic version, audio interface latency, multi-channel input
+   (armed tracks + auto demix), and whether he wants Logic's tempo or to be followed.

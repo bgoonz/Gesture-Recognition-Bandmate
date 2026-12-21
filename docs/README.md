@@ -21,7 +21,8 @@ Nothing here is decided. It's meant to be talked through.
 | 06 | [Similar projects](06-similar-projects.md) | AirChords, gesture-synth, gesture.live, CamMIDI, Wekinator, etc. |
 | 07 | [Architecture options and MVP](07-architecture-and-mvp.md) | Two candidate stacks, an extensible "gesture → intent → action" design, an MVP scope |
 | 08 | [Open questions](08-open-questions.md) | Things to decide together |
-| — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", Ableton Tempo Follower, free plugin paths |
+| — | [Logic integration](logic-integration.md) | **The DAW plan:** MIDI contract (channels, notes, CCs), Mac/IAC setup, building the Logic template, tempo options |
+| — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", free plugin paths, routing (written before the Logic decision) |
 | — | [Feature ideas](feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
@@ -51,13 +52,13 @@ very first version needs the DAW.
     Zero install for the friend, easy training UI, easy to share.
   - **Python + MIDI** (MediaPipe Python + mido/python-rtmidi → loopMIDI → a DAW or Surge XT).
     Best sound and pro-audio routing, more setup.
-- **Decision (2026-12-21): target Ableton Live** (the drummer already owns it). The app is
-  the brain, Ableton is the voice. MVP: a browser app for camera, teach mode and the
-  sign → action map, sending **MIDI to Ableton** (Web MIDI → loopMIDI on Windows / IAC on
-  Mac). Chords and drones are MIDI notes into an Ableton instrument track; scene/clip
-  launches use Ableton's MIDI Map Mode first, AbletonOSC later. Ableton's Tempo Follower and
-  Link handle tempo. Tone.js stays only as an optional no-Ableton preview. See
-  [07](07-architecture-and-mvp.md).
+- **Decision (2026-12-21): target Logic Pro on the drummer's Mac** (replacing an earlier
+  Ableton plan). The app is the brain, Logic is the voice. MVP: a browser app (Chrome/Edge
+  on the Mac) for camera, teach mode and the sign → action map, sending **MIDI to Logic**
+  over IAC buses. Chords, drones and rhythms are MIDI notes into armed instrument tracks,
+  one channel each; Live Loops scenes and Smart Controls are Learned to ch 16 notes/CCs.
+  Logic sets the tempo and sends MIDI clock back. Tone.js stays as the no-DAW fallback. See
+  [logic-integration.md](logic-integration.md) and [07](07-architecture-and-mvp.md).
 - **Prior art exists and is worth reading before building:** AirChords (finger count → MIDI
   chords) and gesture-synth / gesture.live (MediaPipe + Tone.js chords in the browser) are the
   closest. None of them has a "teach a new sign" mode aimed at a drummer, which is the gap.
