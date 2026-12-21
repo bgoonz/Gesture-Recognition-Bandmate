@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REST_ID } from "../signs/types";
+import { REST_ID, STOP_ID } from "../signs/types";
 import { addVocabulary, clearSigns, createLibrary, deleteVocabulary, findVocabulary, mainVocabulary, migrate, parseSigns, renameVocabulary, setMain, setSigns } from "./vocabulary";
 
 describe("vocabularies", () => {
@@ -17,7 +17,7 @@ describe("vocabularies", () => {
     expect(lib.vocabularies.length).toBe(1);
     lib.vocabularies[0].signs.push({ id: "s", name: "s", intent: { type: "CHORD_OFF" }, variants: [{ id: "v", samples: [[1]] }] });
     lib = clearSigns(lib, r.id);
-    expect(lib.vocabularies[0].signs.map((s) => s.id)).toEqual([REST_ID]);
+    expect(lib.vocabularies[0].signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID]);
   });
 
   const sign = { id: "s", name: "s", intent: { type: "CHORD_OFF" as const }, variants: [{ id: "v", samples: [[1]] }] };
@@ -40,22 +40,31 @@ describe("vocabularies", () => {
     let lib = createLibrary();
     lib = setSigns(lib, lib.mainId, [sign]);
     const copy = addVocabulary(lib, "Copy", mainVocabulary(lib));
-    expect(findVocabulary(copy.lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID, "s"]);
+    expect(findVocabulary(copy.lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID, "s"]);
     lib = clearSigns(copy.lib, copy.id);
-    expect(findVocabulary(lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID]);
-    expect(mainVocabulary(lib).signs.map((s) => s.id)).toEqual([REST_ID, "s"]);
+    expect(findVocabulary(lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID]);
+    expect(mainVocabulary(lib).signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID, "s"]);
   });
 
   it("migrates the earlier sign sets", () => {
     const signs = [{ id: "a", name: "A", intent: { type: "CHORD_OFF" }, variants: [{ id: "v", samples: [[1]] }] }];
     const lib = migrate({ signsets: { active: "x", sets: { main: { name: "Main", data: { version: 3, signs } }, x: { name: "Gig", data: { version: 3, signs: [] } } } } });
     expect(lib?.vocabularies.map((v) => v.name)).toEqual(["Main", "Gig"]);
-    expect(mainVocabulary(lib!).signs.map((s) => s.id)).toEqual([REST_ID, "a"]);
+    expect(mainVocabulary(lib!).signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID, "a"]);
   });
 
   it("keeps names but asks to re-record very old files", () => {
     const r = parseSigns({ version: 1, signs: [{ id: "a", name: "A", intent: { type: "CHORD_OFF" } }] });
     expect(r.reRecord).toBe(true);
     expect(r.signs[1].variants[0].samples).toEqual([]);
+  });
+});
+
+describe("built-in signs", () => {
+  it("a library saved before the Stop sign existed gets it, second, with its fixed action", async () => {
+    const { withBuiltIns } = await import("./vocabulary");
+    const lib = withBuiltIns({ version: 1, mainId: "m", vocabularies: [{ id: "m", name: "Main", updatedAt: 0, signs: [{ id: "x", name: "X", intent: { type: "CHORD_OFF" }, variants: [] }, { id: REST_ID, name: "Just playing", intent: { type: "NONE" }, variants: [] }] }] });
+    expect(lib.vocabularies[0].signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID, "x"]);
+    expect(lib.vocabularies[0].signs[1].intent).toEqual({ type: "PAUSE" });
   });
 });

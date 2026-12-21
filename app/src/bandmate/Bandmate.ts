@@ -17,7 +17,7 @@ import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
 import { phasesFor, RecordingSession, type RecordingStep, type RecordingView } from "../core/signs/recording";
-import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
+import { HAND_CONNECTIONS, isBuiltIn, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
 import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
@@ -72,6 +72,8 @@ export class Bandmate {
 
   macroVals = [64, 64, 50, 40];
   droneOn = false;
+  /** What was playing when the Stop sign paused it, to carry on with; null when not paused. */
+  private paused: { chord: number | null; drone: boolean; rhythms: PatternId[]; progression: Progression | null } | null = null;
   private midiOut: MIDIOutput | null = null;
   private clockInput: MIDIInput | null = null;
   private nextText = "";
@@ -199,7 +201,8 @@ export class Bandmate {
 
   async init() {
     let lib = await kvGet<V.Library>(LIBRARY_KEY).catch(() => undefined);
-    if (!lib) {
+    if (lib) lib = V.withBuiltIns(lib);
+    else {
       lib =
         V.migrate({
           signsets: await kvGet("bandmate.signsets.v1").catch(() => undefined),
@@ -423,8 +426,43 @@ export class Bandmate {
 
   // ================= intents =================
 
+  /**
+   * The Stop sign. First time: everything the app plays stops at once (chord, drone, rhythms,
+   * chord loop), gentler than Panic: no "stop all" to the DAW, no all-notes-off flood.
+   * Made again: what was playing comes back in on the next bar.
+   */
+  private togglePause() {
+    const was = this.paused;
+    if (was) {
+      this.paused = null;
+      if (was.progression) this.progression.start(was.progression);
+      else if (was.chord !== null) this.engine.setChord(was.chord);
+      if (was.drone && !this.droneOn) {
+        this.engine.droneOn();
+        this.droneOn = true;
+      }
+      was.rhythms.forEach((id) => this.player.start(id));
+      this.showCaption("Stop sign", "Carrying on from the next bar", 3000);
+      return;
+    }
+    const playing = { chord: this.engine.chordDegree, drone: this.droneOn, rhythms: this.player.list(), progression: this.progression.current ?? null };
+    if (playing.chord === null && !playing.drone && !playing.rhythms.length && !playing.progression) {
+      this.showCaption("Stop sign", "Nothing is playing", 2000);
+      return;
+    }
+    this.paused = playing;
+    this.progression.release();
+    this.player.stopAll();
+    this.scheduler.clearPending();
+    this.engine.stopNow();
+    this.droneOn = false;
+    this.nextText = "";
+    this.showCaption("Stop sign", "Paused. Make the Stop sign again to carry on.", 4000);
+  }
+
   runIntent(intent: Intent, source: string) {
     if (intent.type === "NONE") return;
+    if (intent.type !== "PAUSE") this.paused = null; // playing something new: the Stop sign starts afresh
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → ${describeIntent(intent)}` });
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
@@ -457,7 +495,11 @@ export class Bandmate {
       case "RHYTHM_STOP":
         this.player.stopAllAtBar();
         break;
+      case "PAUSE":
+        this.togglePause();
+        break;
       case "STOP_ALL":
+        this.paused = null;
         this.assistant.cancel();
         this.progression.release();
         this.player.stopAll();
@@ -619,10 +661,10 @@ export class Bandmate {
     this.commitSigns(renameSign(this.signs, id, name));
   }
 
-  /** Delete a sign; for "just playing", clear its samples instead. */
+  /** Delete a sign; for the built-in ones ("just playing", "Stop"), clear their samples instead. */
   deleteSign(id: string) {
-    if (id === REST_ID) {
-      this.commitSigns(this.signs.map((s) => (s.id === REST_ID ? { ...s, variants: [{ id: "v1", samples: [] }] } : s)));
+    if (isBuiltIn(id)) {
+      this.commitSigns(this.signs.map((s) => (s.id === id ? { ...s, variants: [{ id: "v1", samples: [] }] } : s)));
       return;
     }
     this.commitSigns(this.signs.filter((s) => s.id !== id));

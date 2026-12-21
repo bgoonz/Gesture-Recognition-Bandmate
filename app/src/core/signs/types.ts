@@ -33,6 +33,13 @@ export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${M
 
 export const restSign = (): Sign => ({ id: REST_ID, name: "Just playing", intent: { type: "NONE" }, variants: [{ id: "v1", samples: [] }] });
 
+/** The built-in "Stop" sign: pauses everything the app is playing; made again, it carries on. */
+export const STOP_ID = "stop";
+export const stopSign = (): Sign => ({ id: STOP_ID, name: "Stop", intent: { type: "PAUSE" }, variants: [{ id: "v1", samples: [] }] });
+
+/** The two signs every vocabulary has, which can't be deleted or given another action. */
+export const isBuiltIn = (id: string) => id === REST_ID || id === STOP_ID;
+
 /** MediaPipe's 21-point hand topology (same as HandLandmarker.HAND_CONNECTIONS). */
 export const HAND_CONNECTIONS: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11],

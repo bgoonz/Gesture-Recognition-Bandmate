@@ -1,7 +1,7 @@
 // Vocabularies: named, reusable hand-sign languages. One is marked Main and is what the app
 // opens with; others can be made and switched to in Settings. Pure functions over plain data.
 import type { Intent } from "../intents/intents";
-import { newId, REST_ID, restSign, type Sign } from "../signs/types";
+import { newId, REST_ID, restSign, STOP_ID, stopSign, type Sign } from "../signs/types";
 
 export interface Vocabulary {
   id: string;
@@ -24,10 +24,15 @@ export interface SignsFile {
   name?: string;
 }
 
-/** Make sure the "just playing" sign exists, first in the list. */
+/** Make sure the built-in signs exist, first in the list: "just playing", then "Stop". */
 export function withRest(signs: Sign[]): Sign[] {
-  return signs.some((s) => s.id === REST_ID) ? signs : [restSign(), ...signs];
+  const rest = signs.find((s) => s.id === REST_ID) ?? restSign();
+  const stop = signs.find((s) => s.id === STOP_ID) ?? stopSign();
+  return [rest, { ...stop, intent: { type: "PAUSE" } }, ...signs.filter((s) => s.id !== REST_ID && s.id !== STOP_ID)];
 }
+
+/** A library saved before a built-in sign existed gets it. */
+export const withBuiltIns = (lib: Library): Library => ({ ...lib, vocabularies: lib.vocabularies.map((v) => ({ ...v, signs: withRest(v.signs) })) });
 
 export function newVocabulary(name: string, signs: Sign[] = []): Vocabulary {
   return { id: newId("voc"), name, signs: withRest(signs), updatedAt: Date.now() };
@@ -53,7 +58,7 @@ export function parseSigns(json: unknown): { signs: Sign[]; reRecord: boolean } 
     intent: s.intent,
     variants: !old && s.variants?.length ? s.variants : [{ id: "v1", samples: [] }],
   }));
-  return { signs: withRest(signs), reRecord: old && signs.some((s) => s.id !== REST_ID) };
+  return { signs: withRest(signs), reRecord: old && signs.some((s) => s.id !== REST_ID && s.id !== STOP_ID) };
 }
 
 export function toFile(v: Vocabulary): SignsFile {
@@ -67,7 +72,7 @@ export function migrate(legacy: { signsets?: unknown; signsJson?: string | null 
     const vocabularies: Vocabulary[] = [];
     let mainId = "";
     for (const [id, st] of Object.entries(sets.sets)) {
-      let signs: Sign[] = [restSign()];
+      let signs: Sign[] = withRest([]);
       try {
         signs = parseSigns(st.data).signs;
       } catch {
@@ -125,5 +130,5 @@ export function deleteVocabulary(lib: Library, id: string): Library {
 
 export const setSigns = (lib: Library, id: string, signs: Sign[]) => replace(lib, id, (v) => ({ ...v, signs: withRest(signs) }));
 
-/** Remove every sign, and the "just playing" samples. */
-export const clearSigns = (lib: Library, id: string) => replace(lib, id, (v) => ({ ...v, signs: [restSign()] }));
+/** Remove every sign, and the "just playing" and "Stop" samples. */
+export const clearSigns = (lib: Library, id: string) => replace(lib, id, (v) => ({ ...v, signs: withRest([]) }));

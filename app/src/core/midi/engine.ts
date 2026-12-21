@@ -119,6 +119,12 @@ export class BandmateMidiEngine {
     this.send([NOTE_OFF | ch, note, 0]);
   }
 
+  /** Release the chord and the drone right away (the Stop sign): no DAW stop, no panic. */
+  stopNow() {
+    this.releaseChord();
+    this.notesOff("drone");
+  }
+
   /** The DAW's stop-all control, then release every held note. */
   stopAll() {
     const ch = channelOf("control");
