@@ -89,6 +89,8 @@ test("chord signs join the loop, the band drops out and comes back, and settings
 });
 
 test("the microphone is only used after a yes; typing and holding K work without the name", async ({ page }) => {
+  // Starts the camera model and sound for real; the whole test takes about 40 s on a laptop.
+  test.setTimeout(90_000);
   const say = await fakeSpeech(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
