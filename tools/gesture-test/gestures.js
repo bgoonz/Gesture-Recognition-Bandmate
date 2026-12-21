@@ -58,6 +58,10 @@ export function describeIntent(intent) {
       return "stop all";
     case "SET_SCENE":
       return `Ableton scene ${intent.scene}`;
+    case "RHYTHM_TOGGLE":
+      return `rhythm on/off: ${{ shaker: "shaker", congas: "congas", bassGroove: "bass groove", arp: "arpeggio" }[intent.pattern] ?? intent.pattern}`;
+    case "RHYTHM_STOP":
+      return "stop rhythms";
     case "NONE":
       return "nothing (rest)";
     default:

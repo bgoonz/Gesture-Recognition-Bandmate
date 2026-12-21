@@ -7,7 +7,8 @@ import { diatonicChord, voiceLead, bassNote } from "./theory.js";
 
 // ---- The contract (keep in sync with docs/ableton-integration.md) ----
 export const CONTRACT = Object.freeze({
-  channels: { pad: 1, keys: 2, bass: 3, drone: 4, control: 16 }, // 1-based, as Live shows them
+  // 1-based, as Live shows them. 5, 6 and 10 carry rhythm patterns (gesture-started now, AI-written later).
+  channels: { pad: 1, keys: 2, bass: 3, drone: 4, rbass: 5, riff: 6, perc: 10, control: 16 },
   sceneNoteBase: 36, // control channel: note 36 = scene 1 ... note 43 = scene 8
   sceneCount: 8,
   stopAllNote: 48, // control channel: mapped to Live's "Stop All Clips"

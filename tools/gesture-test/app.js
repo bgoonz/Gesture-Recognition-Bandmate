@@ -12,7 +12,8 @@ import { BrowserSynthOutput } from "./synthOutput.js";
 import { InternalClock } from "./internalClock.js";
 import { GestureGate, MotionMeter, describeIntent } from "./gestures.js";
 import { frameHands, SignClassifier, sampleCount, REST_ID } from "./classifier.js";
-import { INTENT_CHOICES, intentIndex, sameIntent, isContinuous } from "./intents.js";
+import { INTENT_CHOICES, intentIndex, sameIntent, isContinuous, KNOBS } from "./intents.js";
+import { PatternPlayer, PATTERNS } from "./rhythm.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -20,7 +21,7 @@ const ROLE_BY_CH = Object.fromEntries(Object.entries(CONTRACT.channels).map(([r,
 
 // ================= settings (saved) =================
 const SETTINGS_KEY = "bandmate.settings.v1";
-const DEFAULTS = { tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false, dwell: 200, strict: 1, motion: 3, midiOut: "" };
+const DEFAULTS = { tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false, dwell: 200, strict: 1, motion: 3, midiOut: "", heightKnob: 0, tiltKnob: 1, knobGain: 1 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 const gate = new GestureGate({ dwellMs: settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -47,12 +48,14 @@ function decode(bytes) {
       const what = d1 === CONTRACT.stopAllNote ? "Stop All Clips" : d1 >= CONTRACT.sceneNoteBase && d1 < CONTRACT.sceneNoteBase + CONTRACT.sceneCount ? `launch scene ${d1 - CONTRACT.sceneNoteBase + 1}` : "";
       return { role, text: `Note On  ${chs} ${String(d1).padStart(3)}       vel ${d2}  ${what}` };
     }
+    if (role === "perc") return { role, text: `Note On  ${chs} ${(DRUMS[d1] ?? String(d1)).padEnd(10)} vel ${d2}` };
     return { role, text: `Note On  ${chs} ${nn(d1)} vel ${d2}` };
   }
-  if (type === 0x80 || type === 0x90) return { role, text: `Note Off ${chs} ${role === "control" ? String(d1).padStart(3) : nn(d1)}` };
+  if (type === 0x80 || type === 0x90) return { role, text: `Note Off ${chs} ${role === "control" ? String(d1).padStart(3) : role === "perc" ? DRUMS[d1] ?? d1 : nn(d1)}` };
   if (type === 0xb0) return { role, text: `CC       ${chs} #${d1} = ${d2}${d1 === 123 ? "  All Notes Off" : d1 >= 20 && d1 <= 23 ? `  macro ${d1 - 19}` : ""}` };
   return { role, text: `status ${s}` };
 }
+const DRUMS = { 39: "clap", 54: "tambourine", 62: "conga slap", 63: "conga hi", 64: "conga lo", 69: "cabasa", 70: "shaker", 82: "shaker" };
 const hex = (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 
 // ================= outputs =================
@@ -62,9 +65,9 @@ const synth = new BrowserSynthOutput({ onEvent: info });
 let midiPort = null;
 let quietPanic = false;
 const fanOut = {
-  send(bytes) {
-    synth.send(bytes);
-    if (midiPort) { try { midiPort.send(bytes); } catch (e) { setStatus(`MIDI send failed: ${e.message}`, true); } }
+  send(bytes, timestamp) {
+    synth.send(bytes, timestamp);
+    if (midiPort) { try { midiPort.send(bytes, timestamp); } catch (e) { setStatus(`MIDI send failed: ${e.message}`, true); } }
     if (quietPanic && (bytes[0] & 0xf0) === 0xb0 && bytes[1] === 123) return; // panic CCs: don't flood the log
     const { role, text } = decode(bytes);
     addLog(`<span class="hex">${hex(bytes).padEnd(9)}</span> <span class="r-${role}">${text}</span>`);
@@ -81,6 +84,18 @@ engine.sevenths = settings.sevenths;
 engine.setKey(settings.tonic, settings.mode);
 let droneIsOn = false;
 let nextText = "";
+// Rhythm patterns follow the chord that is sounding.
+const player = new PatternPlayer({
+  send: (bytes, ts) => fanOut.send(bytes, ts),
+  clock,
+  chord: () => (engine.currentChord && engine.lastVoicing ? { rootPc: engine.currentChord.rootPc, voicing: engine.lastVoicing } : null),
+  onChange: () => renderNow(),
+});
+// Knob values (0..127) for the four macros, as last sent.
+const macroVals = [64, 64, 50, 40];
+let knobAnchor = null; // { sign, height, tilt, vals } while a chord sign is steering the knobs
+let knobLive = false;
+const lastKnobSent = [0, 0, 0, 0];
 
 // ================= intents =================
 function runIntent(intent, source) {
@@ -96,7 +111,9 @@ function runIntent(intent, source) {
     case "CHORD_OFF": if (quantized) nextText = "next: chord off"; engine.chordOff(); break;
     case "DRONE_TOGGLE": if (quantized) nextText = `next: drone ${droneIsOn ? "off" : "on"}`; droneIsOn ? engine.droneOff() : engine.droneOn(); droneIsOn = !droneIsOn; break;
     case "SET_SCENE": engine.launchScene(intent.scene); break;
-    case "STOP_ALL": quietPanic = true; engine.stopAll(); quietPanic = false; droneIsOn = false; nextText = ""; clock.pending = []; break;
+    case "RHYTHM_TOGGLE": player.toggle(intent.pattern); break;
+    case "RHYTHM_STOP": player.list().forEach((id) => player.stop(id)); break;
+    case "STOP_ALL": quietPanic = true; player.stopAll(); engine.stopAll(); quietPanic = false; droneIsOn = false; nextText = ""; clock.pending = []; break;
   }
   renderNow();
 }
@@ -107,8 +124,43 @@ function renderNow() {
   const parts = [];
   if (c) parts.push(`${c.numeral} in ${engine.key.tonic} ${engine.key.mode}`);
   if (droneIsOn) parts.push("drone");
+  for (const id of player.list()) parts.push(PATTERNS[id].name.toLowerCase());
   $("chordSub").textContent = parts.join(" · ") || "silent";
-  $("nextLabel").textContent = nextText;
+  const starting = [...player.active].filter(([, a]) => a.startStep > player._step || a.stopStep != null).map(([id, a]) => `${PATTERNS[id].name.toLowerCase()} ${a.stopStep != null ? "stops" : "starts"}`);
+  $("nextLabel").textContent = [nextText, ...starting].filter(Boolean).join(" · ");
+  renderKnobs();
+}
+
+function renderKnobs() {
+  const tag = (k) => (k === settings.heightKnob ? " ↕" : k === settings.tiltKnob ? " ↻" : "");
+  $("knobs").innerHTML = KNOBS.map((name, k) => (k === settings.heightKnob || k === settings.tiltKnob)
+    ? `<div class="k${knobLive ? " live" : ""}"><span>${name}${tag(k)}</span><div class="meter"><div style="width:${Math.round((macroVals[k] / 127) * 100)}%"></div></div></div>` : "").join("");
+}
+
+/** B2/B7: while the playing chord's sign is held, its height and tilt steer two knobs. */
+function steerKnobs(sign, pose, now) {
+  if (!knobAnchor || knobAnchor.sign !== sign.id) {
+    knobAnchor = { sign: sign.id, height: pose.height, tilt: pose.tilt, vals: [...macroVals] }; // relative from here
+    knobLive = true; renderKnobs();
+    return;
+  }
+  const g = settings.knobGain;
+  const targets = [
+    [settings.heightKnob, (pose.height - knobAnchor.height) * (127 / 0.45) * g],
+    [settings.tiltKnob, (pose.tilt - knobAnchor.tilt) * (127 / 80) * g],
+  ];
+  let changed = false;
+  for (const [k, delta] of targets) {
+    if (k < 0) continue;
+    const v = Math.max(0, Math.min(127, Math.round(knobAnchor.vals[k] + delta)));
+    if (Math.abs(v - macroVals[k]) >= 2 && now - lastKnobSent[k] > 40) {
+      engine.setMacro(k, v); macroVals[k] = v; lastKnobSent[k] = now; changed = true;
+    }
+  }
+  if (changed) renderKnobs();
+}
+function releaseKnobs() {
+  if (knobAnchor) { knobAnchor = null; knobLive = false; renderKnobs(); } // latch: values stay where they are
 }
 
 function midiSummary(intent) {
@@ -118,6 +170,8 @@ function midiSummary(intent) {
     case "DRONE_TOGGLE": return "ch4 root+5th+8ve";
     case "SET_SCENE": return `ch16 note ${CONTRACT.sceneNoteBase + intent.scene - 1}`;
     case "STOP_ALL": return "ch16 note 48 + CC123";
+    case "RHYTHM_TOGGLE": return `ch${CONTRACT.channels[PATTERNS[intent.pattern].role]} pattern, next bar`;
+    case "RHYTHM_STOP": return "stops ch5/6/10 next bar";
   }
   return "";
 }
@@ -267,8 +321,9 @@ function phasesFor(sign) {
   }
   const phases = [{ title: `Hold "${sign.name}" steady`, sub: "Keep it in view, the way you'd show it while playing.", ms: 3000, ready: 3000 }];
   if (isContinuous(sign.intent)) {
-    phases.push({ title: "Now tilt it left and right", sub: "Slowly rock your hand like a dial. (Later, tilt can control a knob such as brightness.)", ms: 4000 });
-    phases.push({ title: "Now raise and lower it", sub: "Move it slowly up and down. (Later, height can control intensity.)", ms: 4000 });
+    const tk = KNOBS[settings.tiltKnob]?.toLowerCase(), hk = KNOBS[settings.heightKnob]?.toLowerCase();
+    phases.push({ title: "Now tilt it left and right", sub: `Slowly rock your hand like a dial.${tk ? ` (Tilt will control ${tk}.)` : ""}`, ms: 4000 });
+    phases.push({ title: "Now raise and lower it", sub: `Move it slowly up and down.${hk ? ` (Height will control ${hk}.)` : ""}`, ms: 4000 });
   } else {
     phases.push({ title: "Now tilt it and move it around a little", sub: "Small changes, so it's recognized even when it's not perfect.", ms: 4000 });
   }
@@ -381,6 +436,11 @@ function renderBindings() {
   [["chord off", { type: "CHORD_OFF" }], ["drone", { type: "DRONE_TOGGLE" }], ["stop all", { type: "STOP_ALL" }]].forEach(([l, it]) => {
     const b = document.createElement("button"); b.textContent = l; b.onclick = () => runIntent(it, "button"); pads.appendChild(b);
   });
+  const rp = $("rpads");
+  rp.innerHTML = "";
+  for (const [id, p] of Object.entries(PATTERNS)) {
+    const b = document.createElement("button"); b.textContent = p.name; b.onclick = () => runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "button"); rp.appendChild(b);
+  }
 }
 
 // C4: small skeleton drawings of each sign (from a training sample, not a photo).
@@ -464,6 +524,13 @@ bind("mute", "mute", (v) => synth.setMuted(v));
 bind("dwell", "dwell", (v) => { gate.dwellMs = Math.max(0, v || 0); }, Number);
 bind("strict", "strict", (v) => { classifier.strictness = v; $("strictVal").textContent = Number(v).toFixed(1); }, Number);
 bind("motion", "motion", null, Number);
+for (const id of ["heightKnob", "tiltKnob"]) {
+  $(id).append(new Option("nothing", -1));
+  KNOBS.forEach((n, i) => $(id).append(new Option(n, i)));
+}
+bind("heightKnob", "heightKnob", () => renderKnobs(), Number);
+bind("tiltKnob", "tiltKnob", () => renderKnobs(), Number);
+bind("knobGain", "knobGain", null, Number);
 $("panic").onclick = () => runIntent({ type: "STOP_ALL" }, "Panic");
 $("clearLog").onclick = () => (logEl.innerHTML = "");
 
@@ -522,7 +589,10 @@ $("start").onclick = async () => {
   $("start").disabled = true;
   try {
     setStatus("Starting sound (loading piano samples)…");
-    if (!synth.ready) { await synth.start(); synth.setMuted(settings.mute); clock.start(); setupMidi(); }
+    if (!synth.ready) {
+      await synth.start(); synth.setMuted(settings.mute); clock.start(); await setupMidi();
+      macroVals.forEach((v, k) => engine.setMacro(k, v)); // start the synth and Live from the same knob positions
+    }
     if (!recognizer) {
       setStatus("Loading the hand model…");
       const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
@@ -576,13 +646,14 @@ function loop() {
 
     if (recording) recordingTick(now, hands);
 
-    let key = null, name = hands.length ? "" : "no hand", detail = "";
+    let key = null, name = hands.length ? "" : "no hand", detail = "", steering = null;
     if (hands.length && !trained().length) name = "hand (no signs taught yet)";
     else if (hands.length) {
       const r = recognize(hands, speeds);
       if (r.best) {
         const { c } = r.best;
         key = c.sign.id;
+        steering = r.best.h;
         name = c.sign.name + (c.variant > 0 ? ` (${shapeName(c.variant).toLowerCase()})` : "");
         detail = describeIntent(c.sign.intent);
       } else name = r.anyRest ? "just playing" : r.anyMoving ? "moving" : "?";
@@ -602,6 +673,11 @@ function loop() {
       flashCheck();
       if (mode === "play" && sign) runIntent(sign.intent, sign.name);
     }
+
+    // Knobs: only while the sign that is playing is held (and not moving fast).
+    const held = steering && key === gate.lastFired ? classifier.signs.find((s) => s.id === key) : null;
+    if (mode === "play" && held && isContinuous(held.intent)) steerKnobs(held, steering.pose, now);
+    else releaseKnobs();
   }
   requestAnimationFrame(loop);
 }

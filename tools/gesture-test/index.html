@@ -71,12 +71,14 @@
       <h2 id="playTitle">Play</h2>
       <table><thead><tr><th>Sign</th><th>Plays</th><th>MIDI (Ableton contract)</th></tr></thead><tbody id="bindings"></tbody></table>
       <div class="pads" id="pads" style="margin-top:10px"></div>
+      <div class="pads" id="rpads" style="margin-top:6px"></div>
       <p class="kbd" style="margin:8px 0 0">No camera? Keys 1–7 chords · 0 chord off · D drone · Esc panic</p>
+      <p class="status">While you hold a chord sign, <b>raising</b> it and <b>tilting</b> it turn two knobs (choose which in Settings). Drop your hand and they stay put; show the sign again to move them from there.</p>
     </div>
 
     <div class="card">
       <div class="row" style="margin-bottom:4px"><h2 style="margin:0">MIDI out</h2><span><label><input type="checkbox" id="showIntents" checked /> show actions</label> <button id="clearLog" class="small">Clear</button></span></div>
-      <div class="legend"><span class="r-pad">ch1 pad</span><span class="r-keys">ch2 keys</span><span class="r-bass">ch3 bass</span><span class="r-drone">ch4 drone</span><span class="r-control">ch16 control</span></div>
+      <div class="legend"><span class="r-pad">ch1 pad</span><span class="r-keys">ch2 keys</span><span class="r-bass">ch3 bass</span><span class="r-drone">ch4 drone</span><span class="r-rbass">ch5/6/10 rhythms</span><span class="r-control">ch16 control</span></div>
       <div class="log" id="log"></div>
     </div>
   </section>
@@ -92,6 +94,12 @@
   <div class="opt"><span>Metronome click</span><input type="checkbox" id="metro" /></div>
   <div class="opt"><span>Mute browser sound</span><input type="checkbox" id="mute" /></div>
   <p class="hint">Mute the browser sound when Ableton is making the sound.</p>
+
+  <h3>Knobs (while holding a chord sign)</h3>
+  <div class="opt"><span>Raising / lowering controls</span><select id="heightKnob"></select></div>
+  <div class="opt"><span>Tilting controls</span><select id="tiltKnob"></select></div>
+  <div class="opt"><span>Knob sensitivity</span><span><input type="range" id="knobGain" min="0.5" max="2" step="0.1" value="1" /></span></div>
+  <p class="hint">Knobs are sent as macros on MIDI channel 16 (CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement). They latch when you let go, and move relative to where your hand comes back, so they never jump.</p>
 
   <h3>Recognition</h3>
   <div class="opt"><span>Hold before a sign counts</span><span><input type="number" id="dwell" value="200" min="0" max="1500" step="25" /> ms</span></div>

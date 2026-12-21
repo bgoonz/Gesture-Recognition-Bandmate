@@ -25,9 +25,14 @@ Plain MIDI instead of OSC means **nothing to install inside Live**: no remote sc
 | 2 | **Keys** | Same chord, one octave up | "Keys" track: piano/EP, optionally an **Arpeggiator** before the instrument so it plays rhythm in time with Live |
 | 3 | **Bass** | Chord root, E1 to D#2 range, held | "Bass" track: sub or electric bass |
 | 4 | **Drone** | Key root + fifth + octave, held | "Drone" track: evolving texture |
-| 16 | **Control** | Notes 36 to 43 = **launch scenes 1 to 8**; note 48 = **Stop All Clips**; CC 20 to 23 = **macros 1 to 4** (e.g. intensity, brightness, space) | MIDI-mapped in Live, no track listens to ch 16 |
+| 5 | **Rhythm bass** | Looping bass pattern (root, fifth, octave of the current chord), 16th-note grid, starts/stops on the bar | "Groove Bass" track: punchy bass |
+| 6 | **Riff / arp** | Looping arpeggio of the current chord, an octave above the pad | "Riff" track: pluck, bell or EP |
+| 10 | **Percussion** | Looping hand-percussion patterns, General MIDI drum notes (70 shaker, 62/63/64 congas, 39 clap, 54 tambourine) | "Perc" track: Drum Rack (GM layout) |
+| 16 | **Control** | Notes 36 to 43 = **launch scenes 1 to 8**; note 48 = **Stop All Clips**; CC 20 to 23 = **macros 1 to 4**: 20 Intensity, 21 Brightness, 22 Space, 23 Movement | MIDI-mapped in Live, no track listens to ch 16 |
 
 Rules:
+- Channels 5, 6 and 10 are written by the app's pattern player: today rhythms started by a sign, later also parts written by the AI bandmate (see kazoo-voice-plan.md). Patterns start and stop on the next bar.
+- The macro CCs come from the hand: while a chord sign is held, its height and tilt each drive one macro (chosen in the app's Settings). Values latch when the hand drops and move relative to where it reappears.
 - Chord changes are **legato**: new notes start before old ones end, and shared tones are held, so pads don't re-attack.
 - With a clock connected, chord/drone changes wait for the **next bar** (or beat). Scenes are not delayed by the app, because Live's own **global launch quantization** already lands them on the bar.
 - On Stop All / Panic the app sends note-offs for everything it holds, plus **All Notes Off (CC 123)** on every channel.
@@ -46,6 +51,8 @@ The code source of truth is `CONTRACT` in [`tools/ableton-bridge/abletonMidi.js`
 | `SET_SCENE { id }` / `START_PATTERN` | ch 16 note 35 + id |
 | `STOP_ALL` | ch 16 note 48, plus note-offs |
 | `INTENSITY_UP` / `DOWN` | ch 16 CC 20 |
+| `RHYTHM_TOGGLE { pattern }` / `RHYTHM_STOP` | ch 5 / 6 / 10 pattern notes, from the next bar |
+| Height / tilt of a held chord sign | ch 16 CC 20 to 23 (whichever macros are chosen) |
 
 ---
 
@@ -72,8 +79,8 @@ Every other port: leave as it is.
 
 Do this once on the drummer's machine. Live sets can't be generated reliably from code, so these are the steps, about 30 minutes. Save the result as a template.
 
-1. **Tracks.** Create 4 MIDI tracks: Pad, Keys, Bass, Drone.
-   - **MIDI From** = `Bandmate`, channel = 1 / 2 / 3 / 4 respectively. Never "All Channels", or ch 16 control notes would play notes.
+1. **Tracks.** Create 7 MIDI tracks: Pad, Keys, Bass, Drone, Groove Bass, Riff, Perc.
+   - **MIDI From** = `Bandmate`, channel = 1 / 2 / 3 / 4 / 5 / 6 / 10 respectively. Perc gets a Drum Rack with a General MIDI style kit (shaker, congas, clap, tambourine). Never "All Channels", or ch 16 control notes would play notes.
    - **Monitor = In**, so they play without being armed.
 2. **Instruments that sound good** (built into Live Standard/Suite, or free):
    - Pad: Wavetable or Drift pad preset, or Spitfire LABS / Analog Dreams (Komplete Start).
