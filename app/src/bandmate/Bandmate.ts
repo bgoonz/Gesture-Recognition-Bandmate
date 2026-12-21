@@ -514,7 +514,9 @@ export class Bandmate {
 
   deleteVocabulary(id: string) {
     const lib = V.deleteVocabulary(this.state.library, id);
-    this.commitLibrary(lib, id === this.state.activeId ? lib.mainId : this.state.activeId);
+    const wasActive = id === this.state.activeId;
+    this.commitLibrary(lib, wasActive ? lib.mainId : this.state.activeId);
+    if (wasActive) this.set({ selectedSignId: null });
   }
 
   clearAllSigns() {

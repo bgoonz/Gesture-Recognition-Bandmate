@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REST_ID } from "../signs/types";
-import { addVocabulary, clearSigns, createLibrary, deleteVocabulary, mainVocabulary, migrate, parseSigns, renameVocabulary, setMain } from "./vocabulary";
+import { addVocabulary, clearSigns, createLibrary, deleteVocabulary, findVocabulary, mainVocabulary, migrate, parseSigns, renameVocabulary, setMain, setSigns } from "./vocabulary";
 
 describe("vocabularies", () => {
   it("creates, renames, marks main, protects main from delete, clears", () => {
@@ -18,6 +18,32 @@ describe("vocabularies", () => {
     lib.vocabularies[0].signs.push({ id: "s", name: "s", intent: { type: "CHORD_OFF" }, variants: [{ id: "v", samples: [[1]] }] });
     lib = clearSigns(lib, r.id);
     expect(lib.vocabularies[0].signs.map((s) => s.id)).toEqual([REST_ID]);
+  });
+
+  const sign = { id: "s", name: "s", intent: { type: "CHORD_OFF" as const }, variants: [{ id: "v", samples: [[1]] }] };
+
+  it("deletes a non-main vocabulary and leaves the others alone", () => {
+    const a = addVocabulary(createLibrary(), "Jazz");
+    const b = addVocabulary(a.lib, "Rock");
+    const lib = deleteVocabulary(b.lib, a.id);
+    expect(lib.vocabularies.map((v) => v.name)).toEqual(["Main", "Rock"]);
+    expect(lib.mainId).toBe(b.lib.mainId);
+  });
+
+  it("keeps the old name when renamed to blank, and ignores an unknown Main id", () => {
+    const r = addVocabulary(createLibrary(), "Jazz");
+    expect(findVocabulary(renameVocabulary(r.lib, r.id, "   "), r.id)?.name).toBe("Jazz");
+    expect(setMain(r.lib, "nope").mainId).toBe(r.lib.mainId);
+  });
+
+  it("copies are independent, and clear all only touches the chosen vocabulary", () => {
+    let lib = createLibrary();
+    lib = setSigns(lib, lib.mainId, [sign]);
+    const copy = addVocabulary(lib, "Copy", mainVocabulary(lib));
+    expect(findVocabulary(copy.lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID, "s"]);
+    lib = clearSigns(copy.lib, copy.id);
+    expect(findVocabulary(lib, copy.id)?.signs.map((s) => s.id)).toEqual([REST_ID]);
+    expect(mainVocabulary(lib).signs.map((s) => s.id)).toEqual([REST_ID, "s"]);
   });
 
   it("migrates the earlier sign sets", () => {
