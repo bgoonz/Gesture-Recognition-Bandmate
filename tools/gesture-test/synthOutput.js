@@ -188,10 +188,10 @@ export class BrowserSynthOutput {
 
   _control(type, d1, d2) {
     if (type === 0x90 && d2 > 0) {
-      if (d1 >= 36 && d1 <= 43) this.onEvent(`scene ${d1 - 35} (only does something in Live)`);
-      if (d1 === 48) this.onEvent("Stop All Clips (only does something in Live)");
+      if (d1 >= 36 && d1 <= 43) this.onEvent(`scene ${d1 - 35} (only does something in the DAW)`);
+      if (d1 === 48) this.onEvent("Stop All Clips (only does something in the DAW)");
     } else if (type === 0xb0 && d1 >= 20 && d1 <= 23) {
-      // The four macros, standing in for the Live set's rack macros.
+      // The four macros, standing in for the DAW's mapped macro knobs.
       const t = d2 / 127;
       if (d1 === 20) {
         // Intensity: louder and more open, the "swell".

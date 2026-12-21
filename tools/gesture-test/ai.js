@@ -25,7 +25,7 @@ export const SETTING_NAMES = {
   chord_changes_land: "When chord changes happen: 'right away', 'next beat' or 'next bar'",
   seventh_chords: "true/false: play 7th chords",
   metronome: "true/false: metronome click",
-  mute_browser_sound: "true/false: mute the in-browser synth (when Ableton makes the sound)",
+  mute_browser_sound: "true/false: mute the in-browser synth (when the DAW makes the sound)",
 };
 
 export const TOOLS = [
@@ -36,9 +36,9 @@ export const TOOLS = [
     { pattern: { type: "string", enum: ["shaker", "congas", "bassGroove", "arp", "all"] }, on: { type: "boolean" } }, ["pattern", "on"]),
   fn("set_knob", "Set or nudge a sound knob (macro). Give value 0-127 to set it, or change -127..127 to nudge it.",
     { knob: { type: "string", enum: KNOB_ENUM }, value: { type: "integer", minimum: 0, maximum: 127 }, change: { type: "integer", minimum: -127, maximum: 127 } }, ["knob"]),
-  fn("launch_scene", "Launch an Ableton Live scene (song section) 1 to 8. Only does something when Ableton is connected.", { scene: { type: "integer", minimum: 1, maximum: 8 } }, ["scene"]),
+  fn("launch_scene", "Launch song section (scene) 1 to 8 in the DAW. Only does something when a DAW is connected over MIDI.", { scene: { type: "integer", minimum: 1, maximum: 8 } }, ["scene"]),
   fn("set_key", "Change the key.", { tonic: { type: "string", enum: ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] }, mode: { type: "string", enum: ["major", "minor"] } }, ["tonic", "mode"]),
-  fn("set_tempo", "Set the tempo in BPM (the app's internal clock; Ableton's tempo is set in Live).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
+  fn("set_tempo", "Set the tempo in BPM (the app's internal clock; the DAW's own tempo is set in the DAW).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
   fn("stop_all", "Panic: stop every sound immediately."),
   fn("change_setting", `Change an app setting. Settings: ${Object.entries(SETTING_NAMES).map(([k, v]) => `${k}: ${v}`).join("; ")}.`,
     { setting: { type: "string", enum: Object.keys(SETTING_NAMES) }, value: { type: "string", description: "the new value, as text (numbers and true/false too)" } }, ["setting", "value"]),
@@ -48,7 +48,7 @@ const SYSTEM = `You are Kazoo, the AI bandmate inside a gesture-controlled music
 You only follow commands. Never choose music on your own, never add parts nobody asked for.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
-Things you cannot do: teach or record hand signs (that's the Train tab), write new melodies or sounds, change Ableton's own tempo, or anything outside this app.
+Things you cannot do: teach or record hand signs (that's the Train tab), write new melodies or sounds, change the DAW's own tempo, or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;
 

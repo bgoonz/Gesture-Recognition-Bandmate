@@ -62,7 +62,7 @@ const hex = (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2,
 
 // ================= outputs =================
 // The engine talks to ONE output. This fan-out sends the same bytes to the browser synth,
-// the chosen MIDI port (the "Bandmate" virtual port -> Ableton), and the log.
+// the chosen MIDI port (the "Bandmate" virtual port -> the DAW), and the log.
 const synth = new BrowserSynthOutput({ onEvent: info });
 let midiPort = null;
 let quietPanic = false;
@@ -603,7 +603,7 @@ document.addEventListener("keydown", (e) => {
 
 function setStatus(text, err = false) { const s = $("status"); s.textContent = text; s.classList.toggle("err", err); }
 
-// ================= Web MIDI (the path to Ableton) =================
+// ================= Web MIDI (the path to the DAW) =================
 async function setupMidi() {
   if (!navigator.requestMIDIAccess) { $("midiOut").disabled = true; return; }
   try {
@@ -731,7 +731,7 @@ $("start").onclick = async () => {
   setStatus("Starting sound (loading piano samples)…");
   if (!synth.ready) {
     await synth.start(); synth.setMuted(settings.mute); clock.start(); await setupMidi();
-    macroVals.forEach((v, k) => engine.setMacro(k, v)); // start the synth and Live from the same knob positions
+    macroVals.forEach((v, k) => engine.setMacro(k, v)); // start the synth and the DAW from the same knob positions
   }
   await loadModel();
   setStatus("Asking for the camera…");
@@ -869,7 +869,7 @@ function aiExecute(name, a) {
       engine.setMacro(k, v); macroVals[k] = v; renderKnobs();
       return `${KNOBS[k]} ${v}/127`;
     }
-    case "launch_scene": runIntent({ type: "SET_SCENE", scene: a.scene }, "Kazoo"); return `scene ${a.scene}${midiPort ? "" : " (only does something with Ableton connected)"}`;
+    case "launch_scene": runIntent({ type: "SET_SCENE", scene: a.scene }, "Kazoo"); return `scene ${a.scene}${midiPort ? "" : " (only does something with a DAW connected)"}`;
     case "set_key": setControl("tonic", a.tonic); setControl("mode", a.mode); return `key ${a.tonic} ${a.mode}`;
     case "set_tempo": setControl("bpm", Math.max(40, Math.min(220, a.bpm))); return `tempo ${settings.bpm}`;
     case "stop_all": runIntent({ type: "STOP_ALL" }, "Kazoo"); return "stopped everything";
@@ -891,7 +891,7 @@ function aiState() {
     rhythms: player.list(),
     knobs: Object.fromEntries(KNOBS.map((k, i) => [k, macroVals[i]])),
     tempo: settings.bpm,
-    abletonConnected: !!midiPort,
+    dawConnected: !!midiPort,
     settings: { hold_ms: settings.dwell, strictness: settings.strict, motion_limit: settings.motion, height_knob: KNOBS[settings.heightKnob] ?? "nothing", tilt_knob: KNOBS[settings.tiltKnob] ?? "nothing", knob_sensitivity: settings.knobGain, chord_changes_land: settings.quant, seventh_chords: settings.sevenths, metronome: settings.metro, mute_browser_sound: settings.mute },
     signs: trained().map((s) => `${s.name}: ${describeIntent(s.intent)}`),
   };
@@ -972,4 +972,4 @@ renderSetPicker();
 setMode(trained().length ? "play" : "train");
 renderSigns();
 renderNow();
-info(`Every MIDI message the app sends, exactly as Ableton would get it on the "Bandmate" port. Newest on top.`);
+info(`Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" MIDI port. Newest on top.`);

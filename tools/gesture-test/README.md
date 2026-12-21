@@ -1,6 +1,6 @@
 # Bandmate (first version)
 
-Webcam → hand signs you teach → chords, drones, rhythms and knobs → MIDI. It plays through an in-browser synth, and the same MIDI can drive Ableton Live through the `Bandmate` port. The feature list it implements is the "First-version feature set" in [docs/feature-ideas.md](../../docs/feature-ideas.md).
+Webcam → hand signs you teach → chords, drones, rhythms and knobs → MIDI. It plays through an in-browser synth, and the same MIDI can drive a DAW (now Logic Pro on the drummer's Mac, through an IAC Driver bus named `Bandmate`; the contract lives in `../ableton-bridge/abletonMidi.js` until it is renamed). The feature list it implements is the "First-version feature set" in [docs/feature-ideas.md](../../docs/feature-ideas.md).
 
 ## Run
 
@@ -45,7 +45,7 @@ camera → MediaPipe GestureRecognizer (21 landmarks per hand)
        → AbletonMidiEngine (../ableton-bridge/abletonMidi.js, the MIDI contract)
          + rhythm.js PatternPlayer (ch 5, 6, 10) + knobs (ch 16 CC 20-23)
        → fan-out output ─ synthOutput.js (Tone.js voices per channel, macros)
-                        ├ Web MIDI port ("Bandmate" → Ableton)
+                        ├ Web MIDI port ("Bandmate" → the DAW)
                         └ MIDI log
 ```
 
@@ -58,7 +58,7 @@ camera → MediaPipe GestureRecognizer (21 landmarks per hand)
 | `rhythm.js` | Pattern player (no DOM) |
 | `ai.js` | Local command router + OpenRouter tool-calling loop (no DOM) |
 | `synthOutput.js` | In-browser synth that plays the MIDI contract |
-| `internalClock.js` | Beat clock; same `schedule()` shape as `MidiClock` for Live's clock later |
+| `internalClock.js` | Beat clock; same `schedule()` shape as `MidiClock` for the DAW's MIDI clock later |
 | `storage.js` | IndexedDB key-value store for sign sets |
 
 Signs and settings live in this browser (IndexedDB and localStorage). **Save to file / Load file** in Train moves a sign set to another machine.

@@ -13,7 +13,7 @@ export const INTENT_CHOICES = [
   { label: "Rhythm on/off: Bass groove", intent: { type: "RHYTHM_TOGGLE", pattern: "bassGroove" } },
   { label: "Rhythm on/off: Arpeggio", intent: { type: "RHYTHM_TOGGLE", pattern: "arp" } },
   { label: "Stop all rhythms", intent: { type: "RHYTHM_STOP" } },
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Ableton scene ${n}`, intent: { type: "SET_SCENE", scene: n } })),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Song section / scene ${n} (DAW)`, intent: { type: "SET_SCENE", scene: n } })),
 ];
 
 /** The four macro knobs (CC 20 to 23 on the control channel). Height and tilt can each drive one. */

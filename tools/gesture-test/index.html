@@ -72,7 +72,7 @@
     <!-- PLAY -->
     <div class="card" id="playCard">
       <h2 id="playTitle">Play</h2>
-      <table><thead><tr><th>Sign</th><th>Plays</th><th>MIDI (Ableton contract)</th></tr></thead><tbody id="bindings"></tbody></table>
+      <table><thead><tr><th>Sign</th><th>Plays</th><th>MIDI out</th></tr></thead><tbody id="bindings"></tbody></table>
       <div class="pads" id="pads" style="margin-top:10px"></div>
       <div class="pads" id="rpads" style="margin-top:6px"></div>
       <p class="kbd" style="margin:8px 0 0">No camera? Keys 1–7 chords · 0 chord off · D drone · Esc panic</p>
@@ -102,7 +102,7 @@
   <div class="opt"><span>Tempo (BPM)</span><input type="number" id="bpm" value="90" min="40" max="220" /></div>
   <div class="opt"><span>Metronome click</span><input type="checkbox" id="metro" /></div>
   <div class="opt"><span>Mute browser sound</span><input type="checkbox" id="mute" /></div>
-  <p class="hint">Mute the browser sound when Ableton is making the sound.</p>
+  <p class="hint">Mute the browser sound when the DAW (Logic Pro) is making the sound.</p>
 
   <h3>Knobs (while holding a chord sign)</h3>
   <div class="opt"><span>Raising / lowering controls</span><select id="heightKnob"></select></div>
@@ -130,7 +130,7 @@
 
   <h3>MIDI</h3>
   <div class="opt"><span>Send MIDI to</span><select id="midiOut"><option value="">nothing (browser sound only)</option></select></div>
-  <p class="hint">Pick the <b>Bandmate</b> virtual port to drive Ableton (see docs/ableton-integration.md).</p>
+  <p class="hint">Pick the <b>Bandmate</b> virtual MIDI port to drive the DAW (Logic Pro on the drummer's Mac). Setup: see the docs folder.</p>
 </aside>
 
 <script type="module" src="app.js"></script>
