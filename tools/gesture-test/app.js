@@ -14,6 +14,7 @@ import { GestureGate, MotionMeter, describeIntent } from "./gestures.js";
 import { frameHands, SignClassifier, sampleCount, REST_ID } from "./classifier.js";
 import { INTENT_CHOICES, intentIndex, sameIntent, isContinuous, KNOBS } from "./intents.js";
 import { PatternPlayer, PATTERNS } from "./rhythm.js";
+import { kvGet, kvSet } from "./storage.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -176,27 +177,73 @@ function midiSummary(intent) {
   return "";
 }
 
-// ================= signs (training data) =================
-const SIGNS_KEY = "bandmate.signs.v3";
+// ================= signs (training data), in sign sets (D1) =================
+// One main set is used everywhere. Alternate sets exist only if made in Settings; a new set
+// starts as a copy of the current one, so signs keep meaning the same thing.
+const SETS_KEY = "bandmate.signsets.v1";
 const classifier = new SignClassifier({ strictness: settings.strict });
-function loadSigns() {
-  try {
-    const saved = localStorage.getItem(SIGNS_KEY);
-    if (saved) classifier.load(JSON.parse(saved));
-    else {
-      const old = localStorage.getItem("bandmate.signs.v1");
-      if (old) {
-        classifier.load(JSON.parse(old));
-        info("Hand tracking changed (signs now work at any tilt, with either hand), so your old signs kept their names and actions but need recording again.");
-      }
-    }
-  } catch (e) { console.warn("could not load saved signs", e); }
-  if (!classifier.signs.some((s) => s.id === REST_ID)) {
-    classifier.signs.unshift({ id: REST_ID, name: "Just playing", intent: { type: "NONE" }, variants: [{ id: "v1", samples: [] }] });
+let sets = null; // { active, sets: { id: { name, data } } }
+
+async function loadSets() {
+  try { sets = await kvGet(SETS_KEY); } catch (e) { console.warn("IndexedDB unavailable", e); }
+  if (!sets) {
+    // First run of this version: bring over signs saved by earlier versions (localStorage).
+    let data = null;
+    const v3 = localStorage.getItem("bandmate.signs.v3");
+    const v1 = localStorage.getItem("bandmate.signs.v1");
+    if (v3) data = JSON.parse(v3);
+    else if (v1) data = JSON.parse(v1);
+    sets = { active: "main", sets: { main: { name: "Main", data: data ?? { version: 3, signs: [] } } } };
   }
+  useSet(sets.active, true);
 }
-loadSigns();
-const saveSigns = () => { classifier.changed(); try { localStorage.setItem(SIGNS_KEY, JSON.stringify(classifier.toJSON())); } catch (e) { setStatus(`Could not save signs: ${e.message}`, true); } };
+
+function useSet(id, initial = false) {
+  if (!sets.sets[id]) id = "main";
+  sets.active = id;
+  try {
+    const r = classifier.load(sets.sets[id].data);
+    if (r.reRecord && classifier.signs.length) info("Hand tracking changed (signs now work at any tilt, with either hand), so your old signs kept their names and actions but need recording again.");
+  } catch (e) { console.warn("could not load sign set", e); classifier.signs = []; }
+  loadRestIfMissing();
+  selectedId = null;
+  if (!initial) { saveSigns(); renderSigns(); renderSetPicker(); info(`using sign set "${sets.sets[id].name}"`); }
+}
+
+let saveTimer = null;
+function saveSigns() {
+  classifier.changed();
+  sets.sets[sets.active].data = classifier.toJSON();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => kvSet(SETS_KEY, sets).catch((e) => setStatus(`Could not save signs: ${e.message}`, true)), 150);
+}
+
+function renderSetPicker() {
+  const sel = $("signSet");
+  sel.length = 0;
+  for (const [id, st] of Object.entries(sets.sets)) sel.append(new Option(st.name, id));
+  sel.value = sets.active;
+  $("deleteSet").disabled = sets.active === "main";
+  $("setLabel").textContent = sets.active === "main" ? "" : `Sign set: ${sets.sets[sets.active].name}`;
+}
+$("signSet").onchange = () => useSet($("signSet").value);
+$("newSet").onclick = () => {
+  const name = prompt("Name for the new sign set (it starts as a copy of the current one):", `${sets.sets[sets.active].name} copy`);
+  if (!name) return;
+  const id = newId("set");
+  sets.sets[id] = { name, data: JSON.parse(JSON.stringify(classifier.toJSON())) };
+  useSet(id);
+};
+$("renameSet").onclick = () => {
+  const name = prompt("Rename this sign set:", sets.sets[sets.active].name);
+  if (name) { sets.sets[sets.active].name = name; saveSigns(); renderSetPicker(); }
+};
+$("deleteSet").onclick = () => {
+  if (sets.active === "main" || !confirm(`Delete the sign set "${sets.sets[sets.active].name}"? The main set is kept.`)) return;
+  delete sets.sets[sets.active];
+  useSet("main");
+};
+
 const restSign = () => classifier.signs.find((s) => s.id === REST_ID);
 const userSigns = () => classifier.signs.filter((s) => s.id !== REST_ID);
 const trained = () => userSigns().filter((s) => sampleCount(s) > 0);
@@ -567,7 +614,13 @@ async function setupMidi() {
       // Re-pick the saved port by name, so it comes back after a replug or restart.
       const saved = [...access.outputs.values()].find((o) => o.name === settings.midiOut);
       sel.value = saved ? saved.id : "";
+      const was = midiPort;
       midiPort = saved ?? null;
+      if (settings.midiOut && !saved) {
+        // The chosen port vanished (loopMIDI closed, interface unplugged): keep sound going in the browser.
+        if (was) { info(`MIDI port "${settings.midiOut}" disconnected: playing in the browser until it's back.`); setStatus(`MIDI port "${settings.midiOut}" not found: browser sound is on until it comes back.`, true); }
+        synth.setMuted(false);
+      } else if (saved && !was && settings.midiOut) { synth.setMuted(settings.mute); info(`MIDI port "${saved.name}" connected.`); }
     };
     fill();
     access.onstatechange = fill;
@@ -581,19 +634,27 @@ async function setupMidi() {
   } catch { $("midiOut").disabled = true; }
 }
 
-// ================= camera + MediaPipe =================
-let recognizer, drawer, lastVideoTime = -1;
+// ================= camera + MediaPipe, with recovery (D5) =================
+// Whatever fails (permission, camera unplugged or frozen, model download), the page says so
+// over the video, fades out the held chord, and keeps retrying on its own.
+let recognizer, drawer, lastVideoTime = -1, lastFrameAt = 0, looping = false;
+let started = false, cameraOk = false, retryTimer = null;
 const video = $("video"), canvas = $("overlay"), ctx2d = canvas.getContext("2d");
 
-$("start").onclick = async () => {
-  $("start").disabled = true;
-  try {
-    setStatus("Starting sound (loading piano samples)…");
-    if (!synth.ready) {
-      await synth.start(); synth.setMuted(settings.mute); clock.start(); await setupMidi();
-      macroVals.forEach((v, k) => engine.setMacro(k, v)); // start the synth and Live from the same knob positions
-    }
-    if (!recognizer) {
+function showAlert(text, sub = "") { $("alert").innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ""}`; $("alert").classList.add("show"); }
+function hideAlert() { $("alert").classList.remove("show"); }
+
+/** Let the music die away instead of ringing forever while we can't see the performer. */
+function fadeOut() {
+  if (engine.currentChord) engine.chordOff();
+  if (droneIsOn) { engine.droneOff(); droneIsOn = false; }
+  player.list().forEach((id) => player.stop(id));
+  renderNow();
+}
+
+async function loadModel() {
+  while (!recognizer) {
+    try {
       setStatus("Loading the hand model…");
       const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
       const opts = (delegate) => ({
@@ -603,23 +664,77 @@ $("start").onclick = async () => {
       });
       try { recognizer = await GestureRecognizer.createFromOptions(fileset, opts("GPU")); }
       catch { recognizer = await GestureRecognizer.createFromOptions(fileset, opts("CPU")); }
+      hideAlert();
+    } catch (e) {
+      console.error(e);
+      showAlert("Couldn't load the hand-tracking model.", "It downloads from the internet the first time. Retrying every 5 seconds… The test buttons still make sound.");
+      await new Promise((r) => setTimeout(r, 5000));
     }
-    setStatus("Asking for the camera…");
+  }
+}
+
+const CAMERA_ERRORS = {
+  NotAllowedError: ["The camera is blocked for this page.", "Click the camera icon in the address bar and choose Allow. It will connect by itself."],
+  NotFoundError: ["No camera found.", "Plug one in. It will connect by itself."],
+  NotReadableError: ["The camera is busy in another app.", "Close the other app (Zoom, Teams, OBS…). It will connect by itself."],
+  OverconstrainedError: ["The camera doesn't support the requested size.", "Retrying…"],
+};
+
+async function startCamera() {
+  clearTimeout(retryTimer);
+  try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
+    video.srcObject?.getTracks().forEach((t) => t.stop());
     video.srcObject = stream;
     await video.play();
+    stream.getVideoTracks()[0].addEventListener("ended", () => cameraLost("The camera was disconnected."));
     $("placeholder")?.remove();
     canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    drawer = new DrawingUtils(ctx2d);
+    cameraOk = true;
+    lastFrameAt = performance.now();
+    hideAlert();
     $("start").textContent = "Running";
     setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${synth.keysKind}.`);
-    drawer = new DrawingUtils(ctx2d);
-    if (!sampleCount(restSign())) { setMode("train"); selectedId = REST_ID; renderSigns(); }
-    requestAnimationFrame(loop);
+    if (!looping) { looping = true; requestAnimationFrame(loop); }
+    return true;
   } catch (e) {
-    console.error(e);
-    setStatus(`Could not start: ${e.message}. ${e.name === "NotAllowedError" ? "Allow the camera (icon in the address bar) and press Start again. " : ""}${synth.ready ? "Sound works: try the test buttons." : ""}`, true);
-    $("start").disabled = false;
+    console.warn(e);
+    const [text, sub] = CAMERA_ERRORS[e.name] ?? [`Camera problem: ${e.message}`, "Retrying…"];
+    showAlert(text, sub);
+    retryTimer = setTimeout(startCamera, 3000);
+    return false;
   }
+}
+
+function cameraLost(reason) {
+  if (!cameraOk) return;
+  cameraOk = false;
+  info(reason);
+  showAlert(reason, "Fading out the chord and trying to reconnect…");
+  fadeOut();
+  releaseKnobs();
+  if (recording) finishRecording(false);
+  retryTimer = setTimeout(startCamera, 1500);
+}
+
+// Watchdog: a frozen camera (no new frames) counts as lost too.
+setInterval(() => {
+  if (cameraOk && performance.now() - lastFrameAt > 2500) cameraLost("The camera stopped sending pictures.");
+}, 1000);
+navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (started && !cameraOk) startCamera(); });
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  started = true;
+  setStatus("Starting sound (loading piano samples)…");
+  if (!synth.ready) {
+    await synth.start(); synth.setMuted(settings.mute); clock.start(); await setupMidi();
+    macroVals.forEach((v, k) => engine.setMacro(k, v)); // start the synth and Live from the same knob positions
+  }
+  await loadModel();
+  setStatus("Asking for the camera…");
+  if (await startCamera() && !sampleCount(restSign())) { setMode("train"); selectedId = REST_ID; renderSigns(); }
 };
 
 /** F1/F2/F4: which sign (if any) is being shown this frame. Each hand is judged on its own. */
@@ -636,9 +751,22 @@ function recognize(hands, speeds) {
 }
 
 function loop() {
+  try { frame(); } catch (e) {
+    console.error(e);
+    showAlert("Hand tracking hit an error.", `${e.message}. Restarting it…`);
+    fadeOut();
+    recognizer = null;
+    loadModel().then(() => hideAlert());
+  }
+  requestAnimationFrame(loop);
+}
+
+function frame() {
+  if (!recognizer || !cameraOk) return;
   if (video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const now = performance.now();
+    lastFrameAt = now;
     const result = recognizer.recognizeForVideo(video, now);
     draw(result);
     const hands = frameHands(result, video.videoWidth / video.videoHeight);
@@ -679,7 +807,6 @@ function loop() {
     if (mode === "play" && held && isContinuous(held.intent)) steerKnobs(held, steering.pose, now);
     else releaseKnobs();
   }
-  requestAnimationFrame(loop);
 }
 
 function draw(result) {
@@ -691,6 +818,8 @@ function draw(result) {
   }
 }
 
+await loadSets();
+renderSetPicker();
 setMode(trained().length ? "play" : "train");
 renderSigns();
 renderNow();

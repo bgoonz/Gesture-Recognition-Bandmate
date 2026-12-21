@@ -12,6 +12,7 @@
   <div class="modes"><button id="modeTrain" class="train">① Train</button><button id="modePlay" class="on">② Play</button></div>
   <button id="start" class="primary">Start camera + sound</button>
   <label>Key <select id="tonic"></select><select id="mode"><option>major</option><option>minor</option></select></label>
+  <span class="kbd" id="setLabel"></span>
   <span class="grow"></span>
   <button id="panic" class="danger" title="Esc: stop every note">Panic</button>
   <button id="openSettings">⚙ Settings</button>
@@ -107,6 +108,11 @@
   <p class="hint">Higher = fewer wrong triggers but more missed signs. A missed sign is just repeated; a wrong chord is heard by everyone.</p>
   <div class="opt"><span>Ignore hands moving faster than</span><span><input type="number" id="motion" value="3" min="0.5" max="20" step="0.5" /> palms/s</span></div>
   <p class="hint">Drumming hands move fast, signing hands pause, so fast frames are ignored.</p>
+
+  <h3>Sign sets</h3>
+  <div class="opt"><span>Using</span><select id="signSet"></select></div>
+  <div class="opt"><span></span><span><button id="newSet" class="small">New set (copy)</button> <button id="renameSet" class="small">Rename</button> <button id="deleteSet" class="small">Delete</button></span></div>
+  <p class="hint">The <b>Main</b> set is used by default, and signs should mean the same thing everywhere. Make another set only if you really need one; it starts as a copy of the current set.</p>
 
   <h3>MIDI</h3>
   <div class="opt"><span>Send MIDI to</span><select id="midiOut"><option value="">nothing (browser sound only)</option></select></div>
