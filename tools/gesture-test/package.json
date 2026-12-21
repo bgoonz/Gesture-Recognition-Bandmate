@@ -1,6 +1,0 @@
-{
-  "name": "gesture-test",
-  "private": true,
-  "type": "module",
-  "scripts": { "start": "cd .. && npx --yes http-server -p 5174 -c-1 ." }
-}

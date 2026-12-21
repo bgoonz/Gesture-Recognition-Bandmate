@@ -5,7 +5,7 @@ The performance app: webcam → hand signs you teach → chords, drones, rhythms
 ```powershell
 cd app
 npm install
-npm run dev      # http://127.0.0.1:5174 (same origin as the legacy `tools/gesture-test` page, so saved signs/settings carry over)
+npm run dev      # http://127.0.0.1:5174
 npm test         # unit tests for src/core
 npm run lint
 npm run build

@@ -1,5 +1,7 @@
 # Bandmate user manual
 
+> **Note:** This manual describes the earlier version (the removed plain-JavaScript test page) and is due an update for the React app in `app/`.
+
 Bandmate is a bandmate you conduct with your hands. You hold up a hand sign while you drum, and it answers with a chord, a drone, a rhythm, or a change in the sound. You teach it the signs yourself, so it speaks your language, not ours.
 
 This manual is for the person playing it. It doesn't assume you read code.

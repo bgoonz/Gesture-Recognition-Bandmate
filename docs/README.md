@@ -9,7 +9,7 @@ This folder is the first research pass: what the pieces are, what open-source bu
 blocks exist for each, what the trade-offs are, and what other people have already built.
 Nothing here is decided. It's meant to be talked through.
 
-The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `npm run dev`, then http://127.0.0.1:5174/). `../tools/gesture-test/` is the legacy version, kept until Bryan signs off.
+The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `npm run dev`, then http://127.0.0.1:5174/).
 
 ## Read in this order
 
