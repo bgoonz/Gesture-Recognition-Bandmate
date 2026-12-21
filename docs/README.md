@@ -22,6 +22,9 @@ Nothing here is decided. It's meant to be talked through.
 | 07 | [Architecture options and MVP](07-architecture-and-mvp.md) | Two candidate stacks, an extensible "gesture → intent → action" design, an MVP scope |
 | 08 | [Open questions](08-open-questions.md) | Things to decide together |
 | — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", Ableton Tempo Follower, free plugin paths |
+| — | [Feature ideas](feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |
+| — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
+| — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never
 makes sound itself, a DAW/VST host does". Docs 04 and 07 suggest starting with an in-browser
