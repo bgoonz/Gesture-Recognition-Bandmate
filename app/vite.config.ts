@@ -1,10 +1,39 @@
 import react from "@vitejs/plugin-react";
+import { appendFileSync, mkdirSync } from "node:fs";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+// Development only: the app POSTs each Kazoo log entry here and it is appended to
+// logs/kazoo.log (git-ignored), so it can be read while debugging. Not part of the build.
+function kazooLogFile(): Plugin {
+  return {
+    name: "kazoo-log-file",
+    apply: "serve",
+    configureServer(server) {
+      const dir = new URL("./logs/", import.meta.url);
+      server.middlewares.use("/__kazoo-log", (req, res) => {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          try {
+            const e = JSON.parse(body) as { t: string; kind: string; text: string };
+            mkdirSync(dir, { recursive: true });
+            appendFileSync(new URL("kazoo.log", dir), `${new Date().toISOString()} ${String(e.kind).padEnd(7)} ${String(e.text).replace(/\s+/g, " ").slice(0, 500)}\n`);
+          } catch {
+            /* ignore a bad entry */
+          }
+          res.statusCode = 204;
+          res.end();
+        });
+      });
+    },
+  };
+}
 
 // Port 5174 on 127.0.0.1 on purpose: the same origin as the earlier test page, so signs,
 // settings and the OpenRouter key saved in this browser carry over.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), kazooLogFile()],
   server: { host: "127.0.0.1", port: 5174, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   build: {

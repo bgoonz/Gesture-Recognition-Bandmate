@@ -34,6 +34,10 @@ Kazoo makes no sound of its own: all its feedback is on screen, so it never gets
 
 **"*Kazoo*, stop"** acts the moment Kazoo hears it, without waiting for you to finish the sentence. The red **Panic** button and the **Esc** key are always there too, and don't depend on Kazoo hearing you.
 
+## When Kazoo doesn't do what you said
+
+Open the **Kazoo log** on the right (under your signs). It lists, newest first, everything the microphone heard while Kazoo was listening, which part Kazoo took as the command, whether Bandmate understood it by itself or needed the AI, what it did, and what it answered. Most problems show up there: the name wasn't heard, a word was misheard ("Congress" for "congas"), or the request needed the AI and there's no key.
+
 ## Things you can say
 
 | You say | Kazoo does |

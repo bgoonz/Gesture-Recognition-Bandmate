@@ -31,7 +31,7 @@ import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
-import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
+import { useAppStore, type AppState, type KazooLogEntry, type LogEntry, type Mode } from "../state/store";
 import { executeTool, aiState } from "./aiTools";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -51,6 +51,9 @@ export class Bandmate {
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
   private undoStack: Snapshot[] = [];
   private undid = false;
+  private kazooEntries: KazooLogEntry[] = [];
+  private kazooId = 0;
+  private kazooTimer: ReturnType<typeof setTimeout> | undefined;
   readonly clock = new ClockRouter(this.internalClock);
   readonly scheduler: Scheduler;
   readonly engine: BandmateMidiEngine;
@@ -155,6 +158,7 @@ export class Bandmate {
       execute: (name, args) => executeTool(this, name, args),
       state: () => aiState(this),
       onEvent: ({ kind, text }) => {
+        if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
         if (kind === "assistant") {
           this.log({ kind: "ai", text: `✦ Kazoo heard ${this.lastHeard}: ${text}` });
@@ -229,6 +233,7 @@ export class Bandmate {
     this.stopListening?.();
     clearTimeout(this.awakeTimer);
     clearTimeout(this.voiceTextTimer);
+    clearTimeout(this.kazooTimer);
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
     this.midi.dispose();
     clearInterval(this.watchdog);
@@ -758,6 +763,7 @@ export class Bandmate {
 
   ask(text: string) {
     this.lastHeard = `“${text}”`;
+    this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
     void this.assistant.ask(text).then(() => {
       if (this.undid) this.undid = false; // an undo is not itself undoable
@@ -804,6 +810,7 @@ export class Bandmate {
         onError: (message, fatal) => {
           if (fatal) this.stopListening = null;
           this.setVoice("error", message); // cleared by the next words heard
+          this.kazooLog("error", message);
         },
       });
       this.info('Kazoo is listening: say "Kazoo, …" and then what you want.');
@@ -827,6 +834,26 @@ export class Bandmate {
     const what = playing.length ? `${playing.join(" and ")} now playing in ${this.player.currentMeter}` : `rhythms stopped (${this.player.currentMeter})`;
     this.showCaption(this.lastHeard, `✓ ${what[0].toUpperCase()}${what.slice(1)}`, 6000);
     this.log({ kind: "ai", text: `✦ Kazoo: ✓ ${what}` });
+    this.kazooLog("confirm", `✓ ${what}`);
+  }
+
+  /**
+   * Kazoo's debug log: what it heard, what it made of it, what it did. Shown on the page and,
+   * in development only, appended to app/logs/kazoo.log by the dev server.
+   */
+  private kazooLog(kind: KazooLogEntry["kind"], text: string) {
+    const e = { id: ++this.kazooId, t: new Date().toLocaleTimeString([], { hour12: false }), kind, text };
+    this.kazooEntries = [e, ...this.kazooEntries].slice(0, 200);
+    this.kazooTimer ??= setTimeout(() => {
+      this.kazooTimer = undefined;
+      this.set({ kazooLog: this.kazooEntries });
+    }, 150);
+    if (import.meta.env.DEV) void fetch("/__kazoo-log", { method: "POST", body: JSON.stringify(e) }).catch(() => {});
+  }
+
+  clearKazooLog() {
+    this.kazooEntries = [];
+    this.set({ kazooLog: [] });
   }
 
   private setVoice(voice: AppState["voice"], voiceText = "") {
@@ -837,6 +864,7 @@ export class Bandmate {
   private onSpeech(text: string, isFinal: boolean) {
     const words = text.trim();
     const ev = this.wake.feed(text, isFinal, performance.now());
+    if (isFinal && words) this.kazooLog("heard", words);
     if (!ev) {
       if (this.state.voice === "thinking") return;
       // Show what the microphone is picking up, so it's clear Kazoo can hear; it fades after a moment.
@@ -847,11 +875,13 @@ export class Bandmate {
     }
     clearTimeout(this.awakeTimer);
     if (ev.kind === "wake") {
+      this.kazooLog("wake", "heard its name; listening for the command");
       this.setVoice("awake");
       this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.setVoice(this.stopListening ? "listening" : "off"), this.wake.windowMs);
       return;
     }
     this.setVoice("thinking", ev.text);
+    this.kazooLog("command", ev.text);
     this.ask(ev.text);
   }
 

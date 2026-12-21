@@ -180,3 +180,17 @@ button.kazoo.error .dot { background: var(--bad); }
 .kazoo-badge.thinking { border-color: var(--good); box-shadow: 0 0 0 4px rgba(80,200,120,.25), 0 0 28px rgba(80,200,120,.4); }
 .kazoo-badge.error { color: var(--bad); border-color: var(--bad); }
 @keyframes kazoo-glow { 50% { box-shadow: 0 0 0 8px rgba(255,200,80,.12), 0 0 40px rgba(255,200,80,.6); } }
+
+/* Kazoo debug log */
+.kazoo-log summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+.kazoo-log summary::-webkit-details-marker { display: none; }
+.kazoo-log summary h2 { margin: 0; }
+.kazoo-log summary h2::before { content: "▸ "; color: var(--muted); }
+.kazoo-log[open] summary h2::before { content: "▾ "; }
+.kazoo-log .log { height: 160px; margin-top: 6px; }
+.kazoo-log .k { color: var(--muted); white-space: pre; }
+.kazoo-log .k-heard { color: var(--muted); }
+.kazoo-log .k-wake, .kazoo-log .k-command { color: var(--warn); }
+.kazoo-log .k-route { color: var(--accent); }
+.kazoo-log .k-reply, .kazoo-log .k-confirm, .kazoo-log .k-tool { color: var(--good); }
+.kazoo-log .k-error { color: var(--bad); }

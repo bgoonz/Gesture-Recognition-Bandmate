@@ -18,6 +18,13 @@ export interface LogEntry {
 }
 
 /** Kazoo's ears: off, waiting for its name, or heard its name and waiting for the command. */
+export interface KazooLogEntry {
+  id: number;
+  t: string;
+  kind: "heard" | "wake" | "command" | "route" | "tool" | "reply" | "confirm" | "error";
+  text: string;
+}
+
 export type VoiceState = "off" | "listening" | "awake" | "thinking" | "error";
 
 export interface Hud {
@@ -50,6 +57,8 @@ export interface AppState {
   voice: VoiceState;
   /** Words Kazoo is hearing right now, or why it can't hear. */
   voiceText: string;
+  /** Kazoo's debug log, newest first. */
+  kazooLog: KazooLogEntry[];
   hasAiKey: boolean;
   settingsOpen: boolean;
 }
@@ -77,6 +86,7 @@ export const useAppStore = create<AppState>()(() => ({
   showIntents: true,
   voice: "off",
   voiceText: "",
+  kazooLog: [],
   hasAiKey: false,
   settingsOpen: false,
 }));

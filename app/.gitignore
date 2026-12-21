@@ -7,4 +7,5 @@ public/samples
 *.local
 tsconfig.tsbuildinfo
 test-results
+logs
 playwright-report

@@ -12,7 +12,8 @@ export interface ChatMessage {
 
 export type Complete = (req: { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal }) => Promise<ChatMessage>;
 
-export type AssistantEvent = { kind: "user" | "assistant" | "tool"; text: string };
+/** user: the request; route: local or AI; tool: an action and its result; assistant: the reply. */
+export type AssistantEvent = { kind: "user" | "route" | "assistant" | "tool"; text: string };
 
 export interface AssistantDeps {
   complete: Complete;
@@ -44,6 +45,7 @@ export class Assistant {
   async ask(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
     const routed = localRoute(text);
+    this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
     if (!this.d.hasKey()) return this.say("For that I need the AI: add an OpenRouter key in Settings → AI bandmate.");
     if (this.calls >= this.maxCalls) return this.say(`AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`);
