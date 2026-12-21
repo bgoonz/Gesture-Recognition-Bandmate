@@ -27,6 +27,7 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Logic integration](logic-integration.md) | **The DAW plan:** MIDI contract (channels, notes, CCs), Mac/IAC setup, building the Logic template, tempo options |
 | — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", free plugin paths, routing (written before the Logic decision) |
 | — | [Feature ideas](feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |
+| — | [Usability research](ux-research.md) | Review of the current screens, with prioritized recommendations for first run, training, the performance view and error handling |
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
 
