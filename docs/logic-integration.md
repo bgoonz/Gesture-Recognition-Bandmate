@@ -37,11 +37,11 @@ Rules:
 - Channels 5, 6 and 10 are written by the app's pattern player: today these are rhythms started by a sign, and later also parts written by the AI bandmate (see kazoo-voice-plan.md). Patterns start and stop on the next bar.
 - The macro CCs come from the hand: while a chord sign is held, its height and tilt each drive one macro (chosen in the app's Settings). Values latch when the hand drops and move relative to where it reappears.
 - Chord changes are **legato**: new notes start before old ones end, and shared tones are held, so pads don't re-attack.
-- With a clock connected and Logic playing, chord/drone changes wait for the **next bar** (or beat). When Logic is stopped, changes play immediately. The app doesn't delay scene triggers, because Logic's **Live Loops quantize** setting already lands them on the bar.
-- On Stop All / Panic the app sends note-offs for everything it holds, plus **All Notes Off (CC 123)** on every channel.
+- With a clock connected and Logic playing, chord/drone changes wait for the **next bar** (or beat). The app sends them about 60 ms early with a **MIDI timestamp** (Web MIDI plays them at that time), so they land on the downbeat even if the browser is busy. The first clock tick after Start is read as the downbeat (tick 0). When Logic is stopped, or its clock stops arriving for half a second, the app falls back to its own clock and plays waiting changes immediately. The app doesn't delay scene triggers, because Logic's **Live Loops quantize** setting already lands them on the bar.
+- On Stop All / Panic the app sends note-offs for everything it holds, plus **All Notes Off (CC 123)** on every channel, and sends it all again 70 ms later, after notes it had already queued with timestamps have played. It also panics when the page is closed or reloaded. If the `Bandmate` port disappears and comes back, the app silences it and starts the current chord and drone again on the next bar.
 - Velocity defaults to 90. Instruments should respond to velocity, but sound good at 90.
 
-The code source of truth is `CONTRACT` in [`tools/midi-bridge/midiEngine.js`](../tools/midi-bridge/midiEngine.js). Change both together.
+The code source of truth is `CONTRACT` in [`tools/midi-bridge/midiEngine.js`](../tools/midi-bridge/midiEngine.js), mirrored by `app/src/core/midi/contract.ts`. Change both together. The timestamps, double panic and port resync above exist only in the app (`app/src/core/midi/engine.ts`, `app/src/core/scheduler/`); the older `midi-bridge` test page sends everything immediately.
 
 ### Mapping gesture intents to the contract
 
@@ -75,7 +75,7 @@ By default Logic plays incoming MIDI only through the **selected** track. To get
 Forum reports say that if tracks aren't armed, input can fall back to "omni" (every track hears everything). **(verify)**
 
 **c. Send Logic's MIDI clock to the app**
-File → Project Settings → **Synchronization → MIDI**: turn on **Clock** with destination `Bandmate Clock`, and pick a clock mode that sends **Song Position** at play start (so the app knows bar 1). **(verify)** the exact mode names in his Logic version. Make sure clock is **not** sent to `Bandmate` (that would loop back into the instruments).
+File → Project Settings → **Synchronization → MIDI**: turn on **Clock** with destination `Bandmate Clock`, and pick a clock mode that sends **Song Position** at play start (so the app knows bar 1). **(verify)** the exact mode names in his Logic version and that the first clock tick after Start lines up with bar 1 (the app assumes it does). Make sure clock is **not** sent to `Bandmate` (that would loop back into the instruments).
 
 **d. Audio**: Logic → Settings → Audio: choose the audio interface, I/O buffer 64 or 128 samples.
 

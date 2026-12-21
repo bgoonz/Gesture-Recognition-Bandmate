@@ -3,7 +3,6 @@
 // the UI needs to the store. Components call its methods; nothing else writes the store.
 import type { HandLandmarkerResult } from "@mediapipe/tasks-vision";
 import { Assistant } from "../core/ai/assistant";
-import type { Clock } from "../core/clock/clock";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
 import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_LABELS, type Intent } from "../core/intents/intents";
@@ -11,6 +10,7 @@ import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { BandmateMidiEngine } from "../core/midi/engine";
 import { PatternPlayer } from "../core/rhythm/player";
+import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type Pose } from "../core/signs/features";
@@ -25,6 +25,7 @@ import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listen } from "../services/speech";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
+import { WorkerTicker } from "../services/ticker";
 import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
 import { executeTool, aiState } from "./aiTools";
 
@@ -38,6 +39,7 @@ export class Bandmate {
   readonly internalClock = new InternalClock({ bpm: this.settings.bpm });
   readonly midiClock = new MidiClock();
   readonly clock = new ClockRouter(this.internalClock);
+  readonly scheduler: Scheduler;
   readonly engine: BandmateMidiEngine;
   readonly player: PatternPlayer;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -52,7 +54,6 @@ export class Bandmate {
   private midiOut: MIDIOutput | null = null;
   private clockInput: MIDIInput | null = null;
   private nextText = "";
-  private quietPanic = false;
   private knobAnchor: { sign: string; pose: Pose; vals: number[] } | null = null;
   private lastKnobSent = [0, 0, 0, 0];
   private recording: RecordingSession | null = null;
@@ -85,31 +86,36 @@ export class Bandmate {
           this.setStatus(`MIDI send failed: ${(e as Error).message}`, true);
         }
       }
-      if (this.quietPanic && (bytes[0] & 0xf0) === CC && bytes[1] === 123) return; // don't flood the log
+      if ((bytes[0] & 0xf0) === CC && bytes[1] === 123) return; // panic sends All Notes Off on every channel: don't flood the log
       const d = decode(bytes);
       this.log({ kind: "midi", hex: d.hex, role: d.role, text: d.text });
     },
   };
 
   constructor() {
-    const router = this.clock;
-    // Every quantized change goes through schedule: clear the "next" display when it lands.
-    const engineClock: Clock = {
-      get running() { return router.running; },
-      get beatsPerBar() { return router.beatsPerBar; },
-      get bpm() { return router.bpm; },
-      position: (t) => router.position(t),
-      timeAt: (p) => router.timeAt(p),
-      clearPending: () => router.clearPending(),
-      schedule: (fn, q) => router.schedule(() => { fn(); this.nextText = ""; this.renderNow(); }, q),
+    this.scheduler = new Scheduler({
+      clock: this.clock,
+      ticker: new WorkerTicker(),
+      onRebase: () => {
+        if (!this.clock.following && this.midiClock.running) this.info("The DAW's clock stopped arriving: on the app's own clock.");
+        this.publishMidi();
+        this.renderNow();
+      },
+    });
+    // Every quantized change goes through the scheduler: clear the "next" display when it lands.
+    const schedule: Schedule = {
+      schedule: (q, fn) => this.scheduler.schedule(q, (at) => { fn(at); this.nextText = ""; this.renderNow(); }),
+      after: (ms, fn) => this.scheduler.after(ms, fn),
     };
-    this.engine = new BandmateMidiEngine({ output: this.out, clock: engineClock });
+    this.engine = new BandmateMidiEngine({ output: this.out, scheduler: schedule });
     this.player = new PatternPlayer({
       out: this.out,
-      clock: router,
+      clock: this.clock,
       chord: () => (this.engine.currentChord && this.engine.lastVoicing ? { rootPc: this.engine.currentChord.rootPc, voicing: this.engine.lastVoicing } : null),
       onChange: () => this.renderNow(),
     });
+    this.scheduler.addSource(() => this.internalClock.tick());
+    this.scheduler.addSource(() => this.player.tick());
     this.internalClock.onBeat = (b) => !this.clock.following && this.onBeat(b, false);
     this.midiClock.onBeat = (b) => this.clock.following && this.onBeat(b, true);
     this.midiClock.onTransport = (state) => {
@@ -185,7 +191,7 @@ export class Bandmate {
       await this.synth.start();
       this.synth.setMuted(this.settings.mute);
       this.internalClock.start();
-      this.player.run();
+      this.scheduler.start();
       await this.setupMidi();
       this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
     }
@@ -252,9 +258,7 @@ export class Bandmate {
     const port = this.midi.output(name);
     const was = this.midiOut;
     if (userChanged && was) {
-      this.quietPanic = true;
       this.engine.panic(); // release notes on the old port
-      this.quietPanic = false;
       this.droneOn = false;
     }
     this.midiOut = port;
@@ -262,7 +266,10 @@ export class Bandmate {
     else if (name && !port && was) {
       this.info(`MIDI port "${name}" disconnected: playing in the browser until it's back.`);
       this.setStatus(`MIDI port "${name}" not found: browser sound is on until it comes back.`, true);
-    } else if (port && !was && name && !userChanged) this.info(`MIDI port "${port.name}" connected.`);
+    } else if (port && !was && name) {
+      this.info(`MIDI port "${port.name}" connected.`);
+      this.engine.resync(); // the port knows nothing of the notes we think are sounding
+    }
     this.synth.setMuted(this.settings.mute && !!port);
     this.publishMidi();
     this.renderNow();
@@ -336,13 +343,11 @@ export class Bandmate {
         break;
       case "STOP_ALL":
         this.assistant.cancel();
-        this.quietPanic = true;
         this.player.stopAll();
         this.engine.stopAll();
-        this.quietPanic = false;
         this.droneOn = false;
         this.nextText = "";
-        this.clock.clearPending();
+        this.scheduler.clearPending();
         break;
     }
     this.renderNow();

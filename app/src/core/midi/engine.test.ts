@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { InternalClock } from "../clock/internalClock";
+import { Scheduler } from "../scheduler/scheduler";
 import { BandmateMidiEngine } from "./engine";
 
 const sink = () => {
@@ -38,15 +39,16 @@ describe("BandmateMidiEngine", () => {
   it("waits for the bar when quantized", () => {
     let t = 0;
     const clock = new InternalClock({ bpm: 120, now: () => t });
-    clock.start({ tick: false });
+    clock.start();
     const out = sink();
-    const e = new BandmateMidiEngine({ output: out, clock });
+    const scheduler = new Scheduler({ clock, ticker: { start() {}, stop() {} }, now: () => t });
+    const e = new BandmateMidiEngine({ output: out, scheduler });
     e.quantize = "bar";
     t = 100;
     e.setChord(0);
     expect(out.sent.length).toBe(0);
     t = 2000; // bar 2 starts at 2000 ms at 120 BPM
-    clock.tick();
+    scheduler.tick();
     expect(out.sent.length).toBe(7);
   });
 });

@@ -1,6 +1,7 @@
 // BandmateMidiEngine: turns intents (chord, drone, scene, stop, macro) into MIDI per the
-// contract. Changes are quantized through the clock. No DOM.
-import type { Clock, Quantize } from "../clock/clock";
+// contract. Changes are quantized by the scheduler and sent with timestamps. No DOM.
+import type { Quantize } from "../clock/clock";
+import { PANIC_REPEAT_MS, type Schedule } from "../scheduler/scheduler";
 import { bassNote, diatonicChord, voiceLead, type Chord, type Mode } from "../music/theory";
 import { ALL_NOTES_OFF, CC, CONTRACT, channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "./contract";
 
@@ -8,7 +9,7 @@ type HeldRole = "pad" | "keys" | "bass" | "drone";
 
 export class BandmateMidiEngine {
   output: MidiSink | null;
-  clock: Clock | null;
+  scheduler: Schedule | null;
   key: { tonic: string; mode: Mode } = { tonic: "C", mode: "major" };
   sevenths = false;
   quantize: Quantize = "bar";
@@ -16,10 +17,11 @@ export class BandmateMidiEngine {
   held: Record<HeldRole, number[]> = { pad: [], keys: [], bass: [], drone: [] };
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
+  private degree: number | null = null;
 
-  constructor({ output = null, clock = null }: { output?: MidiSink | null; clock?: Clock | null } = {}) {
+  constructor({ output = null, scheduler = null }: { output?: MidiSink | null; scheduler?: Schedule | null } = {}) {
     this.output = output;
-    this.clock = clock;
+    this.scheduler = scheduler;
   }
 
   chordFor(degree: number) {
@@ -30,62 +32,67 @@ export class BandmateMidiEngine {
     this.key = { tonic, mode };
   }
 
-  private send(bytes: number[]) {
-    this.output?.send(bytes);
+  private send(bytes: number[], at?: number) {
+    this.output?.send(bytes, at);
   }
 
-  private later(fn: () => void) {
-    if (this.clock) this.clock.schedule(fn, this.quantize);
+  /** Quantized: fn gets the time to stamp its messages with (none when it runs right away). */
+  private later(fn: (at?: number) => void) {
+    if (this.scheduler) this.scheduler.schedule(this.quantize, fn);
     else fn();
   }
 
-  private notesOff(role: HeldRole) {
+  private notesOff(role: HeldRole, at?: number) {
     const ch = channelOf(role);
-    this.held[role].forEach((n) => this.send([NOTE_OFF | ch, n, 0]));
+    const offs = this.held[role].map((n) => [NOTE_OFF | ch, n, 0]);
+    offs.forEach((m) => this.send(m, at));
     this.held[role] = [];
+    return offs;
   }
 
   /** Legato: new notes on first, then old ones off; shared notes keep ringing. */
-  private swap(role: HeldRole, notes: number[], velocity = this.velocity) {
+  private swap(role: HeldRole, notes: number[], velocity: number, at?: number) {
     const old = this.held[role];
     const ch = channelOf(role);
     const start = notes.filter((n) => !old.includes(n));
     const stop = old.filter((n) => !notes.includes(n));
-    start.forEach((n) => this.send([NOTE_ON | ch, n, velocity]));
-    stop.forEach((n) => this.send([NOTE_OFF | ch, n, 0]));
+    start.forEach((n) => this.send([NOTE_ON | ch, n, velocity], at));
+    stop.forEach((n) => this.send([NOTE_OFF | ch, n, 0], at));
     this.held[role] = [...notes.filter((n) => old.includes(n)), ...start];
   }
 
   /** SET_CHORD: degree 0..6 in the current key, on pad + keys + bass. */
   setChord(degree: number): Chord {
     const chord = this.chordFor(degree);
-    this.later(() => {
+    this.later((at) => {
       const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
       this.lastVoicing = voicing;
       this.currentChord = chord;
-      this.swap("pad", voicing);
-      this.swap("keys", voicing.map((n) => n + 12));
-      this.swap("bass", [bassNote(chord.rootPc)]);
+      this.degree = degree;
+      this.swap("pad", voicing, this.velocity, at);
+      this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
+      this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
     });
     return chord;
   }
 
   /** Release pad, keys and bass; the drone keeps going. */
   chordOff() {
-    this.later(() => {
-      (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r));
+    this.later((at) => {
+      (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r, at));
       this.currentChord = null;
+      this.degree = null;
     });
   }
 
   /** Root + fifth + octave of the key. */
   droneOn() {
     const base = 36 + this.chordFor(0).rootPc;
-    this.later(() => this.swap("drone", [base, base + 7, base + 12], 80));
+    this.later((at) => this.swap("drone", [base, base + 7, base + 12], 80, at));
   }
 
   droneOff() {
-    this.later(() => this.notesOff("drone"));
+    this.later((at) => this.notesOff("drone", at));
   }
 
   /** A Learned Live Loops scene (1-based). Logic's own quantize keeps it in time. */
@@ -111,11 +118,36 @@ export class BandmateMidiEngine {
     this.send([CC | channelOf("control"), CONTRACT.macroCCs[index], v]);
   }
 
-  /** Release everything held, plus All Notes Off on every channel of the contract. */
+  /**
+   * Release everything held, plus All Notes Off on every channel of the contract. Notes already
+   * queued with a future timestamp (rhythm patterns) would still play after this and hang, so it
+   * is sent again once that queue has drained.
+   */
   panic() {
-    (Object.keys(this.held) as HeldRole[]).forEach((r) => this.notesOff(r));
-    (Object.keys(CONTRACT.channels) as Role[]).forEach((r) => this.send([CC | channelOf(r), ALL_NOTES_OFF, 0]));
+    const offs = (Object.keys(this.held) as HeldRole[]).flatMap((r) => this.notesOff(r));
+    this.allNotesOff();
     this.lastVoicing = null;
     this.currentChord = null;
+    this.degree = null;
+    this.scheduler?.after(PANIC_REPEAT_MS, () => {
+      offs.forEach((m) => this.send(m));
+      this.allNotesOff();
+    });
+  }
+
+  private allNotesOff() {
+    (Object.keys(CONTRACT.channels) as Role[]).forEach((r) => this.send([CC | channelOf(r), ALL_NOTES_OFF, 0]));
+  }
+
+  /** The DAW port came back: it holds none of what we think is sounding. Silence it, then start the chord and drone again on the next bar. */
+  resync() {
+    const { degree } = this;
+    const drone = this.held.drone.length > 0;
+    this.panic();
+    if (degree === null && !drone) return;
+    this.scheduler?.after(PANIC_REPEAT_MS + 10, () => {
+      if (degree !== null && this.degree === null) this.setChord(degree);
+      if (drone && !this.held.drone.length) this.droneOn();
+    });
   }
 }

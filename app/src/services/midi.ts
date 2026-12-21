@@ -34,13 +34,13 @@ export class MidiPorts {
 
   output(name: string): MIDIOutput | null {
     if (!this.access || !name) return null;
-    return [...this.access.outputs.values()].find((p) => p.name === name) ?? null;
+    return [...this.access.outputs.values()].find((p) => p.name === name && p.state === "connected") ?? null; // a vanished port may linger as "disconnected"
   }
 
   /** The clock input: a name, "auto" (a port whose name contains "Bandmate Clock"), or "" for none. */
   input(name: string): MIDIInput | null {
     if (!this.access || !name) return null;
-    const all = [...this.access.inputs.values()];
+    const all = [...this.access.inputs.values()].filter((p) => p.state === "connected");
     if (name === "auto") return all.find((p) => /bandmate clock/i.test(p.name ?? "")) ?? null;
     return all.find((p) => p.name === name) ?? null;
   }

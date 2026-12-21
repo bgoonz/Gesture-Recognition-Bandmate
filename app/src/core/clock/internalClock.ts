@@ -1,14 +1,13 @@
-import { now as perfNow, type Clock, type Quantize } from "./clock";
+import { now as perfNow, type Clock } from "./clock";
 
 /** The app's own beat clock, used when no DAW clock is running. */
 export class InternalClock implements Clock {
   bpm: number;
   readonly beatsPerBar: number;
   running = false;
+  epoch = 0;
   startTime = 0;
   onBeat: ((beat: number) => void) | null = null;
-  private pending: { at: number; fn: () => void }[] = [];
-  private timer: ReturnType<typeof setInterval> | null = null;
   private lastBeat = -1;
   private readonly now: () => number;
 
@@ -30,19 +29,16 @@ export class InternalClock implements Clock {
     return this.startTime + pos * this.beatMs;
   }
 
-  start({ tick = true } = {}) {
+  start() {
     this.running = true;
+    this.epoch++;
     this.startTime = this.now();
     this.lastBeat = -1;
-    if (tick) this.timer = setInterval(() => this.tick(), 5);
   }
 
   stop() {
     this.running = false;
-    if (this.timer) clearInterval(this.timer);
-    const due = this.pending;
-    this.pending = [];
-    due.forEach((p) => p.fn());
+    this.epoch++;
   }
 
   /** Change tempo without jumping: the current beat position is kept. */
@@ -52,26 +48,10 @@ export class InternalClock implements Clock {
     if (this.running) this.startTime = this.now() - pos * this.beatMs;
   }
 
-  schedule(fn: () => void, quantize: Quantize) {
-    if (!this.running || quantize === "none") return fn();
-    const unit = quantize === "beat" ? 1 : this.beatsPerBar;
-    const target = Math.ceil((this.position() + 0.02) / unit) * unit;
-    this.pending.push({ at: this.timeAt(target), fn });
-  }
-
-  clearPending() {
-    this.pending = [];
-  }
-
-  /** Runs due callbacks and beat notifications. Called on a timer; public for tests. */
+  /** Announces beats. Called from the scheduler's tick; public for tests. */
   tick() {
-    const t = this.now();
-    const due = this.pending.filter((p) => p.at <= t);
-    if (due.length) {
-      this.pending = this.pending.filter((p) => p.at > t);
-      due.forEach((p) => p.fn());
-    }
-    const b = Math.floor(this.position(t));
+    if (!this.running) return;
+    const b = Math.floor(this.position());
     if (b !== this.lastBeat) {
       this.lastBeat = b;
       this.onBeat?.(b);

@@ -1,10 +1,12 @@
 // Rhythm patterns a sign can start. Each loops in 16th-note steps on its own channel of the
 // contract (5 bass groove, 6 riff/arp, 10 percussion). Bass and arp follow the current chord.
-// Patterns start and stop on the next bar, timed from the clock (the DAW's or the app's).
+// Patterns start and stop on the next bar, timed from the clock (the DAW's or the app's);
+// the scheduler calls tick() and every note goes out LOOKAHEAD_MS early with its own timestamp.
 import type { Clock } from "../clock/clock";
 import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/contract";
 import { PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../intents/intents";
 import { bassNote } from "../music/theory";
+import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
 interface Step {
   s: number; // step 0..15 in the bar
@@ -65,7 +67,6 @@ export class PatternPlayer {
   private active = new Map<PatternId, Active>();
   private lastStep = -1;
   private offs: { at: number; bytes: number[] }[] = [];
-  private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly o: {
@@ -79,16 +80,6 @@ export class PatternPlayer {
 
   private get now() {
     return this.o.now?.() ?? performance.now();
-  }
-
-  /** Begin the scheduling timer (tests call tick() themselves). */
-  run() {
-    this.timer ??= setInterval(() => this.tick(), 15);
-  }
-
-  dispose() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
   }
 
   isOn(id: PatternId) {
@@ -151,9 +142,9 @@ export class PatternPlayer {
     const { clock } = this.o;
     if (!clock.running) return;
     const t = this.now;
-    const due = this.offs.filter((o) => o.at <= t + 30);
+    const due = this.offs.filter((o) => o.at <= t + LOOKAHEAD_MS / 2);
     if (due.length) {
-      this.offs = this.offs.filter((o) => o.at > t + 30);
+      this.offs = this.offs.filter((o) => o.at > t + LOOKAHEAD_MS / 2);
       due.forEach((o) => this.o.out.send(o.bytes, o.at));
     }
     const step = this.step;
@@ -167,7 +158,7 @@ export class PatternPlayer {
       this.o.onChange?.();
     }
     const stepMs = 60000 / clock.bpm / 4;
-    const lookahead = step + 60 / stepMs; // schedule 60 ms ahead
+    const lookahead = step + LOOKAHEAD_MS / stepMs;
     for (let s = Math.max(this.lastStep + 1, Math.ceil(step)); s <= lookahead; s++) {
       const at = clock.timeAt(s / 4);
       for (const [id, a] of this.active) {
