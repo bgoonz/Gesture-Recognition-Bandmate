@@ -2,7 +2,7 @@
 // contract. Changes are quantized by the scheduler and sent with timestamps. No DOM.
 import type { Quantize } from "../clock/clock";
 import { PANIC_REPEAT_MS, type Schedule } from "../scheduler/scheduler";
-import { bassNote, diatonicChord, voiceLead, type Chord, type Mode } from "../music/theory";
+import { bassNote, diatonicChord, namedChord, voiceLead, type Chord, type Mode } from "../music/theory";
 import { ALL_NOTES_OFF, CC, CONTRACT, channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "./contract";
 
 type HeldRole = "pad" | "keys" | "bass" | "drone";
@@ -79,13 +79,20 @@ export class BandmateMidiEngine {
     return chord;
   }
 
+  /** A chord by name, whatever the key (PLAY_CHORD). */
+  setNamedChord(rootPc: number, quality: Mode): Chord {
+    const chord = namedChord(rootPc, quality, { sevenths: this.sevenths });
+    this.later((at) => this.soundChord(null, chord, at));
+    return chord;
+  }
+
   /** A chord (or null: chords off) that is already timed, from a progression. */
   playChordAt(degree: number | null, at: number) {
     if (degree === null) this.releaseChord(at);
     else this.soundChord(degree, this.chordFor(degree), at);
   }
 
-  private soundChord(degree: number, chord: Chord, at?: number) {
+  private soundChord(degree: number | null, chord: Chord, at?: number) {
     const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
     this.lastVoicing = voicing;
     this.currentChord = chord;
@@ -110,6 +117,12 @@ export class BandmateMidiEngine {
   droneOn(at?: number) {
     const base = 36 + this.chordFor(0).rootPc;
     this.timed(at, (t) => this.swap("drone", [base, base + 7, base + 12], 80, t));
+  }
+
+  /** One note and its octave, low (DRONE_NOTE). */
+  droneNote(pc: number) {
+    const base = 36 + (((pc % 12) + 12) % 12);
+    this.later((at) => this.swap("drone", [base, base + 12], 80, at));
   }
 
   droneOff(at?: number) {

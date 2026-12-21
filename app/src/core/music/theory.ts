@@ -57,6 +57,15 @@ export function diatonicChord(tonic: string, mode: Mode, degree: number, { seven
   return { name: TONICS[pc(pcs[0])] + suffix, numeral, pitchClasses: pcs.map(pc), rootPc: pc(pcs[0]) };
 }
 
+/** A major or minor chord on any root, whatever the key ("D", "Bm", "Gmaj7"). */
+export function namedChord(rootPc: number, quality: Mode, { sevenths = false } = {}): Chord {
+  const root = pc(rootPc);
+  const third = quality === "major" ? 4 : 3;
+  const intervals = sevenths ? [0, third, 7, quality === "major" ? 11 : 10] : [0, third, 7];
+  const name = TONICS[root] + (quality === "major" ? (sevenths ? "maj7" : "") : sevenths ? "m7" : "m");
+  return { name, numeral: name, pitchClasses: intervals.map((i) => pc(root + i)), rootPc: root };
+}
+
 /**
  * A voicing near the previous one (smooth voice leading) inside [low, high]: every
  * placement is tried, scored by movement from the previous voicing plus a pull to the center.

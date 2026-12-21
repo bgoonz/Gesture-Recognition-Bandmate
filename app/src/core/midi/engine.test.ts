@@ -52,3 +52,16 @@ describe("BandmateMidiEngine", () => {
     expect(out.sent.length).toBe(7);
   });
 });
+
+describe("chords by name and tones", () => {
+  it("plays Bm whatever the key, and drones one note with its octave", () => {
+    const sent: number[][] = [];
+    const e = new BandmateMidiEngine({ output: { send: (b) => void sent.push(b) } });
+    e.quantize = "none";
+    e.setKey("F", "major");
+    expect(e.setNamedChord(11, "minor").name).toBe("Bm");
+    expect(e.held.pad.map((n) => n % 12).sort((a, b) => a - b)).toEqual([2, 6, 11]);
+    e.droneNote(2);
+    expect(e.held.drone).toEqual([38, 50]);
+  });
+});

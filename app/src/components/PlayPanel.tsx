@@ -18,6 +18,9 @@ export function PlayPanel() {
   const midiSummary = (i: Intent) => {
     switch (i.type) {
       case "SET_CHORD": return `${chord(i.degree).name}: ch1+2+3`;
+      case "PLAY_CHORD": return `${describeIntent(i).slice(6)}: ch1+2+3`;
+      case "DRONE_NOTE": return "ch4 note + 8ve";
+      case "PAUSE": return "note offs, rhythms stop; again: back next bar";
       case "CHORD_OFF": return "note offs ch1–3";
       case "DRONE_TOGGLE": return "ch4 root+5th+8ve";
       case "SET_SCENE": return `ch16 note ${CONTRACT.sceneNoteBase + i.scene - 1}`;

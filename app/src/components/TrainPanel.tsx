@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useBandmate } from "../bandmate/context";
-import { describeIntent, INTENT_CHOICES, intentIndex } from "../core/intents/intents";
+import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, type Sign, type Variant } from "../core/signs/types";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
@@ -122,13 +122,7 @@ function SignEditor({ sign }: { sign: Sign }) {
         <input type="text" value={sign.name} disabled={builtIn} onChange={(e) => bandmate.updateSign(sign.id, { name: e.target.value || "Unnamed" })} />
       </div>
       {!builtIn && (
-        <div className="row">
-          <label>Plays</label>
-          <select value={intentIndex(sign.intent)} onChange={(e) => Number(e.target.value) >= 0 && bandmate.updateSign(sign.id, { intent: INTENT_CHOICES[Number(e.target.value)].intent })}>
-            {intentIndex(sign.intent) < 0 && <option value={-1}>{describeIntent(sign.intent)}</option>}
-            {INTENT_CHOICES.map((c, i) => <option key={c.label} value={i}>{c.label}</option>)}
-          </select>
-        </div>
+        <ActionMenus intent={sign.intent} onPick={(intent) => bandmate.updateSign(sign.id, { intent })} />
       )}
       <div className="variants">
         {sign.variants.map((v, i) => (
@@ -172,5 +166,34 @@ function MovementCheck({ sign, variant }: { sign: Sign; variant: Variant }) {
     <ul className={`check ${check.ok ? "ok" : "warn"}`}>
       {check.advice.map((a) => <li key={a}>{a}</li>)}
     </ul>
+  );
+}
+
+const MENU_LABELS: Record<ChoiceMenu, string> = { chord: "Chord", tone: "Tone", other: "Other" };
+
+/** What a sign plays, picked from one of three menus: Chord (major / minor), Tone (a drone), Other. */
+function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
+  const current = menuOf(intent);
+  const index = intentIndex(intent);
+  return (
+    <div className="row action-menus">
+      <label>Plays</label>
+      {(Object.keys(CHOICE_MENUS) as ChoiceMenu[]).map((menu) => (
+        <select
+          key={menu}
+          aria-label={MENU_LABELS[menu]}
+          className={current === menu ? "chosen" : ""}
+          value={current === menu ? index : -1}
+          onChange={(e) => Number(e.target.value) >= 0 && onPick(INTENT_CHOICES[Number(e.target.value)].intent)}
+        >
+          <option value={-1}>{current === null && menu === "other" ? describeIntent(intent) : `${MENU_LABELS[menu]}…`}</option>
+          {CHOICE_MENUS[menu].map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.choices.map((c) => <option key={c.label} value={INTENT_CHOICES.indexOf(c)}>{c.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      ))}
+    </div>
   );
 }
