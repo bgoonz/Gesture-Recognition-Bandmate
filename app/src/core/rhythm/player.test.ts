@@ -44,3 +44,25 @@ describe("PatternPlayer time signatures", () => {
     expect(lows.filter((a) => [4000, 5500, 7000].includes(a)).length).toBe(3);
   });
 });
+
+describe("PatternPlayer right away", () => {
+  it("comes in on the next 16th, in step with the bar, and stops on the next 16th", () => {
+    let t = 0;
+    const clock = new InternalClock({ bpm: 120, now: () => t });
+    clock.start();
+    const sent: { b: number[]; at: number }[] = [];
+    const p = new PatternPlayer({ out: { send: (b, at = t) => void sent.push({ b, at }) }, clock, chord: () => null, now: () => t, immediate: () => true });
+    for (; t < 600; t += 15) p.tick();
+    p.start("shaker"); // mid-bar: 600 ms = step 4.8
+    for (; t < 1000; t += 15) p.tick();
+    const hits = sent.filter((x) => x.b[0] === 0x99).map((x) => Math.round(x.at));
+    expect(hits[0]).toBe(750); // the first 16th not yet sent (step 6), not the bar at 2000
+    // in step with the bar: step 6 is an off-beat 8th (70), not the pattern's downbeat (100)
+    expect(sent.find((x) => Math.round(x.at) === 750)?.b[2]).toBe(70);
+    expect(sent.find((x) => Math.round(x.at) === 1000)?.b[2]).toBe(100);
+    p.stop("shaker");
+    const n = sent.length;
+    for (; t < 1500; t += 15) p.tick();
+    expect(sent.slice(n).filter((x) => x.b[0] === 0x99).length).toBeLessThanOrEqual(1);
+  });
+});

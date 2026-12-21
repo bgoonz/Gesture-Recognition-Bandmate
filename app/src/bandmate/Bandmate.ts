@@ -166,6 +166,7 @@ export class Bandmate {
       out: this.out,
       clock: this.clock,
       bars: this.bars,
+      immediate: () => this.settings.quant === "none",
       onMeter: (m) => this.info(`Now in ${m}.`),
       chord: () => {
         const { currentChord, lastVoicing, chordDegree } = this.engine;
@@ -489,7 +490,7 @@ export class Bandmate {
         this.droneOn = true;
       }
       was.rhythms.forEach((id) => this.player.start(id));
-      this.showCaption("Stop sign", "Carrying on from the next bar", 3000);
+      this.showCaption("Stop sign", this.settings.quant === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
     const playing = { chord: this.engine.chordDegree, drone: this.droneOn, rhythms: this.player.list(), progression: this.progression.current ?? null };

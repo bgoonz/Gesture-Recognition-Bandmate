@@ -45,6 +45,13 @@ export function Header() {
       <select className="meter" title="Time signature of the rhythms (changes on the next bar)" aria-label="Time signature" value={settings.meter} onChange={(e) => bandmate.updateSettings({ meter: e.target.value as Meter })}>
         {METERS.map((m) => <option key={m}>{m}</option>)}
       </select>
+      <button
+        className={`timing${settings.quant === "none" ? " now" : ""}`}
+        title="When a sign's change happens: right away, or in time on the next bar. Rhythms come in on the next 16th, in step with the bar. Chord loops always wait for the bar."
+        onClick={() => bandmate.updateSettings({ quant: settings.quant === "none" ? "bar" : "none" })}
+      >
+        {settings.quant === "none" ? "⚡ Right away" : settings.quant === "beat" ? "⏱ Next beat" : "⏱ Next bar"}
+      </button>
       <button className="tempo" title="Tap tempo (key: T). When the DAW sends its clock and plays, its tempo wins." onClick={() => bandmate.tap()}>
         {midi.following ? `♩ ${midi.bpm} · DAW` : `♩ ${settings.bpm} · tap`}
       </button>

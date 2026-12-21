@@ -102,6 +102,8 @@ interface Active {
   part?: Part;
   startStep: number;
   stopStep: number | null;
+  /** The bar line the pattern counts from: before startStep when it came in mid-bar. */
+  anchor?: number;
 }
 
 export class PatternPlayer {
@@ -125,6 +127,8 @@ export class PatternPlayer {
       now?: () => number;
       /** Bar lines, shared with the scheduler and the metronome. */
       bars?: BarGrid;
+      /** True: start and stop on the next 16th, in step with the bar, instead of on the next bar. */
+      immediate?: () => boolean;
     },
   ) {
     this.bars = o.bars ?? new BarGrid();
@@ -155,7 +159,7 @@ export class PatternPlayer {
     this.meter = meter;
     this.bars.set(meter, step / 4, this.o.clock.epoch);
     // Patterns carry on from this bar line in the new meter.
-    for (const a of this.active.values()) if (a.startStep < step) a.startStep = step;
+    for (const a of this.active.values()) if (a.startStep < step || a.anchor !== undefined) Object.assign(a, { startStep: Math.max(a.startStep, step), anchor: undefined });
     this.o.onMeter?.(meter);
     this.o.onChange?.();
   }
@@ -187,9 +191,17 @@ export class PatternPlayer {
     return Math.round(this.bars.nextBar(this.step / 4, this.o.clock.epoch) * 4);
   }
 
+  /** When a change lands: the next bar, or (immediate) the next 16th, counting from this bar's line. */
+  private landing(): { startStep: number; anchor?: number } {
+    const bar = this.nextBarStep();
+    if (!this.o.immediate?.() || !this.o.clock.running) return { startStep: bar };
+    const now = Math.max(Math.ceil(this.step + 0.01), this.lastStep + 1); // steps up to lastStep are already sent
+    return now >= bar ? { startStep: bar } : { startStep: now, anchor: bar - Math.round(this.bars.beatsPerBar * 4) };
+  }
+
   start(id: PatternId) {
     if (this.isOn(id)) return;
-    this.begin(id, { pattern: PATTERNS[id], startStep: this.nextBarStep(), stopStep: null });
+    this.begin(id, { pattern: PATTERNS[id], ...this.landing(), stopStep: null });
   }
 
   /** Start a written part on the next bar, in place of the one of its kind. */
@@ -203,7 +215,7 @@ export class PatternPlayer {
       this.o.onChange?.();
       return;
     }
-    this.begin(key, { pattern: toPattern(part), part, startStep: this.nextBarStep(), stopStep: null });
+    this.begin(key, { pattern: toPattern(part), part, ...this.landing(), stopStep: null });
   }
 
   stopParts(kind?: PartKind) {
@@ -224,7 +236,7 @@ export class PatternPlayer {
   }
 
   private end(a: Active) {
-    a.stopStep ??= this.nextBarStep();
+    a.stopStep ??= this.landing().startStep;
   }
 
   stop(id: PatternId) {
@@ -269,7 +281,7 @@ export class PatternPlayer {
       if (this.pendingMeter) this.applyMeter(this.pendingMeter.meter, Math.ceil(step));
       for (const [id, a] of this.active) {
         if (a.stopStep !== null) this.active.delete(id);
-        else a.startStep = this.nextBarStep();
+        else Object.assign(a, { startStep: this.nextBarStep(), anchor: undefined });
       }
       this.lastStep = Math.ceil(step) - 1;
       this.o.onChange?.();
@@ -287,7 +299,7 @@ export class PatternPlayer {
           this.o.onChange?.();
           continue;
         }
-        this.play(a.pattern, s - a.startStep, at, stepMs);
+        this.play(a.pattern, s - (a.anchor ?? a.startStep), at, stepMs);
       }
       this.lastStep = s;
     }
