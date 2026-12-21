@@ -1,0 +1,57 @@
+import type { Quantize } from "./clock/clock";
+import type { Mode } from "./music/theory";
+
+export interface Settings {
+  tonic: string;
+  mode: Mode;
+  sevenths: boolean;
+  quant: Quantize;
+  bpm: number;
+  metro: boolean;
+  mute: boolean;
+  /** ms a sign must be held before it counts */
+  dwell: number;
+  strict: number;
+  /** palm lengths per second; faster hands are ignored */
+  motion: number;
+  /** name of the MIDI output port ("" = browser sound only) */
+  midiOut: string;
+  /** MIDI input for the DAW's clock: "auto" (a port named "Bandmate Clock"), "" (app's own clock) or a port name */
+  clockIn: string;
+  /** knob index (0..3) driven by height / tilt; -1 = nothing */
+  heightKnob: number;
+  tiltKnob: number;
+  knobGain: number;
+  aiModel: string;
+}
+
+// Same storage key as the earlier test page, so saved settings carry over.
+export const SETTINGS_KEY = "bandmate.settings.v1";
+
+export const DEFAULT_SETTINGS: Settings = {
+  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false,
+  dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
+  aiModel: "anthropic/claude-haiku-5.5",
+};
+
+const clamp = (v: unknown, lo: number, hi: number, d: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
+};
+
+/** Fill gaps and pull every value into range (saved data may be old or hand-edited). */
+export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Settings {
+  const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
+  return {
+    ...s,
+    mode: s.mode === "minor" ? "minor" : "major",
+    quant: (["none", "beat", "bar"] as const).includes(s.quant) ? s.quant : "none",
+    bpm: clamp(s.bpm, 40, 220, 90),
+    dwell: clamp(s.dwell, 0, 1500, 200),
+    strict: clamp(s.strict, 0.6, 2, 1),
+    motion: clamp(s.motion, 0.5, 20, 3),
+    heightKnob: Math.round(clamp(s.heightKnob, -1, 3, 0)),
+    tiltKnob: Math.round(clamp(s.tiltKnob, -1, 3, 1)),
+    knobGain: clamp(s.knobGain, 0.5, 2, 1),
+  };
+}

@@ -1,0 +1,6 @@
+node_modules
+dist
+# Fetched by scripts/fetch-assets.mjs (MediaPipe wasm + hand model), so the app runs offline at a gig.
+public/mediapipe
+public/models
+*.local

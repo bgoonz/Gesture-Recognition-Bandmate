@@ -1,0 +1,149 @@
+import { useRef } from "react";
+import { useBandmate } from "../bandmate/context";
+import { describeIntent, INTENT_CHOICES, intentIndex } from "../core/intents/intents";
+import { REST_ID, sampleCount, type Sign } from "../core/signs/types";
+import { useActiveVocabulary, useAppStore } from "../state/store";
+
+export function TrainPanel() {
+  const bandmate = useBandmate();
+  const vocab = useActiveVocabulary();
+  const library = useAppStore((s) => s.library);
+  const selectedId = useAppStore((s) => s.selectedSignId);
+  const candidate = useAppStore((s) => s.hud.candidate);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const selected = vocab.signs.find((s) => s.id === selectedId) ?? null;
+  const userSigns = vocab.signs.filter((s) => s.id !== REST_ID);
+
+  const remove = (s: Sign) => {
+    if (s.id === REST_ID) {
+      if (sampleCount(s) && confirm(`Clear the ${sampleCount(s)} "just playing" samples?`)) bandmate.deleteSign(s.id);
+    } else if (confirm(`Delete the sign "${s.name}"${sampleCount(s) ? " and its recordings" : ""}?`)) bandmate.deleteSign(s.id);
+  };
+
+  return (
+    <div className="card">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Train: teach hand signs</h2>
+        <label title="Manage vocabularies in Settings">
+          Vocabulary
+          <select value={vocab.id} onChange={(e) => bandmate.useVocabulary(e.target.value)}>
+            {library.vocabularies.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}{v.id === library.mainId ? " ★ Main" : ""}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <ol className="steps">
+        <li><b>Just playing</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
+        <li><b>+ New sign</b>: name it, choose what it plays, press <b>Record</b> and follow the prompts on the video.</li>
+        <li><b>+ synonym</b> teaches another hand shape that means the same thing.</li>
+      </ol>
+      <div className="row">
+        <span><button className="primary" onClick={() => bandmate.newSign()}>+ New sign</button></span>
+        <span>
+          <button onClick={() => bandmate.exportVocabulary()} title="Save this vocabulary to a file">Save to file</button>{" "}
+          <button onClick={() => fileRef.current?.click()} title="Load a vocabulary file (added as a new vocabulary)">Load file</button>{" "}
+          <button
+            className="danger"
+            disabled={!userSigns.length && !sampleCount(vocab.signs[0])}
+            onClick={() => confirm(`Delete every sign in "${vocab.name}"? This can't be undone (Save to file first to keep a copy).`) && bandmate.clearAllSigns()}
+          >
+            Clear all
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void bandmate.importVocabulary(f);
+              e.target.value = "";
+            }}
+          />
+        </span>
+      </div>
+      <table>
+        <thead><tr><th>Sign</th><th>Plays</th><th>Shapes</th><th /></tr></thead>
+        <tbody id="signList">
+          {vocab.signs.map((s) => {
+            const isRest = s.id === REST_ID;
+            const n = sampleCount(s);
+            const shapes = s.variants.filter((v) => v.samples.length).length;
+            const cls = [s.id === selectedId && "sel", isRest && "rest", s.id === candidate && s.id !== selectedId && "cand"].filter(Boolean).join(" ");
+            return (
+              <tr key={s.id} data-id={s.id} className={cls} onClick={() => bandmate.selectSign(s.id)}>
+                <td>{s.name}</td>
+                <td>{isRest ? "never triggers" : describeIntent(s.intent)}</td>
+                <td className="kbd">
+                  {n ? (isRest ? `${n} samples` : `${shapes} shape${shapes === 1 ? "" : "s"} · ${n} samples`) : <span style={{ color: `var(--${isRest ? "warn" : "bad"})` }}>{isRest ? "record first!" : "record!"}</span>}
+                </td>
+                <td className="actions" onClick={(e) => e.stopPropagation()}>
+                  {!isRest && <button className="small" title="Teach another hand shape that means the same thing" onClick={() => bandmate.addSynonym(s.id)}>+ synonym</button>}
+                  <button
+                    className="small icon"
+                    title={isRest ? "Clear the just-playing samples" : `Delete "${s.name}"`}
+                    aria-label={isRest ? "Clear just playing" : `Delete ${s.name}`}
+                    disabled={isRest && !n}
+                    onClick={() => remove(s)}
+                  >
+                    🗑
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {selected && <SignEditor sign={selected} />}
+      <p className="status">Signs save in this browser automatically. While training, the label on the video shows what it recognizes, so you can test a sign before playing.</p>
+    </div>
+  );
+}
+
+function SignEditor({ sign }: { sign: Sign }) {
+  const bandmate = useBandmate();
+  const recording = useAppStore((s) => !!s.recording);
+  const isRest = sign.id === REST_ID;
+  const shapeName = (i: number) => (isRest ? "Normal playing" : i === 0 ? "Main shape" : `Synonym ${i}`);
+  return (
+    <div className="editor">
+      <div className="row">
+        <label>Name</label>
+        <input type="text" value={sign.name} disabled={isRest} onChange={(e) => bandmate.updateSign(sign.id, { name: e.target.value || "Unnamed" })} />
+      </div>
+      {!isRest && (
+        <div className="row">
+          <label>Plays</label>
+          <select value={intentIndex(sign.intent)} onChange={(e) => bandmate.updateSign(sign.id, { intent: INTENT_CHOICES[Number(e.target.value)].intent })}>
+            {INTENT_CHOICES.map((c, i) => <option key={c.label} value={i}>{c.label}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="variants">
+        {sign.variants.map((v, i) => (
+          <div className="variant" key={v.id}>
+            <span className="vname">{shapeName(i)}</span>
+            <span className="kbd">{v.samples.length} samples</span>
+            <span className="spacer" />
+            <button className="rec small" disabled={recording} onClick={() => bandmate.startRecording(sign.id, v.id)}>
+              {v.samples.length ? "● Record more" : "● Record"}
+            </button>
+            {v.samples.length > 0 && (
+              <button className="small" onClick={() => confirm(`Clear these ${v.samples.length} samples?`) && bandmate.clearVariant(sign.id, v.id)}>Clear</button>
+            )}
+            {sign.variants.length > 1 && (
+              <button className="small" title="Remove this shape" onClick={() => (!v.samples.length || confirm(`Remove ${shapeName(i)} of "${sign.name}"?`)) && bandmate.removeVariant(sign.id, v.id)}>✕</button>
+            )}
+          </div>
+        ))}
+      </div>
+      {!isRest && (
+        <div className="row">
+          <button onClick={() => bandmate.addSynonym(sign.id)}>+ Add synonym</button>
+          <button className="danger" onClick={() => confirm(`Delete the sign "${sign.name}"?`) && bandmate.deleteSign(sign.id)}>Delete sign</button>
+        </div>
+      )}
+    </div>
+  );
+}

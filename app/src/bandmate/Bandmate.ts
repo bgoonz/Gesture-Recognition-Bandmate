@@ -1,0 +1,848 @@
+// The runtime that ties core logic to the browser: camera → hands → signs → intents → MIDI.
+// It owns everything real-time (frame loop, clocks, MIDI) outside React, and publishes what
+// the UI needs to the store. Components call its methods; nothing else writes the store.
+import type { HandLandmarkerResult } from "@mediapipe/tasks-vision";
+import { Assistant } from "../core/ai/assistant";
+import type { Clock } from "../core/clock/clock";
+import { InternalClock, TapTempo } from "../core/clock/internalClock";
+import { ClockRouter, MidiClock } from "../core/clock/midiClock";
+import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_LABELS, type Intent } from "../core/intents/intents";
+import { CC, type MidiSink } from "../core/midi/contract";
+import { decode } from "../core/midi/decode";
+import { BandmateMidiEngine } from "../core/midi/engine";
+import { PatternPlayer } from "../core/rhythm/player";
+import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
+import { SignClassifier, type Match } from "../core/signs/classifier";
+import { frameHands, type Hand, type Pose } from "../core/signs/features";
+import { GestureGate, MotionMeter } from "../core/signs/gate";
+import { phasesFor, RecordingSession } from "../core/signs/recording";
+import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
+import * as V from "../core/vocab/vocabulary";
+import { BrowserSynth } from "../services/browserSynth";
+import { describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
+import { HandTracker } from "../services/handTracker";
+import { MidiPorts } from "../services/midi";
+import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
+import { listen } from "../services/speech";
+import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
+import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
+import { executeTool, aiState } from "./aiTools";
+
+const LIBRARY_KEY = "bandmate.vocabularies.v1";
+const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
+
+export class Bandmate {
+  settings: Settings = sanitizeSettings(loadJson<Settings>(SETTINGS_KEY));
+  readonly synth = new BrowserSynth((t) => this.info(t));
+  readonly midi = new MidiPorts();
+  readonly internalClock = new InternalClock({ bpm: this.settings.bpm });
+  readonly midiClock = new MidiClock();
+  readonly clock = new ClockRouter(this.internalClock);
+  readonly engine: BandmateMidiEngine;
+  readonly player: PatternPlayer;
+  readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
+  readonly motion = new MotionMeter();
+  readonly classifier = new SignClassifier({ strictness: this.settings.strict });
+  readonly tracker = new HandTracker();
+  readonly tapTempo = new TapTempo();
+  readonly assistant: Assistant;
+
+  macroVals = [64, 64, 50, 40];
+  droneOn = false;
+  private midiOut: MIDIOutput | null = null;
+  private clockInput: MIDIInput | null = null;
+  private nextText = "";
+  private quietPanic = false;
+  private knobAnchor: { sign: string; pose: Pose; vals: number[] } | null = null;
+  private lastKnobSent = [0, 0, 0, 0];
+  private recording: RecordingSession | null = null;
+  private video: HTMLVideoElement | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private started = false;
+  private cameraOk = false;
+  private looping = false;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastVideoTime = -1;
+  private lastFrameAt = 0;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private logBuffer: LogEntry[] = [];
+  private logTimer: ReturnType<typeof setTimeout> | undefined;
+  private logId = 0;
+  private chatId = 0;
+  private readonly t0 = performance.now();
+  private captionTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopListening: (() => void) | null = null;
+  private lastHeard = "";
+
+  /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
+  private readonly out: MidiSink = {
+    send: (bytes, ts) => {
+      this.synth.send(bytes, ts);
+      if (this.midiOut) {
+        try {
+          this.midiOut.send(bytes, ts);
+        } catch (e) {
+          this.setStatus(`MIDI send failed: ${(e as Error).message}`, true);
+        }
+      }
+      if (this.quietPanic && (bytes[0] & 0xf0) === CC && bytes[1] === 123) return; // don't flood the log
+      const d = decode(bytes);
+      this.log({ kind: "midi", hex: d.hex, role: d.role, text: d.text });
+    },
+  };
+
+  constructor() {
+    const router = this.clock;
+    // Every quantized change goes through schedule: clear the "next" display when it lands.
+    const engineClock: Clock = {
+      get running() { return router.running; },
+      get beatsPerBar() { return router.beatsPerBar; },
+      get bpm() { return router.bpm; },
+      position: (t) => router.position(t),
+      timeAt: (p) => router.timeAt(p),
+      clearPending: () => router.clearPending(),
+      schedule: (fn, q) => router.schedule(() => { fn(); this.nextText = ""; this.renderNow(); }, q),
+    };
+    this.engine = new BandmateMidiEngine({ output: this.out, clock: engineClock });
+    this.player = new PatternPlayer({
+      out: this.out,
+      clock: router,
+      chord: () => (this.engine.currentChord && this.engine.lastVoicing ? { rootPc: this.engine.currentChord.rootPc, voicing: this.engine.lastVoicing } : null),
+      onChange: () => this.renderNow(),
+    });
+    this.internalClock.onBeat = (b) => !this.clock.following && this.onBeat(b, false);
+    this.midiClock.onBeat = (b) => this.clock.following && this.onBeat(b, true);
+    this.midiClock.onTransport = (state) => {
+      this.info(state === "stop" ? "DAW transport stopped: back on the app's own clock." : "DAW transport playing: following its clock.");
+      this.publishMidi();
+      this.renderNow();
+    };
+    this.assistant = new Assistant({
+      complete: openRouterComplete,
+      hasKey: () => !!getAiKey(),
+      model: () => this.settings.aiModel,
+      execute: (name, args) => executeTool(this, name, args),
+      state: () => aiState(this),
+      onEvent: ({ kind, text }) => {
+        this.chat(kind, text);
+        if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
+        if (kind === "assistant") this.showCaption(this.lastHeard, text);
+      },
+    });
+    this.applySettings(this.settings, null);
+  }
+
+  private get state(): AppState {
+    return useAppStore.getState();
+  }
+  private set(patch: Partial<AppState>) {
+    useAppStore.setState(patch);
+  }
+
+  // ================= start-up =================
+
+  async init() {
+    let lib = await kvGet<V.Library>(LIBRARY_KEY).catch(() => undefined);
+    if (!lib) {
+      lib =
+        V.migrate({
+          signsets: await kvGet("bandmate.signsets.v1").catch(() => undefined),
+          signsJson: localStorage.getItem("bandmate.signs.v3") ?? localStorage.getItem("bandmate.signs.v1"),
+        }) ?? V.createLibrary();
+      if (lib.vocabularies.some((v) => v.signs.length > 1)) this.info("Brought over the signs from the earlier version.");
+      void kvSet(LIBRARY_KEY, lib);
+    }
+    const main = V.mainVocabulary(lib);
+    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings });
+    this.classifier.setSigns(main.signs);
+    if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
+      this.info("Some signs have names but no recordings yet: record them in Train.");
+    }
+    this.set({ mode: this.trained().length ? "play" : "train" });
+    this.renderNow();
+    this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
+    // Watchdog: a frozen camera (no new frames) counts as lost.
+    setInterval(() => {
+      if (this.cameraOk && performance.now() - this.lastFrameAt > 2500) this.cameraLost("The camera stopped sending pictures.");
+    }, 1000);
+    onCameraPlugged(() => {
+      if (this.started && !this.cameraOk) void this.startCamera();
+    });
+  }
+
+  attachView(video: HTMLVideoElement | null, canvas: HTMLCanvasElement | null) {
+    this.video = video;
+    this.canvas = canvas;
+  }
+
+  /** "Start camera + sound": must run from a click so audio may start. */
+  async start() {
+    if (this.state.phase !== "idle") return;
+    this.started = true;
+    this.set({ phase: "starting" });
+    if (!this.synth.ready) {
+      this.setStatus("Starting sound (loading piano samples)…");
+      await this.synth.start();
+      this.synth.setMuted(this.settings.mute);
+      this.internalClock.start();
+      this.player.run();
+      await this.setupMidi();
+      this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
+    }
+    await this.loadModel();
+    this.setStatus("Asking for the camera…");
+    if ((await this.startCamera()) && !sampleCount(this.restSign())) {
+      this.setMode("train");
+      this.set({ selectedSignId: REST_ID });
+    }
+  }
+
+  // ================= settings =================
+
+  updateSettings(patch: Partial<Settings>) {
+    const prev = this.settings;
+    this.settings = sanitizeSettings({ ...prev, ...patch });
+    saveJson(SETTINGS_KEY, this.settings);
+    this.applySettings(this.settings, prev);
+  }
+
+  private applySettings(s: Settings, prev: Settings | null) {
+    this.engine.setKey(s.tonic, s.mode);
+    this.engine.sevenths = s.sevenths;
+    this.engine.quantize = s.quant;
+    this.internalClock.setBpm(s.bpm);
+    this.gate.dwellMs = s.dwell;
+    this.classifier.strictness = s.strict;
+    if (!prev || prev.mute !== s.mute) this.synth.setMuted(s.mute && (!s.midiOut || !!this.midiOut));
+    if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
+    if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
+    this.set({ settings: s });
+    this.renderNow();
+  }
+
+  tap() {
+    const bpm = this.tapTempo.tap();
+    if (bpm) this.updateSettings({ bpm });
+  }
+
+  setAiKey(key: string) {
+    setAiKey(key.trim());
+    this.set({ hasAiKey: !!key.trim() });
+    this.info(key.trim() ? "OpenRouter key saved in this browser." : "OpenRouter key removed.");
+  }
+
+  // ================= MIDI ports and the DAW clock =================
+
+  private async setupMidi() {
+    if (!(await this.midi.init())) {
+      this.set({ midi: { ...this.state.midi, supported: false } });
+      return;
+    }
+    this.midi.onChange = () => {
+      this.pickOutput(false);
+      this.pickClockInput();
+    };
+    this.pickOutput(false);
+    this.pickClockInput();
+  }
+
+  /** Re-pick the saved output by name; if it vanished, keep the sound going in the browser. */
+  private pickOutput(userChanged: boolean) {
+    const name = this.settings.midiOut;
+    const port = this.midi.output(name);
+    const was = this.midiOut;
+    if (userChanged && was) {
+      this.quietPanic = true;
+      this.engine.panic(); // release notes on the old port
+      this.quietPanic = false;
+      this.droneOn = false;
+    }
+    this.midiOut = port;
+    if (userChanged) this.info(`MIDI out → ${port ? port.name : "browser sound only"}`);
+    else if (name && !port && was) {
+      this.info(`MIDI port "${name}" disconnected: playing in the browser until it's back.`);
+      this.setStatus(`MIDI port "${name}" not found: browser sound is on until it comes back.`, true);
+    } else if (port && !was && name && !userChanged) this.info(`MIDI port "${port.name}" connected.`);
+    this.synth.setMuted(this.settings.mute && !!port);
+    this.publishMidi();
+    this.renderNow();
+  }
+
+  private readonly onClockMessage = (e: Event) => {
+    const m = e as MIDIMessageEvent;
+    if (m.data) this.midiClock.handle(m.data, m.timeStamp);
+  };
+
+  private pickClockInput() {
+    const input = this.midi.input(this.settings.clockIn);
+    if (input === this.clockInput) return;
+    this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
+    this.clockInput = input;
+    input?.addEventListener("midimessage", this.onClockMessage);
+    this.clock.external = input ? this.midiClock : null;
+    if (input) this.info(`Listening for the DAW's clock on "${input.name}". The app follows it while the DAW plays.`);
+    this.publishMidi();
+  }
+
+  private publishMidi() {
+    this.set({
+      midi: {
+        supported: this.midi.supported,
+        outputs: this.midi.outputs(),
+        inputs: this.midi.inputs(),
+        following: this.clock.following,
+        clockName: this.clockInput?.name ?? "",
+        bpm: Math.round(this.clock.bpm),
+      },
+    });
+  }
+
+  private onBeat(b: number, following: boolean) {
+    const beat = ((b % this.clock.beatsPerBar) + this.clock.beatsPerBar) % this.clock.beatsPerBar;
+    this.set({ beat });
+    if (following && beat === 0) this.publishMidi(); // keep the shown tempo fresh
+    if (this.settings.metro && !following) this.synth.metronome(beat === 0);
+  }
+
+  // ================= intents =================
+
+  runIntent(intent: Intent, source: string) {
+    if (intent.type === "NONE") return;
+    if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → ${describeIntent(intent)}` });
+    const q = this.engine.quantize !== "none" && this.clock.running;
+    switch (intent.type) {
+      case "SET_CHORD":
+        if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
+        this.engine.setChord(intent.degree);
+        break;
+      case "CHORD_OFF":
+        if (q) this.nextText = "next: chord off";
+        this.engine.chordOff();
+        break;
+      case "DRONE_TOGGLE":
+        if (q) this.nextText = `next: drone ${this.droneOn ? "off" : "on"}`;
+        if (this.droneOn) this.engine.droneOff();
+        else this.engine.droneOn();
+        this.droneOn = !this.droneOn;
+        break;
+      case "SET_SCENE":
+        this.engine.launchScene(intent.scene);
+        break;
+      case "RHYTHM_TOGGLE":
+        this.player.toggle(intent.pattern);
+        break;
+      case "RHYTHM_STOP":
+        this.player.stopAllAtBar();
+        break;
+      case "STOP_ALL":
+        this.assistant.cancel();
+        this.quietPanic = true;
+        this.player.stopAll();
+        this.engine.stopAll();
+        this.quietPanic = false;
+        this.droneOn = false;
+        this.nextText = "";
+        this.clock.clearPending();
+        break;
+    }
+    this.renderNow();
+  }
+
+  panic() {
+    this.runIntent({ type: "STOP_ALL" }, "Panic");
+  }
+
+  /** Let the music die away instead of ringing on while we can't see the performer. */
+  private fadeOut() {
+    if (this.engine.currentChord) this.engine.chordOff();
+    if (this.droneOn) {
+      this.engine.droneOff();
+      this.droneOn = false;
+    }
+    this.player.stopAllAtBar();
+    this.renderNow();
+  }
+
+  renderNow() {
+    const c = this.engine.currentChord;
+    const parts: string[] = [];
+    if (c) parts.push(`${c.numeral} in ${this.engine.key.tonic} ${this.engine.key.mode}`);
+    if (this.droneOn) parts.push("drone");
+    for (const id of this.player.list()) parts.push(PATTERN_LABELS[id].toLowerCase());
+    const pending = this.player.pendingChanges().map((p) => `${PATTERN_LABELS[p.id].toLowerCase()} ${p.starting ? "starts" : "stops"}`);
+    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, ...pending].filter(Boolean).join(" · ") } });
+  }
+
+  setMacro(k: number, v: number) {
+    this.macroVals[k] = Math.max(0, Math.min(127, Math.round(v)));
+    this.engine.setMacro(k, this.macroVals[k]);
+    this.set({ knobs: [...this.macroVals] });
+  }
+
+  /** While the playing chord's sign is held, its height and tilt steer two knobs (relative, so they never jump). */
+  private steerKnobs(sign: Sign, pose: Pose, now: number) {
+    if (!this.knobAnchor || this.knobAnchor.sign !== sign.id) {
+      this.knobAnchor = { sign: sign.id, pose, vals: [...this.macroVals] };
+      this.set({ knobLive: true });
+      return;
+    }
+    const g = this.settings.knobGain;
+    const a = this.knobAnchor;
+    const targets: [number, number][] = [
+      [this.settings.heightKnob, (pose.height - a.pose.height) * (127 / 0.45) * g],
+      [this.settings.tiltKnob, (pose.tilt - a.pose.tilt) * (127 / 80) * g],
+    ];
+    let changed = false;
+    for (const [k, delta] of targets) {
+      if (k < 0) continue;
+      const v = Math.max(0, Math.min(127, Math.round(a.vals[k] + delta)));
+      if (Math.abs(v - this.macroVals[k]) >= 2 && now - this.lastKnobSent[k] > 40) {
+        this.engine.setMacro(k, v);
+        this.macroVals[k] = v;
+        this.lastKnobSent[k] = now;
+        changed = true;
+      }
+    }
+    if (changed) this.set({ knobs: [...this.macroVals] });
+  }
+
+  private releaseKnobs() {
+    if (!this.knobAnchor) return;
+    this.knobAnchor = null; // latch: values stay where they are
+    this.set({ knobLive: false });
+  }
+
+  // ================= vocabularies and signs =================
+
+  get vocabulary(): V.Vocabulary {
+    const s = this.state;
+    return V.findVocabulary(s.library, s.activeId) ?? V.mainVocabulary(s.library);
+  }
+  get signs(): Sign[] {
+    return this.vocabulary.signs;
+  }
+  restSign(): Sign {
+    return this.signs.find((s) => s.id === REST_ID)!;
+  }
+  trained(): Sign[] {
+    return this.signs.filter((s) => s.id !== REST_ID && sampleCount(s) > 0);
+  }
+
+  private commitLibrary(library: V.Library, activeId = this.state.activeId) {
+    const active = V.findVocabulary(library, activeId) ?? V.mainVocabulary(library);
+    this.set({ library, activeId: active.id });
+    this.classifier.setSigns(active.signs);
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => kvSet(LIBRARY_KEY, library).catch((e) => this.setStatus(`Could not save signs: ${e.message}`, true)), 250);
+  }
+
+  /** Save the active vocabulary's signs after a change. */
+  private commitSigns(signs: Sign[] = this.signs) {
+    this.commitLibrary(V.setSigns(this.state.library, this.state.activeId, [...signs]));
+  }
+
+  selectSign(id: string | null) {
+    this.set({ selectedSignId: id });
+  }
+
+  newSign() {
+    const user = this.signs.filter((s) => s.id !== REST_ID);
+    const used = new Set(user.map((s) => JSON.stringify(s.intent)));
+    const free = INTENT_CHOICES.find((c) => !used.has(JSON.stringify(c.intent))) ?? INTENT_CHOICES[0];
+    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [{ id: newId("v"), samples: [] }] };
+    this.commitSigns([...this.signs, sign]);
+    this.set({ selectedSignId: sign.id });
+    return sign.id;
+  }
+
+  updateSign(id: string, patch: Partial<Pick<Sign, "name" | "intent">>) {
+    this.commitSigns(this.signs.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }
+
+  /** Delete a sign; for "just playing", clear its samples instead. */
+  deleteSign(id: string) {
+    if (id === REST_ID) {
+      this.commitSigns(this.signs.map((s) => (s.id === REST_ID ? { ...s, variants: [{ id: "v1", samples: [] }] } : s)));
+      return;
+    }
+    this.commitSigns(this.signs.filter((s) => s.id !== id));
+    if (this.state.selectedSignId === id) this.set({ selectedSignId: null });
+  }
+
+  clearVariant(signId: string, variantId: string) {
+    this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: s.variants.map((v) => (v.id === variantId ? { ...v, samples: [] } : v)) } : s)));
+  }
+
+  removeVariant(signId: string, variantId: string) {
+    this.commitSigns(this.signs.map((s) => (s.id === signId && s.variants.length > 1 ? { ...s, variants: s.variants.filter((v) => v.id !== variantId) } : s)));
+  }
+
+  /** A synonym: another hand shape for the same sign. Recording starts right away. */
+  addSynonym(signId: string) {
+    const sign = this.signs.find((s) => s.id === signId);
+    if (!sign) return;
+    let v = sign.variants.find((x) => !x.samples.length);
+    if (!v) {
+      v = { id: newId("v"), samples: [] };
+      this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: [...s.variants, v!] } : s)));
+    }
+    this.set({ selectedSignId: signId });
+    this.startRecording(signId, v.id);
+  }
+
+  useVocabulary(id: string) {
+    if (this.recording) this.finishRecording(false);
+    this.commitLibrary(this.state.library, id);
+    this.set({ selectedSignId: null });
+    this.gate.reset();
+    this.info(`Using the vocabulary "${this.vocabulary.name}".`);
+  }
+
+  createVocabulary(name: string, copyCurrent: boolean) {
+    const r = V.addVocabulary(this.state.library, name, copyCurrent ? this.vocabulary : undefined);
+    this.commitLibrary(r.lib);
+    this.useVocabulary(r.id);
+  }
+
+  renameVocabulary(id: string, name: string) {
+    this.commitLibrary(V.renameVocabulary(this.state.library, id, name));
+  }
+
+  setMainVocabulary(id: string) {
+    this.commitLibrary(V.setMain(this.state.library, id));
+  }
+
+  deleteVocabulary(id: string) {
+    const lib = V.deleteVocabulary(this.state.library, id);
+    this.commitLibrary(lib, id === this.state.activeId ? lib.mainId : this.state.activeId);
+  }
+
+  clearAllSigns() {
+    if (this.recording) this.finishRecording(false);
+    this.commitLibrary(V.clearSigns(this.state.library, this.state.activeId));
+    this.set({ selectedSignId: null });
+    this.info(`Cleared every sign in "${this.vocabulary.name}".`);
+  }
+
+  exportVocabulary() {
+    const v = this.vocabulary;
+    const blob = new Blob([JSON.stringify(V.toFile(v))], { type: "application/json" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bandmate-${v.name.replace(/[^\w-]+/g, "-").toLowerCase()}.json` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  /** Load a file as a new vocabulary, and switch to it. */
+  async importVocabulary(file: File) {
+    try {
+      const json = JSON.parse(await file.text());
+      const { signs, reRecord } = V.parseSigns(json);
+      const r = V.addVocabulary(this.state.library, json.name ?? file.name.replace(/\.json$/i, ""));
+      this.commitLibrary(V.setSigns(r.lib, r.id, signs));
+      this.useVocabulary(r.id);
+      this.info(`Loaded ${signs.length - 1} signs from ${file.name}${reRecord ? " (old format: names and actions only, please record them again)" : ""}.`);
+    } catch (e) {
+      this.setStatus(`Could not load ${file.name}: ${(e as Error).message}`, true);
+    }
+  }
+
+  // ================= guided recording =================
+
+  startRecording(signId: string, variantId: string) {
+    if (this.recording) return;
+    if (!this.tracker.ready || !this.cameraOk) {
+      this.setStatus("Start the camera first (button at the top), then record.", true);
+      return;
+    }
+    const sign = this.signs.find((s) => s.id === signId);
+    const variant = sign?.variants.find((v) => v.id === variantId);
+    if (!sign || !variant) return;
+    if (this.state.mode !== "train") this.setMode("train");
+    const knobs = { height: KNOBS[this.settings.heightKnob], tilt: KNOBS[this.settings.tiltKnob] };
+    this.recording = new RecordingSession(sign, variant, phasesFor(sign, knobs), performance.now());
+  }
+
+  skipRecordingStep() {
+    if (!this.recording) return;
+    this.recording.next(performance.now());
+    if (this.recording.done) this.finishRecording(true);
+  }
+
+  cancelRecording() {
+    if (this.recording) this.finishRecording(false);
+  }
+
+  private finishRecording(keep: boolean) {
+    const r = this.recording;
+    if (!r) return;
+    this.recording = null;
+    this.set({ recording: null });
+    if (keep && r.buffer.length) {
+      r.variant.samples.push(...r.buffer);
+      this.commitSigns();
+      this.info(`Recorded ${r.buffer.length} samples for "${r.sign.name}"${r.buffer.length < 15 ? " (few: was your hand in view?)" : ""}.`);
+    } else if (!keep) this.info(`Recording of "${r.sign.name}" cancelled.`);
+  }
+
+  // ================= mode, keys, log, chat =================
+
+  setMode(mode: Mode) {
+    if (mode === "play" && this.recording) this.finishRecording(false);
+    this.gate.reset();
+    this.set({ mode });
+  }
+
+  handleKey(e: KeyboardEvent): boolean {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return false;
+    const k = e.key.toLowerCase();
+    if (this.recording) {
+      if (e.key === "Escape") this.cancelRecording();
+      else if (k === "s") this.skipRecordingStep();
+      else return false;
+      return true;
+    }
+    if (e.key >= "1" && e.key <= "7") this.runIntent({ type: "SET_CHORD", degree: Number(e.key) - 1 }, `key ${e.key}`);
+    else if (e.key === "0") this.runIntent({ type: "CHORD_OFF" }, "key 0");
+    else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
+    else if (e.key === "Escape") this.panic();
+    else if (k === "v" && !e.repeat) this.toggleTalk();
+    else if (k === "t" && !e.repeat) this.tap();
+    else return false;
+    return true;
+  }
+
+  info(text: string) {
+    this.log({ kind: "info", text });
+  }
+
+  setStatus(text: string, error = false) {
+    this.set({ status: { text, error } });
+  }
+
+  private log(e: Omit<LogEntry, "id" | "t">) {
+    this.logBuffer.push({ ...e, id: ++this.logId, t: ((performance.now() - this.t0) / 1000).toFixed(2).padStart(7) });
+    this.logTimer ??= setTimeout(() => {
+      this.logTimer = undefined;
+      const fresh = this.logBuffer.reverse();
+      this.logBuffer = [];
+      this.set({ log: [...fresh, ...this.state.log].slice(0, 400) });
+    }, 80);
+  }
+
+  clearLog() {
+    this.set({ log: [] });
+  }
+
+  private chat(kind: "user" | "assistant" | "tool", text: string) {
+    this.set({ chat: [...this.state.chat, { id: ++this.chatId, kind, text }].slice(-100) });
+  }
+
+  private showCaption(you: string, text: string, ms = 3500) {
+    this.set({ caption: { you, text } });
+    clearTimeout(this.captionTimer);
+    if (ms) this.captionTimer = setTimeout(() => this.set({ caption: null }), ms);
+  }
+
+  // ================= Kazoo =================
+
+  ask(text: string) {
+    this.lastHeard = `“${text}”`;
+    void this.assistant.ask(text);
+  }
+
+  toggleTalk() {
+    if (this.stopListening) {
+      this.stopListening();
+      return;
+    }
+    this.set({ listening: true });
+    this.showCaption("listening…", "", 0);
+    this.stopListening = listen({
+      onInterim: (t) => this.showCaption(`“${t}”`, "", 0),
+      onFinal: (t) => this.ask(t),
+      onError: (msg) => this.showCaption("", msg, 3000),
+      onEnd: () => {
+        this.stopListening = null;
+        this.set({ listening: false });
+        if (this.state.caption?.you === "listening…") this.set({ caption: null });
+      },
+    });
+  }
+
+  // ================= camera + hand tracking, with recovery =================
+
+  private showAlert(text: string, sub = "") {
+    this.set({ alert: { text, sub } });
+  }
+
+  private async loadModel() {
+    while (!this.tracker.ready) {
+      try {
+        this.setStatus("Loading the hand model…");
+        await this.tracker.load();
+        this.set({ alert: null });
+      } catch (e) {
+        console.error(e);
+        this.showAlert("Couldn't load the hand-tracking model.", "Retrying every 5 seconds… The test buttons still make sound.");
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
+  }
+
+  private async startCamera(): Promise<boolean> {
+    clearTimeout(this.retryTimer);
+    const video = this.video;
+    if (!video) return false;
+    try {
+      await openCamera(video, () => this.cameraLost("The camera was disconnected."));
+      if (this.canvas) {
+        this.canvas.width = video.videoWidth;
+        this.canvas.height = video.videoHeight;
+      }
+      this.cameraOk = true;
+      this.lastFrameAt = performance.now();
+      this.set({ alert: null, phase: "running" });
+      this.setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
+      if (!this.looping) {
+        this.looping = true;
+        requestAnimationFrame(this.loop);
+      }
+      return true;
+    } catch (e) {
+      console.warn(e);
+      const [text, sub] = describeCameraError(e);
+      this.showAlert(text, sub);
+      this.retryTimer = setTimeout(() => void this.startCamera(), 3000);
+      return false;
+    }
+  }
+
+  private cameraLost(reason: string) {
+    if (!this.cameraOk) return;
+    this.cameraOk = false;
+    this.info(reason);
+    this.showAlert(reason, "Fading out the chord and trying to reconnect…");
+    this.fadeOut();
+    this.releaseKnobs();
+    if (this.recording) this.finishRecording(false);
+    this.retryTimer = setTimeout(() => void this.startCamera(), 1500);
+  }
+
+  private readonly loop = () => {
+    try {
+      this.frame();
+    } catch (e) {
+      console.error(e);
+      this.showAlert("Hand tracking hit an error.", `${(e as Error).message}. Restarting it…`);
+      this.fadeOut();
+      this.tracker.reset();
+      void this.loadModel().then(() => this.set({ alert: null }));
+    }
+    requestAnimationFrame(this.loop);
+  };
+
+  /** Which sign (if any) is shown this frame. Each hand is judged on its own. */
+  private recognize(hands: Hand[], speeds: number[]) {
+    let best: { c: Match; h: Hand } | null = null;
+    let closest: Match | null = null;
+    let anyRest = false;
+    let anyMoving = false;
+    const score = (m: Match) => m.distance / (m.limit || 1);
+    hands.forEach((h, i) => {
+      if (speeds[i] > this.settings.motion) {
+        anyMoving = true;
+        return;
+      }
+      const c = this.classifier.classify(h.feature);
+      if (!closest || score(c) < score(closest)) closest = c;
+      if (c.rest) anyRest = true;
+      if (c.sign && (!best || score(c) < score(best.c))) best = { c, h };
+    });
+    return { best: best as { c: Match; h: Hand } | null, closest: closest as Match | null, anyRest, anyMoving };
+  }
+
+  private frame() {
+    const video = this.video;
+    if (!this.tracker.ready || !this.cameraOk || !video || video.currentTime === this.lastVideoTime) return;
+    this.lastVideoTime = video.currentTime;
+    const now = performance.now();
+    this.lastFrameAt = now;
+    const result = this.tracker.detect(video, now);
+    this.draw(result);
+    const hands = frameHands(result, video.videoWidth / video.videoHeight);
+    const speeds = this.motion.update(hands, now);
+    const mode = this.state.mode;
+
+    if (this.recording) {
+      const view = this.recording.tick(now, hands);
+      this.set({ recording: view });
+      if (this.recording.done) this.finishRecording(true);
+    }
+
+    let key: string | null = null;
+    let name = hands.length ? "" : "no hand";
+    let detail = "";
+    let steering: Hand | null = null;
+    if (hands.length && !this.trained().length) name = "hand (no signs taught yet)";
+    else if (hands.length) {
+      const r = this.recognize(hands, speeds);
+      if (r.best) {
+        const { c, h } = r.best;
+        key = c.sign!.id;
+        steering = h;
+        name = c.sign!.name + (c.variant > 0 ? ` (${shapeName(c.variant).toLowerCase()})` : "");
+        detail = describeIntent(c.sign!.intent);
+      } else name = r.anyRest ? "just playing" : r.anyMoving ? "moving" : "?";
+      if (mode === "train" && r.closest?.best) detail = `closest: ${r.closest.best.name}, distance ${r.closest.distance.toFixed(2)} / limit ${r.closest.limit.toFixed(2)}`;
+    }
+
+    const g = this.gate.update(this.recording ? null : key, now);
+    const progress = key ? g.progress : 0;
+    const hud = this.state.hud;
+    if (hud.sign !== name || hud.detail !== detail || Math.abs(hud.progress - progress) > 0.04 || hud.candidate !== g.candidate || hud.fired !== this.gate.lastFired) {
+      this.set({ hud: { sign: name, detail, progress, full: !!key && progress >= 1, candidate: g.candidate, fired: this.gate.lastFired } });
+    }
+
+    if (g.fired) {
+      const sign = this.signs.find((s) => s.id === g.fired);
+      this.set({ fireCount: this.state.fireCount + 1 });
+      if (mode === "play" && sign) this.runIntent(sign.intent, sign.name);
+    }
+
+    // Knobs: only while the sign that is playing is held.
+    const held = steering && key === this.gate.lastFired ? this.signs.find((s) => s.id === key) : null;
+    if (mode === "play" && held && steering && isContinuous(held.intent)) this.steerKnobs(held, steering.pose, now);
+    else this.releaseKnobs();
+  }
+
+  private draw(result: HandLandmarkerResult | null) {
+    const canvas = this.canvas;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    for (const lm of result?.landmarks ?? []) {
+      ctx.strokeStyle = this.recording?.capturing ? "rgba(255,90,90,.9)" : "rgba(124,196,255,.85)";
+      for (const [a, b] of HAND_CONNECTIONS) {
+        ctx.beginPath();
+        ctx.moveTo(lm[a].x * W, lm[a].y * H);
+        ctx.lineTo(lm[b].x * W, lm[b].y * H);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#6fdc8c";
+      for (const p of lm) {
+        ctx.beginPath();
+        ctx.arc(p.x * W, p.y * H, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  get dawConnected() {
+    return !!this.midiOut;
+  }
+}

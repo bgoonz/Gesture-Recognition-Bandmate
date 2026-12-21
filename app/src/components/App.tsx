@@ -1,0 +1,44 @@
+import { useEffect } from "react";
+import { useBandmate } from "../bandmate/context";
+import { useAppStore } from "../state/store";
+import { CheatSheet } from "./CheatSheet";
+import { Header } from "./Header";
+import { KazooPanel } from "./KazooPanel";
+import { MidiLog } from "./MidiLog";
+import { PlayPanel } from "./PlayPanel";
+import { SettingsDrawer } from "./SettingsDrawer";
+import { Stage } from "./Stage";
+import { TrainPanel } from "./TrainPanel";
+
+export function App() {
+  const bandmate = useBandmate();
+  const mode = useAppStore((s) => s.mode);
+  const status = useAppStore((s) => s.status);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (bandmate.handleKey(e)) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [bandmate]);
+
+  return (
+    <>
+      <Header />
+      <main>
+        <section>
+          <Stage />
+          <CheatSheet />
+          <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
+        </section>
+        <section className="side">
+          {mode === "train" ? <TrainPanel /> : <PlayPanel />}
+          <KazooPanel />
+          <MidiLog />
+        </section>
+      </main>
+      <SettingsDrawer />
+    </>
+  );
+}

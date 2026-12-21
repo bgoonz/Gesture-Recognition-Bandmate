@@ -1,0 +1,37 @@
+// Common spoken/typed commands handled locally: no network, no cost, no delay.
+import type { ToolCall } from "./tools";
+
+const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
+const PATTERN_WORDS: [string, string][] = [["shaker", "shaker"], ["conga", "congas"], ["bass", "bassGroove"], ["arp", "arp"], ["rhythm", "all"]];
+
+const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{ name, args }];
+
+/** The tool calls for a command, or null when it needs the AI. */
+export function localRoute(raw: string): ToolCall[] | null {
+  const t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const pat = PATTERN_WORDS.find(([w]) => t.includes(w));
+  if (pat) {
+    if (/\b(stop|drop|kill|cut|lose|no more|without)\b/.test(t)) return one("rhythm", { pattern: pat[1], on: false });
+    if (/\b(start|play|bring in|add|give me|go|on)\b/.test(t) && pat[1] !== "all") return one("rhythm", { pattern: pat[1], on: true });
+  }
+  if (/^ (stop|stop all|stop everything|panic|kill it|kill everything|everybody stop) $/.test(t)) return one("stop_all");
+  const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
+  if (chord) return one("set_chord", { degree: NUM[chord[1]] ?? Number(chord[1]) });
+  if (/\bchord off\b|\bstop the chord\b/.test(t)) return one("chord_off");
+  const drone = t.match(/\bdrone (on|off)\b/) ?? t.match(/\b(start|stop) the drone\b/);
+  if (drone) return one("drone", { on: drone[1] === "on" || drone[1] === "start" });
+  const nudge: [RegExp, string, number][] = [
+    [/^ (louder|bigger|build|build it up|more intensity) $/, "Intensity", 25],
+    [/^ (quieter|softer|bring it down|less intensity) $/, "Intensity", -25],
+    [/^ (brighter) $/, "Brightness", 25],
+    [/^ (darker) $/, "Brightness", -25],
+    [/^ (more reverb|more space) $/, "Space", 25],
+    [/^ (less reverb|less space|drier) $/, "Space", -25],
+  ];
+  for (const [re, knob, change] of nudge) if (re.test(t)) return one("set_knob", { knob, change });
+  const tempo = t.match(/\b(?:tempo|bpm)\s+(\d{2,3})\b/) ?? t.match(/\b(\d{2,3}) bpm\b/);
+  if (tempo) return one("set_tempo", { bpm: Number(tempo[1]) });
+  const scene = t.match(/\bscene (\d|one|two|three|four|five|six|seven|eight)\b/);
+  if (scene) return one("launch_scene", { scene: NUM[scene[1]] ?? Number(scene[1]) });
+  return null;
+}

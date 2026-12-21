@@ -1,0 +1,47 @@
+// Web MIDI: the output to the DAW ("Bandmate" IAC bus on the Mac) and the DAW's clock input
+// ("Bandmate Clock"). Ports are remembered by name, so they come back after a replug.
+// Web MIDI needs Chrome or Edge (Safari has none).
+
+export interface PortInfo {
+  id: string;
+  name: string;
+}
+
+export class MidiPorts {
+  access: MIDIAccess | null = null;
+  supported = typeof navigator !== "undefined" && "requestMIDIAccess" in navigator;
+  onChange: (() => void) | null = null;
+
+  async init(): Promise<boolean> {
+    if (!this.supported) return false;
+    try {
+      this.access = await navigator.requestMIDIAccess();
+      this.access.onstatechange = () => this.onChange?.();
+      return true;
+    } catch {
+      this.supported = false;
+      return false;
+    }
+  }
+
+  outputs(): PortInfo[] {
+    return this.access ? [...this.access.outputs.values()].map((p) => ({ id: p.id, name: p.name ?? p.id })) : [];
+  }
+
+  inputs(): PortInfo[] {
+    return this.access ? [...this.access.inputs.values()].map((p) => ({ id: p.id, name: p.name ?? p.id })) : [];
+  }
+
+  output(name: string): MIDIOutput | null {
+    if (!this.access || !name) return null;
+    return [...this.access.outputs.values()].find((p) => p.name === name) ?? null;
+  }
+
+  /** The clock input: a name, "auto" (a port whose name contains "Bandmate Clock"), or "" for none. */
+  input(name: string): MIDIInput | null {
+    if (!this.access || !name) return null;
+    const all = [...this.access.inputs.values()];
+    if (name === "auto") return all.find((p) => /bandmate clock/i.test(p.name ?? "")) ?? null;
+    return all.find((p) => p.name === name) ?? null;
+  }
+}

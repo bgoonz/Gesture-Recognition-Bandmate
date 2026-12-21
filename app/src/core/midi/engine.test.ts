@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { InternalClock } from "../clock/internalClock";
+import { BandmateMidiEngine } from "./engine";
+
+const sink = () => {
+  const sent: number[][] = [];
+  return { sent, send: (b: number[]) => void sent.push(b) };
+};
+
+describe("BandmateMidiEngine", () => {
+  it("plays a chord on pad, keys and bass, legato on change", () => {
+    const out = sink();
+    const e = new BandmateMidiEngine({ output: out });
+    e.setKey("C", "major");
+    e.setChord(0);
+    expect(out.sent.filter((b) => b[0] === 0x90).length).toBe(3);
+    expect(out.sent.filter((b) => b[0] === 0x91).length).toBe(3);
+    expect(out.sent.filter((b) => b[0] === 0x92).length).toBe(1);
+    out.sent.length = 0;
+    e.setChord(5); // Am shares C and E with C major: only the moving note changes
+    expect(out.sent.filter((b) => b[0] === 0x90).length).toBe(1);
+    expect(e.currentChord?.name).toBe("Am");
+  });
+
+  it("sends scenes, stop all and macros on channel 16", () => {
+    const out = sink();
+    const e = new BandmateMidiEngine({ output: out });
+    e.launchScene(3);
+    expect(out.sent[0]).toEqual([0x9f, 38, 127]);
+    e.setMacro(1, 200);
+    expect(out.sent.at(-1)).toEqual([0xbf, 21, 127]);
+    out.sent.length = 0;
+    e.stopAll();
+    expect(out.sent[0]).toEqual([0x9f, 48, 127]);
+    expect(out.sent.some((b) => b[1] === 123)).toBe(true);
+  });
+
+  it("waits for the bar when quantized", () => {
+    let t = 0;
+    const clock = new InternalClock({ bpm: 120, now: () => t });
+    clock.start({ tick: false });
+    const out = sink();
+    const e = new BandmateMidiEngine({ output: out, clock });
+    e.quantize = "bar";
+    t = 100;
+    e.setChord(0);
+    expect(out.sent.length).toBe(0);
+    t = 2000; // bar 2 starts at 2000 ms at 120 BPM
+    clock.tick();
+    expect(out.sent.length).toBe(7);
+  });
+});
