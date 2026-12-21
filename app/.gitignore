@@ -4,3 +4,6 @@ dist
 public/mediapipe
 public/models
 *.local
+tsconfig.tsbuildinfo
+test-results
+playwright-report
