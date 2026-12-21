@@ -145,7 +145,7 @@ engine.setMacro(0, 100);                // intensity
 engine.stopAll();
 ```
 
-The old path `tools/ableton-bridge/abletonMidi.js` (`AbletonMidiEngine`) is a re-export shim of the same code. Switch imports and delete it.
+The old `tools/ableton-bridge/` re-export shims (`AbletonMidiEngine`) have been removed: import `BandmateMidiEngine` from `tools/midi-bridge/midiEngine.js`.
 
 ---
 
