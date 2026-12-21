@@ -42,6 +42,16 @@ function Drawer() {
       <h3>Vocabularies</h3>
       <VocabularySettings />
 
+      <h3>Hand signs</h3>
+      <Opt label="Sign sensitivity">
+        <>
+          <span className="hint">strict</span>{" "}
+          <input type="range" min={50} max={160} step={5} value={Math.round(100 / s.strict)} onChange={(e) => set({ strict: 100 / Number(e.target.value) })} aria-label="Sign sensitivity" />{" "}
+          <span className="hint">relaxed</span> <span className="kbd">{Math.round(100 / s.strict)}%</span>
+        </>
+      </Opt>
+      <p className="hint">If signs are missed, or only work when made just like in training, slide towards relaxed. If they fire while you're just playing, slide towards strict. 100% is the default.</p>
+
       <h3>Sound and timing</h3>
       <Opt label="7th chords"><input type="checkbox" checked={s.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} /></Opt>
       <Opt label="Chord changes land">
@@ -88,8 +98,6 @@ function Drawer() {
 
         <h3>Recognition</h3>
         <Opt label="Hold before a sign counts"><><input type="number" min={0} max={1500} step={25} value={s.dwell} onChange={(e) => set({ dwell: Number(e.target.value) })} /> ms</></Opt>
-        <Opt label="Strictness"><><input type="range" min={0.6} max={2} step={0.1} value={s.strict} onChange={(e) => set({ strict: Number(e.target.value) })} /> <span className="kbd">{s.strict.toFixed(1)}</span></></Opt>
-        <p className="hint">Higher = fewer wrong triggers but more missed signs. A missed sign is just repeated; a wrong chord is heard by everyone.</p>
         <Opt label="Ignore hands moving faster than"><><input type="number" min={0.5} max={20} step={0.5} value={s.motion} onChange={(e) => set({ motion: Number(e.target.value) })} /> palms/s</></Opt>
         <p className="hint">Drumming hands move fast, signing hands pause, so fast frames are ignored.</p>
 

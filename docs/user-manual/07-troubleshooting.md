@@ -23,14 +23,14 @@ Bandmate is built to fail quietly. If it loses the camera or the hand model, it 
 **A sign fires while I'm just drumming.**
 1. Record more **Just playing** (Train → Just playing → ● Record more), playing exactly the passage that set it off.
 2. If that sign looks a lot like a drumming hand (a loose fist, say), re-teach it as a more distinct shape.
-3. Raise **Strictness** a little, or lengthen **Hold before a sign counts**, or lower **Ignore hands moving faster than** (Settings → Recognition).
+3. Slide **Sign sensitivity** towards strict (Settings → Hand signs), or lengthen **Hold before a sign counts**, or lower **Ignore hands moving faster than** (Settings → Recognition).
 
 **A sign doesn't fire, or fires the wrong one.**
 1. Go to Train and hold the sign up: what does the label at the top left of the video say?
 2. If it shows the right name but doesn't fire in Play, hold it a bit stiller and longer.
 3. If it shows the wrong sign, the two signs look too alike. Re-teach one of them as a clearly different shape.
 4. If it shows "?" or nothing, press **● Record more** for that sign, with a bit of tilt and movement, and in the light and position you'll really use. Or add a **synonym** for the way your hand actually comes out while playing.
-5. Lower **Strictness** a little if it's still too fussy.
+5. Slide **Sign sensitivity** towards relaxed (Settings → Hand signs) if it's still too fussy.
 
 **It fired once and won't fire again.** That's on purpose: a sign fires once per showing. Take your hand away for a moment and show it again.
 

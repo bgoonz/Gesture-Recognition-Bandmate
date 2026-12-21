@@ -17,7 +17,7 @@ A few things that make this forgiving:
 - **Either hand** can sign. The other one can keep a groove going.
 - A sign fires **once**. Holding it longer doesn't repeat it. To fire the same sign again, take your hand away briefly and show it again.
 - **Moving hands are ignored.** A hand mid-stroke is moving fast, a signing hand is still, so drumming passes straight through.
-- **If a sign doesn't fire, just show it again.** Bandmate would rather miss a sign than play a wrong chord that everyone hears. (You can change that balance with Strictness in Settings.)
+- **If a sign doesn't fire, just show it again.** Bandmate would rather miss a sign than play a wrong chord that everyone hears. (You can change that balance with **Sign sensitivity** in Settings.)
 
 ## What's on the video
 

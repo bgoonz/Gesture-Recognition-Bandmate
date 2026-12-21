@@ -12,6 +12,12 @@ The defaults are a good start. Change things in rehearsal, not mid-gig.
 
 Your hand-sign languages: which one is **★ Main** (opens at start), which is in use, and buttons to Use, Make Main, Rename, Delete, add a new one or copy the current one. See [Teaching your signs](02-training.md#vocabularies).
 
+## Hand signs
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Sign sensitivity** | How close to your recording a hand must be, from **strict** (50%) to **relaxed** (160%). Slide towards relaxed if signs are missed, towards strict if they fire while you're just playing. A missed sign you just repeat; a wrong chord everyone hears. | 100% |
+
 ## Sound and timing
 
 | Setting | What it does | Default |
@@ -37,7 +43,6 @@ These are the ones to reach for when signs misbehave. See also [When something g
 | Setting | What it does | Default |
 |---|---|---|
 | **Hold before a sign counts** | How long a sign must be held, in milliseconds. Longer = fewer accidents, slightly slower. | 200 ms |
-| **Strictness** | How close to your recording a hand must be (0.6 to 2). **Higher = fewer wrong triggers, but more missed signs.** A missed sign you just repeat; a wrong chord everyone hears. | 1.0 |
 | **Ignore hands moving faster than** | Hands moving faster than this (in palm-lengths per second) are ignored, so drumming passes through. Lower it if strokes trigger signs. | 3 |
 
 ## MIDI and Logic Pro

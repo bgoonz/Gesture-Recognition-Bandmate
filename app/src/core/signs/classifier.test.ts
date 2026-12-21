@@ -58,4 +58,25 @@ describe("GestureGate", () => {
     g.update("a", 1000);
     expect(g.update("a", 1250).fired).toBe("a");
   });
+
+  it("doesn't restart the hold for a frame or two that isn't recognized", () => {
+    const g = new GestureGate({ dwellMs: 200, cooldownMs: 0, releaseMs: 300 });
+    g.update("a", 0);
+    g.update("a", 100);
+    expect(g.update(null, 133).candidate).toBe("a");
+    expect(g.update("a", 166).fired).toBeNull();
+    expect(g.update("a", 200).fired).toBe("a");
+  });
+
+  it("restarts the hold after a longer gap, or for another sign", () => {
+    const g = new GestureGate({ dwellMs: 200, cooldownMs: 0, releaseMs: 300 });
+    g.update("a", 0);
+    g.update(null, 100);
+    g.update(null, 250);
+    g.update("a", 260);
+    expect(g.update("a", 300).fired).toBeNull();
+    expect(g.update("b", 320).fired).toBeNull();
+    expect(g.update("b", 500).fired).toBeNull();
+    expect(g.update("b", 520).fired).toBe("b");
+  });
 });
