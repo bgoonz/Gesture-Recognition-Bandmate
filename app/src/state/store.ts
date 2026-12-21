@@ -1,7 +1,7 @@
 // What the UI shows. The Bandmate controller (src/bandmate) is the only writer; components
-// read with selectors and call controller methods to act.
+// read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import { create } from "zustand";
-import type { RecordingView } from "../core/signs/recording";
+import type { RecordingStep } from "../core/signs/recording";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
 import type { PortInfo } from "../services/midi";
@@ -25,9 +25,6 @@ export interface ChatEntry {
 
 export interface Hud {
   sign: string;
-  detail: string;
-  progress: number;
-  full: boolean;
   candidate: string | null;
   fired: string | null;
 }
@@ -48,10 +45,8 @@ export interface AppState {
   /** Increments on every fired sign, to flash the check mark. */
   fireCount: number;
   now: { chord: string; sub: string; next: string };
-  knobs: number[];
   knobLive: boolean;
-  beat: number;
-  recording: RecordingView | null;
+  recording: RecordingStep | null;
   midi: { supported: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
   log: LogEntry[];
   showIntents: boolean;
@@ -74,12 +69,10 @@ export const useAppStore = create<AppState>()(() => ({
   alert: null,
   hidden: false,
   caption: null,
-  hud: { sign: "no hand", detail: "", progress: 0, full: false, candidate: null, fired: null },
+  hud: { sign: "no hand", candidate: null, fired: null },
   fireCount: 0,
   now: { chord: "—", sub: "silent", next: "" },
-  knobs: [64, 64, 50, 40],
   knobLive: false,
-  beat: -1,
   recording: null,
   midi: { supported: true, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
   log: [],

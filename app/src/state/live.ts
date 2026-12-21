@@ -1,0 +1,30 @@
+// Values that change on every camera frame or beat. They never go into React state: components
+// read them with a transient subscription (components/useLive.ts) and write straight to the DOM.
+// Like the main store, only the Bandmate controller writes here.
+import { create } from "zustand";
+
+export interface LiveState {
+  /** Dwell progress of the sign being held, 0..1. */
+  progress: number;
+  /** The sign is held long enough to fire. */
+  full: boolean;
+  /** The line under the sign name (what it plays, or the closest match while training). */
+  detail: string;
+  /** The four macro knob values, 0..127. */
+  knobs: number[];
+  /** Beat in the bar, -1 before the clock runs. */
+  beat: number;
+  /** Progress of the current recording phase, 0..1, and its status line. */
+  recordingProgress: number;
+  recordingCount: string;
+}
+
+export const useLiveStore = create<LiveState>()(() => ({
+  progress: 0,
+  full: false,
+  detail: "",
+  knobs: [64, 64, 50, 40],
+  beat: -1,
+  recordingProgress: 0,
+  recordingCount: "",
+}));

@@ -12,14 +12,19 @@ export interface Phase {
   skippable?: boolean;
 }
 
-export interface RecordingView {
+/** What the recording guide shows, and changes only a few times per phase (React state). */
+export interface RecordingStep {
   step: string;
   title: string;
   sub: string;
   capturing: boolean;
+  canSkip: boolean;
+}
+
+/** Plus what changes on every frame (drawn without React). */
+export interface RecordingView extends RecordingStep {
   progress: number; // 0..1 of the current phase
   count: string;
-  canSkip: boolean;
 }
 
 export function phasesFor(sign: Sign, knobs: { height?: string; tilt?: string } = {}): Phase[] {

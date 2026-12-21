@@ -10,13 +10,14 @@ import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { BandmateMidiEngine } from "../core/midi/engine";
 import { cameraStalled } from "../core/health/stall";
+import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
-import { phasesFor, RecordingSession } from "../core/signs/recording";
+import { phasesFor, RecordingSession, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
@@ -27,10 +28,12 @@ import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listen } from "../services/speech";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
+import { useLiveStore, type LiveState } from "../state/live";
 import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
 import { executeTool, aiState } from "./aiTools";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
+const LOG_PUBLISH_MS = 250;
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
 
 export class Bandmate {
@@ -67,7 +70,7 @@ export class Bandmate {
   private lastVideoTime = -1;
   private lastFrameAt = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
-  private logBuffer: LogEntry[] = [];
+  private readonly logRing = new RingLog<LogEntry>(400);
   private logTimer: ReturnType<typeof setTimeout> | undefined;
   private logId = 0;
   private chatId = 0;
@@ -146,6 +149,11 @@ export class Bandmate {
   private set(patch: Partial<AppState>) {
     useAppStore.setState(patch);
   }
+  /** Per-frame values: written only when something changed, and never re-render React. */
+  private setLive(patch: Partial<LiveState>) {
+    const live = useLiveStore.getState();
+    if ((Object.keys(patch) as (keyof LiveState)[]).some((k) => live[k] !== patch[k])) useLiveStore.setState(patch);
+  }
 
   // ================= start-up =================
 
@@ -188,6 +196,7 @@ export class Bandmate {
     this.set({ hidden });
     document.title = hidden ? `Hidden: ${this.title}` : this.title;
     if (hidden) return;
+    this.publishLog(); // catch up on what was held back while hidden
     this.lastFrameAt = performance.now(); // no frames came while hidden: don't mistake that for a frozen camera
     this.gate.reset(); // a sign "held" across the gap must not fire from stale state
     this.releaseKnobs();
@@ -323,7 +332,7 @@ export class Bandmate {
 
   private onBeat(b: number, following: boolean) {
     const beat = ((b % this.clock.beatsPerBar) + this.clock.beatsPerBar) % this.clock.beatsPerBar;
-    this.set({ beat });
+    this.setLive({ beat });
     if (following && beat === 0) this.publishMidi(); // keep the shown tempo fresh
     if (this.settings.metro && !following) this.synth.metronome(beat === 0);
   }
@@ -398,7 +407,7 @@ export class Bandmate {
   setMacro(k: number, v: number) {
     this.macroVals[k] = Math.max(0, Math.min(127, Math.round(v)));
     this.engine.setMacro(k, this.macroVals[k]);
-    this.set({ knobs: [...this.macroVals] });
+    this.setLive({ knobs: [...this.macroVals] });
   }
 
   /** While the playing chord's sign is held, its height and tilt steer two knobs (relative, so they never jump). */
@@ -425,7 +434,7 @@ export class Bandmate {
         changed = true;
       }
     }
-    if (changed) this.set({ knobs: [...this.macroVals] });
+    if (changed) this.setLive({ knobs: [...this.macroVals] });
   }
 
   private releaseKnobs() {
@@ -644,17 +653,20 @@ export class Bandmate {
     this.set({ status: { text, error } });
   }
 
+  /** Entries pile up in a ring and reach React a few times a second, and not at all while the window is hidden. */
   private log(e: Omit<LogEntry, "id" | "t">) {
-    this.logBuffer.push({ ...e, id: ++this.logId, t: ((performance.now() - this.t0) / 1000).toFixed(2).padStart(7) });
-    this.logTimer ??= setTimeout(() => {
-      this.logTimer = undefined;
-      const fresh = this.logBuffer.reverse();
-      this.logBuffer = [];
-      this.set({ log: [...fresh, ...this.state.log].slice(0, 400) });
-    }, 80);
+    this.logRing.push({ ...e, id: ++this.logId, t: ((performance.now() - this.t0) / 1000).toFixed(2).padStart(7) });
+    this.logTimer ??= setTimeout(() => this.publishLog(), LOG_PUBLISH_MS);
+  }
+
+  private publishLog() {
+    clearTimeout(this.logTimer);
+    this.logTimer = undefined;
+    if (!document.hidden) this.set({ log: this.logRing.newestFirst() });
   }
 
   clearLog() {
+    this.logRing.clear();
     this.set({ log: [] });
   }
 
@@ -799,8 +811,7 @@ export class Bandmate {
     const mode = this.state.mode;
 
     if (this.recording) {
-      const view = this.recording.tick(now, hands);
-      this.set({ recording: view });
+      this.publishRecording(this.recording.tick(now, hands));
       if (this.recording.done) this.finishRecording(true);
     }
 
@@ -824,9 +835,10 @@ export class Bandmate {
     const g = this.gate.update(this.recording ? null : key, now);
     const progress = key ? g.progress : 0;
     const hud = this.state.hud;
-    if (hud.sign !== name || hud.detail !== detail || Math.abs(hud.progress - progress) > 0.04 || hud.candidate !== g.candidate || hud.fired !== this.gate.lastFired) {
-      this.set({ hud: { sign: name, detail, progress, full: !!key && progress >= 1, candidate: g.candidate, fired: this.gate.lastFired } });
+    if (hud.sign !== name || hud.candidate !== g.candidate || hud.fired !== this.gate.lastFired) {
+      this.set({ hud: { sign: name, candidate: g.candidate, fired: this.gate.lastFired } });
     }
+    this.setLive({ progress, full: !!key && progress >= 1, detail });
 
     if (g.fired) {
       const sign = this.signs.find((s) => s.id === g.fired);
@@ -838,6 +850,13 @@ export class Bandmate {
     const held = steering && key === this.gate.lastFired ? this.signs.find((s) => s.id === key) : null;
     if (mode === "play" && held && steering && isContinuous(held.intent)) this.steerKnobs(held, steering.pose, now);
     else this.releaseKnobs();
+  }
+
+  /** The guide's text changes a few times per phase (React); its progress and count change every frame (live). */
+  private publishRecording({ progress, count, ...step }: RecordingView) {
+    const shown = this.state.recording;
+    if (!shown || (Object.keys(step) as (keyof RecordingStep)[]).some((k) => shown[k] !== step[k])) this.set({ recording: step });
+    this.setLive({ recordingProgress: progress, recordingCount: count });
   }
 
   private draw(result: HandLandmarkerResult | null) {

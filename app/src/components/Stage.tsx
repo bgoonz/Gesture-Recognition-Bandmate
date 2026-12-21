@@ -1,7 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { KNOBS } from "../core/intents/intents";
+import type { LiveState } from "../state/live";
 import { useAppStore } from "../state/store";
+import { useLive } from "./useLive";
+
+// What the live store (per-frame values) does to the DOM, without React re-rendering.
+const showProgress = (el: HTMLElement, s: LiveState) => {
+  el.style.width = `${Math.round(s.progress * 100)}%`;
+  el.classList.toggle("full", s.full);
+};
+const showDetail = (el: HTMLElement, s: LiveState) => void (el.textContent = s.detail);
+const showRecordingProgress = (el: HTMLElement, s: LiveState) => void (el.style.width = `${Math.round(s.recordingProgress * 100)}%`);
+const showRecordingCount = (el: HTMLElement, s: LiveState) => void (el.textContent = s.recordingCount);
 
 /** The camera view with everything the performer needs to see at a glance. */
 export function Stage() {
@@ -44,13 +55,15 @@ export function Stage() {
 }
 
 function SignBadge() {
-  const hud = useAppStore((s) => s.hud);
+  const sign = useAppStore((s) => s.hud.sign);
+  const detail = useLive<HTMLDivElement>(showDetail);
+  const progress = useLive<HTMLDivElement>(showProgress);
   return (
     <div className="badge">
-      <div className="sign">{hud.sign}</div>
-      <div className="maps">{hud.detail}</div>
+      <div className="sign">{sign}</div>
+      <div className="maps" ref={detail} />
       <div className="bar">
-        <div className={hud.full ? "full" : ""} style={{ width: `${Math.round(hud.progress * 100)}%` }} />
+        <div ref={progress} />
       </div>
     </div>
   );
@@ -70,7 +83,6 @@ function Check() {
 
 function NowPanel() {
   const now = useAppStore((s) => s.now);
-  const knobs = useAppStore((s) => s.knobs);
   const live = useAppStore((s) => s.knobLive);
   const { heightKnob, tiltKnob } = useAppStore((s) => s.settings);
   return (
@@ -83,7 +95,7 @@ function NowPanel() {
           k === heightKnob || k === tiltKnob ? (
             <div key={name} className={`k${live ? " live" : ""}`}>
               <span>{name}{k === heightKnob ? " ↕" : " ↻"}</span>
-              <div className="meter"><div style={{ width: `${Math.round((knobs[k] / 127) * 100)}%` }} /></div>
+              <KnobMeter k={k} />
             </div>
           ) : null,
         )}
@@ -92,13 +104,22 @@ function NowPanel() {
   );
 }
 
+function KnobMeter({ k }: { k: number }) {
+  const fill = useLive<HTMLDivElement>(useCallback((el, s) => void (el.style.width = `${Math.round((s.knobs[k] / 127) * 100)}%`), [k]));
+  return <div className="meter"><div ref={fill} /></div>;
+}
+
 function Beats() {
-  const beat = useAppStore((s) => s.beat);
   return (
     <div className="beats">
-      {[0, 1, 2, 3].map((i) => <span key={i} className={[i === beat && "on", i === 0 && "one"].filter(Boolean).join(" ")} />)}
+      {[0, 1, 2, 3].map((i) => <BeatLight key={i} i={i} />)}
     </div>
   );
+}
+
+function BeatLight({ i }: { i: number }) {
+  const light = useLive<HTMLSpanElement>(useCallback((el, s) => void el.classList.toggle("on", s.beat === i), [i]));
+  return <span ref={light} className={i === 0 ? "one" : undefined} />;
 }
 
 function Alert() {
@@ -126,14 +147,16 @@ function Caption() {
 function RecordingGuide() {
   const bandmate = useBandmate();
   const r = useAppStore((s) => s.recording)!;
+  const progress = useLive<HTMLDivElement>(showRecordingProgress);
+  const count = useLive<HTMLSpanElement>(showRecordingCount);
   return (
     <div className={`guide show${r.capturing ? " capture" : ""}`}>
       <div className="step">{r.step}</div>
       <div className="title">{r.title}</div>
       <div className="sub">{r.sub}</div>
-      <div className="bar"><div style={{ width: `${Math.round(r.progress * 100)}%` }} /></div>
+      <div className="bar"><div ref={progress} /></div>
       <div className="row">
-        <span className="count">{r.count}</span>
+        <span className="count" ref={count} />
         <span>
           {r.canSkip && <button className="small" onClick={() => bandmate.skipRecordingStep()}>Skip this step (S)</button>}{" "}
           <button className="small" onClick={() => bandmate.cancelRecording()}>Cancel (Esc)</button>
