@@ -24,6 +24,8 @@ export interface Hand extends HandReading {
   pose: Pose;
   /** Palm length (wrist to middle knuckle) in image units, for speed. */
   palm: number;
+  /** Camera width / height, to measure movement in the same units across and up. */
+  aspect: number;
 }
 
 function palmFrame(lm: Landmark[], aspect: number) {
@@ -64,5 +66,6 @@ export function frameHands(readings: HandReading[], aspect = 1): Hand[] {
     feature: handFeature(lm, handedness, aspect),
     pose: handPose(lm, aspect),
     palm: palmFrame(lm, aspect).scale,
+    aspect,
   }));
 }

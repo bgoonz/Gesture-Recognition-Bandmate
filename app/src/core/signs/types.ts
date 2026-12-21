@@ -1,4 +1,5 @@
 import type { Intent } from "../intents/intents";
+import type { MotionTake } from "./motion/frames";
 
 export interface Landmark {
   x: number;
@@ -9,11 +10,20 @@ export interface Landmark {
 /** 63 numbers: 21 landmarks, normalized for position, size, roll and handedness. */
 export type Feature = number[];
 
-/** One hand shape of a sign. A sign's extra variants are its synonyms. */
+/** One way of showing a sign: a held hand shape, or a movement. A sign's extra variants are its synonyms. */
 export interface Variant {
   id: string;
+  /** Held shape: one feature per recorded frame. Empty for a movement. */
   samples: Feature[];
+  /**
+   * Present on a movement: one entry per recorded take. On the "just playing" sign these are
+   * stretches of ordinary drumming, used to keep movements from firing while you play.
+   */
+  takes?: MotionTake[];
 }
+
+/** This variant is a movement (it may not have any takes yet). */
+export const isMovement = (v: Variant) => v.takes !== undefined && v.samples.length === 0;
 
 export interface Sign {
   id: string;
@@ -27,7 +37,8 @@ export interface Sign {
 /** The "just playing" sign: shapes recorded while drumming, which never trigger anything. */
 export const REST_ID = "rest";
 
-export const sampleCount = (sign: Sign) => sign.variants.reduce((n, v) => n + v.samples.length, 0);
+/** Held-shape samples plus movement takes: zero means the sign hasn't been taught. */
+export const sampleCount = (sign: Sign) => sign.variants.reduce((n, v) => n + v.samples.length + (v.takes?.length ?? 0), 0);
 
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 

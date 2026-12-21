@@ -2,6 +2,8 @@
 // Each phase has a "get ready" countdown, then captures. Samples are kept only at the end.
 import { isContinuous } from "../intents/intents";
 import type { Hand } from "./features";
+import type { MotionTake } from "./motion/frames";
+import { HandTracks } from "./motion/tracks";
 import { REST_ID, type Feature, type Sign, type Variant } from "./types";
 
 export interface Phase {
@@ -27,6 +29,22 @@ export interface RecordingView extends RecordingStep {
   count: string;
 }
 
+/** A guided recording of one variant: a held shape (RecordingSession) or a movement (MovementRecordingSession). */
+export interface Recorder {
+  readonly sign: Sign;
+  readonly variant: Variant;
+  readonly done: boolean;
+  readonly capturing: boolean;
+  tick(now: number, hands: Hand[]): RecordingView;
+  /** Skip to the next step. */
+  next(now: number): void;
+  /** The variant with what was recorded added, and what to tell the player; null if nothing was recorded. */
+  result(): { variant: Variant; message: string } | null;
+}
+
+/** Stretches of "just playing" shorter than this aren't kept as movement. */
+const MIN_STREAM_MS = 500;
+
 export function phasesFor(sign: Sign, knobs: { height?: string; tilt?: string } = {}): Phase[] {
   if (sign.id === REST_ID) {
     return [{ title: "Play normally", sub: "Drum, rest your hands, reach for the cymbals, hold your sticks. Don't make any of your signs.", ms: 30000, ready: 4000 }];
@@ -42,9 +60,12 @@ export function phasesFor(sign: Sign, knobs: { height?: string; tilt?: string } 
   return phases;
 }
 
-export class RecordingSession {
+export class RecordingSession implements Recorder {
   readonly rest: boolean;
   buffer: Feature[] = [];
+  /** "Just playing" also keeps how each hand moved, to test movement signs against. */
+  private readonly tracks = new HandTracks({ historyMs: 1 });
+  private readonly streams = new Map<number, MotionTake>();
   private i = 0;
   private stage: "ready" | "capture" = "ready";
   private until: number;
@@ -93,6 +114,14 @@ export class RecordingSession {
       }
       return { ...view, capturing: false, progress: 0, count: `Get ready… ${Math.max(1, Math.ceil((this.until - now) / 1000))}` };
     }
+    if (this.rest) {
+      this.tracks.update(hands, now).forEach((t) => {
+        let s = this.streams.get(t.id);
+        if (!s) this.streams.set(t.id, (s = { hand: t.hand, frames: [] }));
+        s.frames.push(t.frames[t.frames.length - 1]);
+        s.hand = t.hand;
+      });
+    }
     if (hands.length && now - this.lastAt > 80) {
       if (this.rest) hands.forEach((h) => this.buffer.push(h.feature));
       else this.buffer.push(hands.reduce((a, b) => (b.pose.height > a.pose.height ? b : a)).feature);
@@ -101,5 +130,14 @@ export class RecordingSession {
     const progress = Math.min(1, (now - this.start) / ph.ms);
     if (now >= this.until) this.next(now);
     return { ...view, capturing: true, progress, count: `● recording · ${this.buffer.length} samples${hands.length ? "" : " · no hand in view!"}` };
+  }
+
+  result() {
+    if (!this.buffer.length) return null;
+    const streams = [...this.streams.values()].filter((s) => s.frames.length > 5 && s.frames[s.frames.length - 1].t - s.frames[0].t >= MIN_STREAM_MS);
+    const variant: Variant = { ...this.variant, samples: [...this.variant.samples, ...this.buffer] };
+    if (this.rest) variant.takes = [...(this.variant.takes ?? []), ...streams];
+    const few = this.buffer.length < 15 ? " (few: was your hand in view?)" : "";
+    return { variant, message: `Recorded ${this.buffer.length} samples for "${this.sign.name}"${few}.` };
   }
 }
