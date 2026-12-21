@@ -21,6 +21,7 @@ Nothing here is decided. It's meant to be talked through.
 | 06 | [Similar projects](06-similar-projects.md) | AirChords, gesture-synth, gesture.live, CamMIDI, Wekinator, etc. |
 | 07 | [Architecture options and MVP](07-architecture-and-mvp.md) | Two candidate stacks, an extensible "gesture → intent → action" design, an MVP scope |
 | 08 | [Open questions](08-open-questions.md) | Things to decide together |
+| — | [**User manual**](user-manual/README.md) | **For the drummer:** setup, teaching signs, playing, knobs, rhythms, Kazoo, Logic, troubleshooting, with screenshots. Updated weekly |
 | — | [Logic integration](logic-integration.md) | **The DAW plan:** MIDI contract (channels, notes, CCs), Mac/IAC setup, building the Logic template, tempo options |
 | — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", free plugin paths, routing (written before the Logic decision) |
 | — | [Feature ideas](feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |

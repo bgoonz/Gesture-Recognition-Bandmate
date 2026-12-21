@@ -1,0 +1,8 @@
+{
+  "name": "user-manual-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Retakes the user manual's screenshots from the running app",
+  "scripts": { "shots": "node shoot.mjs" },
+  "devDependencies": { "playwright-core": "~1.40.0" }
+}

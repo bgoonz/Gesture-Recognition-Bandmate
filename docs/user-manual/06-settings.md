@@ -1,0 +1,51 @@
+# 6. Settings
+
+[← Manual contents](README.md)
+
+Open ⚙ **Settings** at the top right. Changes take effect at once and are remembered in this browser. You can also change most of them by asking Kazoo ("shorter hold time", "make tilt control space").
+
+The defaults are a good start. Change things in rehearsal, not mid-gig.
+
+![The Settings panel](images/11-settings.png)
+
+## Sound and timing
+
+| Setting | What it does | Default |
+|---|---|---|
+| **7th chords** | Chords get a seventh (Dmaj7 instead of D). Jazzier, fuller. | Off |
+| **Chord changes land** | **Right away**, on the **next beat**, or on the **next bar**. "Next bar" keeps changes tidy but you have to sign a little early. | Right away |
+| **Tempo (BPM)** | Speed of the rhythms and of the beat dots. | 90 |
+| **Metronome click** | A click on every beat, from the browser. | Off |
+| **Mute browser sound** | Silences Bandmate's own sounds. Turn on when Logic makes the sound. | Off |
+
+## Knobs (while holding a chord sign)
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Raising / lowering controls** | Which knob your hand's height turns, or nothing | Intensity |
+| **Tilting controls** | Which knob tilting turns, or nothing | Brightness |
+| **Knob sensitivity** | How far the knob moves for a given hand movement (0.5 to 2) | 1 |
+
+## Recognition
+
+These are the ones to reach for when signs misbehave. See also [When something goes wrong](07-troubleshooting.md).
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Hold before a sign counts** | How long a sign must be held, in milliseconds. Longer = fewer accidents, slightly slower. | 200 ms |
+| **Strictness** | How close to your recording a hand must be (0.6 to 2). **Higher = fewer wrong triggers, but more missed signs.** A missed sign you just repeat; a wrong chord everyone hears. | 1.0 |
+| **Ignore hands moving faster than** | Hands moving faster than this (in palm-lengths per second) are ignored, so drumming passes through. Lower it if strokes trigger signs. | 3 |
+
+## Sign sets
+
+Choose which set of signs is in use, make a copy, rename or delete one. **Main** is used by default and can't be deleted. See [Teaching your signs](02-training.md#sign-sets-vocabularies).
+
+## AI bandmate (Kazoo)
+
+Your OpenRouter key and the AI model. See [Kazoo](04-kazoo.md#setting-up-the-ai-optional).
+
+## MIDI
+
+**Send MIDI to**: "nothing" plays only the browser sounds. Pick **IAC Driver Bandmate** to drive Logic. See [Playing through Logic Pro](05-logic.md).
+
+Next: [When something goes wrong →](07-troubleshooting.md)
