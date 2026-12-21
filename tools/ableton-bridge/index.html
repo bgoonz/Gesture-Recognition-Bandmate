@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandmate → Ableton bridge test</title>
+<style>
+  :root { color-scheme: light dark; --bg:#111418; --panel:#1b2027; --text:#e8ecf1; --muted:#9aa5b1; --accent:#4cc38a; --warn:#e5a50a; --line:#2c333d; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f4f6f8; --panel:#fff; --text:#16191d; --muted:#5b6672; --line:#d9dee4; --accent:#1f8a5b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  .row { display:flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label { display:flex; gap:6px; align-items:center; color: var(--muted); }
+  select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 6px; border:1px solid var(--line); background: var(--bg); color: var(--text); }
+  button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; min-width: 64px; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button .k { display:block; font-size: 11px; color: var(--muted); }
+  button.on .k { color: #e9fff4; }
+  .chord-btn { min-width: 88px; }
+  .chord-btn b { display:block; font-size: 18px; }
+  #status { font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .pill.ok { color: var(--accent); border-color: var(--accent); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  #log { font: 12px/1.5 ui-monospace, Consolas, monospace; height: 160px; overflow: auto; white-space: pre; color: var(--muted); margin: 0; }
+  input[type=range] { width: 220px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bandmate → Ableton bridge test</h1>
+  <p class="lead">Sends the bandmate's MIDI contract (see <code>docs/ableton-integration.md</code>) to Ableton Live, so you can check the Live set before any camera code is involved. Keyboard: <b>1–7</b> chords, <b>D</b> drone, <b>X</b> chord off, <b>F1–F8</b> scenes, <b>Space</b> stop all, <b>Esc</b> panic.</p>
+
+  <section>
+    <h2>Connection</h2>
+    <div class="row">
+      <label>Send to <select id="out"></select></label>
+      <label>Clock from Live <select id="clockIn"><option value="">(none: play immediately)</option></select></label>
+      <button id="refresh" title="Re-scan MIDI ports">Rescan</button>
+      <span id="midiState" class="pill">MIDI not started</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span id="status" class="pill">clock: off</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Key and feel</h2>
+    <div class="row">
+      <label>Key <select id="tonic"></select></label>
+      <label>Mode <select id="mode"><option>major</option><option>minor</option></select></label>
+      <label><input type="checkbox" id="sevenths"> 7th chords</label>
+      <label>Quantize <select id="quantize"><option value="bar">next bar</option><option value="beat">next beat</option><option value="none">none</option></select></label>
+      <label>Velocity <input type="number" id="velocity" min="1" max="127" value="90" style="width:70px"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Chords (pad ch 1, keys ch 2, bass ch 3)</h2>
+    <div class="row" id="chords"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="chordOff">Chord off <span class="k">X</span></button>
+      <button id="drone">Drone <span class="k">D (ch 4)</span></button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Scenes (control ch 16, notes 36–43, MIDI-mapped in Live)</h2>
+    <div class="row" id="scenes"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="stopAll">Stop all clips <span class="k">Space · note 48</span></button>
+      <button id="panic">Panic <span class="k">Esc</span></button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Macros (control ch 16, CC 20–23)</h2>
+    <div class="row" id="macros"></div>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script type="module">
+import { AbletonMidiEngine, MidiClock, CONTRACT } from "./abletonMidi.js";
+import { TONICS, diatonicChord } from "./theory.js";
+
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+function log(line) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent += `${t}  ${line}\n`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+const clock = new MidiClock({
+  onTick: (c) => { if (c.ticks % 24 === 0) renderClock(); },
+  onTransport: (s) => { log(`Live transport: ${s}`); renderClock(); },
+});
+const engine = new AbletonMidiEngine({ clock, log });
+let midi = null;
+let droneOn = false;
+let activeDegree = -1;
+
+// ---------- UI ----------
+TONICS.forEach((t) => $("tonic").add(new Option(t, t)));
+
+function renderChordButtons() {
+  const wrap = $("chords");
+  wrap.innerHTML = "";
+  for (let d = 0; d < 7; d++) {
+    const c = diatonicChord(engine.key.tonic, engine.key.mode, d, { sevenths: engine.sevenths });
+    const b = document.createElement("button");
+    b.className = "chord-btn";
+    b.dataset.degree = d;
+    b.innerHTML = `<b>${c.numeral}</b>${c.name}<span class="k">key ${d + 1}</span>`;
+    b.onclick = () => playChord(d);
+    wrap.append(b);
+  }
+  highlightChord(activeDegree);
+}
+
+function highlightChord(degree) {
+  activeDegree = degree;
+  document.querySelectorAll(".chord-btn").forEach((b) => b.classList.toggle("on", Number(b.dataset.degree) === degree));
+}
+
+function playChord(degree) {
+  const c = engine.setChord(degree);
+  highlightChord(degree);
+  if (clock.running && engine.quantize !== "none") log(`queued ${c.numeral} (${c.name}) for next ${engine.quantize}`);
+}
+
+for (let s = 1; s <= CONTRACT.sceneCount; s++) {
+  const b = document.createElement("button");
+  b.innerHTML = `Scene ${s}<span class="k">F${s} · note ${CONTRACT.sceneNoteBase + s - 1}</span>`;
+  b.onclick = () => engine.launchScene(s);
+  $("scenes").append(b);
+}
+
+["Intensity", "Brightness", "Space", "Macro 4"].forEach((name, i) => {
+  const l = document.createElement("label");
+  l.innerHTML = `${name} (CC ${CONTRACT.macroCCs[i]}) <input type="range" min="0" max="127" value="64">`;
+  const r = l.querySelector("input");
+  r.oninput = () => engine.setMacro(i, Number(r.value));
+  $("macros").append(l);
+});
+
+$("tonic").onchange = $("mode").onchange = () => {
+  engine.setKey($("tonic").value, $("mode").value);
+  renderChordButtons();
+  highlightChord(-1);
+};
+$("sevenths").onchange = () => { engine.sevenths = $("sevenths").checked; renderChordButtons(); };
+$("quantize").onchange = () => { engine.quantize = $("quantize").value; };
+$("velocity").onchange = () => { engine.velocity = Math.max(1, Math.min(127, Number($("velocity").value) || 90)); };
+$("chordOff").onclick = () => { engine.chordOff(); highlightChord(-1); };
+$("drone").onclick = toggleDrone;
+$("stopAll").onclick = () => { engine.stopAll(); droneOn = false; $("drone").classList.remove("on"); highlightChord(-1); };
+$("panic").onclick = () => { engine.panic(); droneOn = false; $("drone").classList.remove("on"); highlightChord(-1); log("panic: all notes off"); };
+
+function toggleDrone() {
+  droneOn = !droneOn;
+  droneOn ? engine.droneOn() : engine.droneOff();
+  $("drone").classList.toggle("on", droneOn);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key >= "1" && e.key <= "7") playChord(Number(e.key) - 1);
+  else if (e.key === "d" || e.key === "D") toggleDrone();
+  else if (e.key === "x" || e.key === "X") $("chordOff").click();
+  else if (e.key === " ") { e.preventDefault(); $("stopAll").click(); }
+  else if (e.key === "Escape") $("panic").click();
+  else if (/^F[1-8]$/.test(e.key)) { e.preventDefault(); engine.launchScene(Number(e.key.slice(1))); }
+  else return;
+});
+
+function renderClock() {
+  const el = $("status");
+  if (!clock.input) { el.textContent = "clock: off (changes play immediately)"; el.className = "pill"; return; }
+  const bpm = clock.bpm;
+  const beatsPerBar = clock.beatsPerBar;
+  const bar = Math.floor(clock.beat / beatsPerBar) + 1;
+  const beat = (clock.beat % beatsPerBar) + 1;
+  el.textContent = clock.running
+    ? `clock: running · ${bpm ? bpm.toFixed(1) : "…"} BPM · bar ${bar} beat ${beat}`
+    : `clock: connected, Live stopped${bpm ? ` · ${bpm.toFixed(1)} BPM` : ""}`;
+  el.className = "pill " + (clock.running ? "ok" : "warn");
+}
+
+// ---------- MIDI ----------
+function fillPorts() {
+  const outSel = $("out"), inSel = $("clockIn");
+  const prevOut = outSel.value, prevIn = inSel.value;
+  outSel.innerHTML = "";
+  inSel.innerHTML = '<option value="">(none: play immediately)</option>';
+  const outs = [...midi.outputs.values()];
+  if (!outs.length) outSel.add(new Option("(no MIDI outputs found)", ""));
+  outs.forEach((o) => outSel.add(new Option(o.name, o.id)));
+  [...midi.inputs.values()].forEach((i) => inSel.add(new Option(i.name, i.id)));
+  // Prefer a port with "bandmate" in its name.
+  const pick = (sel, prev, re) => {
+    const opts = [...sel.options];
+    const hit = opts.find((o) => o.value === prev) || opts.find((o) => re.test(o.text));
+    if (hit) sel.value = hit.value;
+  };
+  pick(outSel, prevOut, /bandmate(?!.*clock)/i);
+  pick(inSel, prevIn, /bandmate.*clock/i);
+  applyPorts();
+}
+
+function applyPorts() {
+  const out = midi.outputs.get($("out").value) || null;
+  if (out !== engine.output) {
+    engine.setOutput(out);
+    log(out ? `output: ${out.name}` : "no output selected");
+  }
+  const inp = midi.inputs.get($("clockIn").value) || null;
+  if (inp !== clock.input) {
+    clock.attach(inp);
+    log(inp ? `clock input: ${inp.name}` : "no clock input");
+  }
+  renderClock();
+}
+
+$("out").onchange = $("clockIn").onchange = applyPorts;
+$("refresh").onclick = () => midi && fillPorts();
+
+async function start() {
+  const pill = $("midiState");
+  if (!navigator.requestMIDIAccess) {
+    pill.textContent = "Web MIDI not supported: use Chrome or Edge";
+    pill.className = "pill warn";
+    return;
+  }
+  try {
+    midi = await navigator.requestMIDIAccess({ sysex: false });
+    pill.textContent = "MIDI ready";
+    pill.className = "pill ok";
+    midi.onstatechange = () => fillPorts();
+    fillPorts();
+  } catch (err) {
+    pill.textContent = `MIDI blocked: ${err.message}`;
+    pill.className = "pill warn";
+  }
+}
+
+renderChordButtons();
+renderClock();
+start();
+window.addEventListener("beforeunload", () => engine.panic());
+log(`contract: pad ch${CONTRACT.channels.pad}, keys ch${CONTRACT.channels.keys}, bass ch${CONTRACT.channels.bass}, drone ch${CONTRACT.channels.drone}, control ch${CONTRACT.channels.control}`);
+</script>
+</body>
+</html>

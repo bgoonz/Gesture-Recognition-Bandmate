@@ -1,0 +1,6 @@
+{
+  "name": "ableton-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "npx --yes http-server -p 5173 -c-1 ." }
+}
