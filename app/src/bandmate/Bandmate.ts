@@ -9,6 +9,7 @@ import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_LABELS, ty
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { BandmateMidiEngine } from "../core/midi/engine";
+import { cameraStalled } from "../core/health/stall";
 import { PatternPlayer } from "../core/rhythm/player";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
@@ -71,6 +72,7 @@ export class Bandmate {
   private logId = 0;
   private chatId = 0;
   private readonly t0 = performance.now();
+  private readonly title = document.title;
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
@@ -167,14 +169,29 @@ export class Bandmate {
     this.set({ mode: this.trained().length ? "play" : "train" });
     this.renderNow();
     this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
-    // Watchdog: a frozen camera (no new frames) counts as lost.
+    // Watchdog: a frozen camera (no new frames) counts as lost. A hidden window is not frozen.
     setInterval(() => {
-      if (this.cameraOk && performance.now() - this.lastFrameAt > 2500) this.cameraLost("The camera stopped sending pictures.");
+      if (cameraStalled({ cameraOk: this.cameraOk, hidden: document.hidden, now: performance.now(), lastFrameAt: this.lastFrameAt })) {
+        this.cameraLost("The camera stopped sending pictures.");
+      }
     }, 1000);
+    document.addEventListener("visibilitychange", this.onVisibility);
+    this.onVisibility();
     onCameraPlugged(() => {
       if (this.started && !this.cameraOk) void this.startCamera();
     });
   }
+
+  /** Hidden behind the DAW: frames stop (so recognition pauses) but the scheduler keeps ticking from its worker. */
+  private readonly onVisibility = () => {
+    const hidden = document.hidden;
+    this.set({ hidden });
+    document.title = hidden ? `Hidden: ${this.title}` : this.title;
+    if (hidden) return;
+    this.lastFrameAt = performance.now(); // no frames came while hidden: don't mistake that for a frozen camera
+    this.gate.reset(); // a sign "held" across the gap must not fire from stale state
+    this.releaseKnobs();
+  };
 
   attachView(video: HTMLVideoElement | null, canvas: HTMLCanvasElement | null) {
     this.video = video;

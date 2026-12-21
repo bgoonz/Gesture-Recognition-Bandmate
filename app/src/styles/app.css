@@ -103,6 +103,7 @@ tr.rest td { color: var(--muted); }
 .log .t { color: #5d6678; } .log .hex { color: #9aa4b8; } .log .intent { color: var(--warn); } .log .info { color: var(--muted); font-style: italic; } .log .ai { color: var(--accent); }
 .r-pad { color: var(--pad); } .r-keys { color: var(--keys); } .r-bass { color: var(--bass); } .r-drone { color: var(--drone); } .r-control { color: var(--ctl); } .r-rbass, .r-riff, .r-perc { color: var(--rhythm); }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; }
+.hidden-note { margin: 0; padding: 6px 16px; background: #3a2e12; color: var(--warn); font-size: 13px; }
 .status { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 .status.err { color: var(--bad); }
 .legend { display: flex; gap: 10px; font-size: 12px; flex-wrap: wrap; margin-bottom: 6px; }

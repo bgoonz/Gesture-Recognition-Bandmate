@@ -41,6 +41,8 @@ export interface AppState {
   phase: "idle" | "starting" | "running";
   status: { text: string; error: boolean };
   alert: { text: string; sub: string } | null;
+  /** The window is hidden or covered (by the DAW): hand signs pause, the music carries on. */
+  hidden: boolean;
   caption: { you: string; text: string } | null;
   hud: Hud;
   /** Increments on every fired sign, to flash the check mark. */
@@ -70,6 +72,7 @@ export const useAppStore = create<AppState>()(() => ({
   phase: "idle",
   status: { text: "Needs Chrome or Edge. Everything runs on this computer; the camera image never leaves the page.", error: false },
   alert: null,
+  hidden: false,
   caption: null,
   hud: { sign: "no hand", detail: "", progress: 0, full: false, candidate: null, fired: null },
   fireCount: 0,

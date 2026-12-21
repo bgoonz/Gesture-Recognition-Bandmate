@@ -14,6 +14,7 @@ export function App() {
   const bandmate = useBandmate();
   const mode = useAppStore((s) => s.mode);
   const status = useAppStore((s) => s.status);
+  const hidden = useAppStore((s) => s.hidden);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,6 +27,7 @@ export function App() {
   return (
     <>
       <Header />
+      {hidden && <p className="hidden-note" role="status">This window is hidden or covered: hand signs are paused, the music keeps playing. Keep it visible next to Logic.</p>}
       <main>
         <section>
           <Stage />
