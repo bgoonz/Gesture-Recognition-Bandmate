@@ -13,7 +13,7 @@ export const openRouterComplete: Complete = async ({ model, messages, tools, sig
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${getAiKey()}`, "Content-Type": "application/json", "X-Title": "Bandmate" },
-    body: JSON.stringify({ model, messages, tools, max_tokens: 300, temperature: 0.2 }),
+    body: JSON.stringify({ model, messages, tools, max_tokens: 2500, temperature: 0.2 }),
   });
   if (!res.ok) {
     const body = await res.text();

@@ -2,6 +2,7 @@
 import { KNOBS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
+import { MAX_PART_BARS, MAX_PART_NOTES, PART_DRUMS, PART_KINDS } from "../rhythm/part";
 import { CHORD_SIGNS } from "../settings";
 import { TONICS } from "../music/theory";
 
@@ -64,6 +65,26 @@ export const TOOLS: ToolDef[] = [
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo: bpm, or change in BPM, or times (0.5 = half time). When the DAW sends its clock, the DAW's tempo wins.",
     { bpm: { type: "integer", minimum: 40, maximum: 220 }, change: { type: "integer" }, times: { type: "number" } }),
+  fn("play_part", `Write a new bass line, riff or percussion part and loop it from the next bar, only when asked for one. It layers with everything and replaces the last part of its kind. The grid is 16th notes: in 4/4 steps 1, 5, 9, 13 are the beats (16 steps); in 3/4 beats are 1, 5, 9 and in 6/8 the two big beats are 1 and 7 (12 steps). Bass and riff use tone: 1 = root of whatever chord is playing, 3 = its third, 5 = fifth, 7 = seventh, 8 = octave (up to 15), always in key, so never write per-chord versions. Leave space, vary velocity (60-115), land strong notes on beats and syncopate between them. Example, sparse funk bass: notes [{step:1,tone:1,length:2,velocity:110},{step:4,tone:1,velocity:75},{step:7,tone:8,velocity:95},{step:11,tone:5,length:2},{step:15,tone:7,velocity:80}].`,
+    {
+      kind: { type: "string", enum: PART_KINDS },
+      name: { type: "string", description: "2 to 4 plain words, e.g. sparse funk bass" },
+      bars: { type: "integer", minimum: 1, maximum: MAX_PART_BARS },
+      notes: {
+        type: "array", minItems: 1, maxItems: MAX_PART_NOTES,
+        items: {
+          type: "object", additionalProperties: false, required: ["step"],
+          properties: {
+            bar: { type: "integer", minimum: 1, maximum: MAX_PART_BARS }, step: { type: "integer", minimum: 1, maximum: 16 },
+            length: { type: "integer", minimum: 1, description: "in 16ths, default 1" }, velocity: { type: "integer", minimum: 1, maximum: 127 },
+            tone: { type: "integer", minimum: 1, maximum: 15 }, drum: { type: "string", enum: Object.keys(PART_DRUMS) },
+          },
+        },
+      },
+    }, ["kind", "name", "bars", "notes"]),
+  fn("play_kept_part", "Play a part the user kept earlier, by name.", { name: { type: "string" } }, ["name"]),
+  fn("stop_part", "Stop the written part(s) at the next bar.", { kind: { type: "string", enum: PART_KINDS } }),
+  fn("keep_part", "Keep the written part that is playing, so it can be asked for again."),
   fn("rhythms_only", "Play just this one rhythm and stop the others at the next bar.", { pattern: { type: "string", enum: PATTERN_IDS } }, ["pattern"]),
   fn("drop_out", "Everything stops at the next bar (a break). With bars, it all comes back in by itself after that many.", { bars: BARS }),
   fn("come_back", "Bring back what was playing before the last drop out or fade out."),
@@ -98,7 +119,7 @@ If asked for a chord progression without the chords, choose one that fits the ke
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
-Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), write new melodies or sounds, change the DAW's own tempo, or anything outside this app.
+Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds, change the DAW's own tempo, or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;
 

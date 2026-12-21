@@ -5,7 +5,8 @@ import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAME
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { isMeter } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
-import { REST_ID, type Sign } from "../core/signs/types";
+import { parsePart, type PartKind } from "../core/rhythm/part";
+import { newId, REST_ID, type Sign } from "../core/signs/types";
 import type { ChordSigns, Settings } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
@@ -68,6 +69,11 @@ function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Inten
     case "drone": return { type: "DRONE_TOGGLE" };
     case "rhythm": return a.pattern === "all" ? { type: "RHYTHM_STOP" } : { type: "RHYTHM_TOGGLE", pattern: a.pattern as PatternId };
     case "play_progression": return app.progression.current && { type: "PROGRESSION_TOGGLE", progression: app.progression.current };
+    case "play_part":
+    case "play_kept_part": {
+      const part = app.player.parts().at(-1);
+      return part ? { type: "PART_TOGGLE", part } : null;
+    }
     case "launch_scene": return { type: "SET_SCENE", scene: Number(a.scene) };
     default: return null;
   }
@@ -114,6 +120,25 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
 
 function runTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
   switch (name) {
+    case "play_part": {
+      const part = parsePart(a, { id: newId("part"), meter: app.settings.meter, request: app.request });
+      app.playPart(part, "Kazoo");
+      app.expectConfirmation();
+      return `${part.name} from the next bar`;
+    }
+    case "play_kept_part": {
+      const part = app.keptParts().find((p) => p.id === a.id || p.name.toLowerCase() === String(a.name).toLowerCase());
+      if (!part) throw new Error(`no kept part called ${a.name}`);
+      app.playPart(part, "Kazoo");
+      app.expectConfirmation();
+      return `${part.name}, one you kept, from the next bar`;
+    }
+    case "stop_part":
+      app.player.stopParts(a.kind as PartKind | undefined);
+      app.expectConfirmation();
+      return "stops at the next bar";
+    case "keep_part":
+      return app.keepPart();
     case "rhythms_only": {
       const id = a.pattern as PatternId;
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
@@ -202,6 +227,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       }
       const id = a.pattern as PatternId;
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
+      if (!on && (id === "bassGroove" || id === "arp")) app.player.stopParts(id === "arp" ? "riff" : "bass"); // "stop the bass" means whichever bass
       if (on !== app.player.isOn(id)) {
         app.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo");
         app.expectConfirmation();
@@ -280,6 +306,8 @@ export function aiState(app: Bandmate) {
     progression: app.progression.current ? app.describeProgression(app.progression.current) : "none",
     drone: app.droneOn,
     rhythms: app.player.list(),
+    writtenParts: app.player.parts().map((p) => `${p.name} (${p.kind})`),
+    keptParts: app.keptParts().map((p) => `${p.name} (${p.kind})`),
     knobs: Object.fromEntries(KNOBS.map((k, i) => [k, app.macroVals[i]])),
     tempo: Math.round(app.clock.bpm),
     timeSignature: s.meter,

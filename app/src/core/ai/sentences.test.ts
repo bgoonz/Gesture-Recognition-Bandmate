@@ -21,6 +21,9 @@ describe("sentences", () => {
     ["bring in everything", "rhythm all true"],
     ["stop the rhythms", "rhythm all false"],
     ["give me a funky bass line", "AI"],
+    ["bring in the bass line", "rhythm bassGroove true"],
+    ["keep this", "keep_part"],
+    ["stop the riff", "stop_part riff"],
     // tempo
     ["a bit faster", "set_tempo 6"],
     ["slow it down", "set_tempo -6"],

@@ -8,7 +8,7 @@ Kazoo **only does what you ask**. It never decides to change the music on its ow
 
 ## Talking to Kazoo
 
-Kazoo starts listening when you press **Start camera + sound**. There's nothing to press after that.
+The first time you press **Start camera + sound**, Bandmate asks once whether Kazoo may listen. After a yes, it starts listening with every Start.
 
 - **In one go:** "*Kazoo*, go to the four chord."
 - **Or in two:** say "*Kazoo*", wait for the glowing badge on the video, then say what you want within about 6 seconds.
@@ -27,6 +27,10 @@ The small **light in the top bar** says the same thing in a word (listening, yes
 What Kazoo heard and its one-line answer show at the bottom of the video for a few seconds, and stay in the MIDI log with a ✦. Rhythm and time-signature changes wait for the next bar, so the answer first says what's coming ("congas starts at the next bar"), then changes to a ✓ once it's actually playing ("✓ Congas now playing in 6/8"):
 
 ![The video with "bring in the congas" and Kazoo's answer, "congas starts at the next bar"](images/09-kazoo-heard.png)
+
+**In a loud room:** hold **K** and just say what you want, without the name. This works even with listening off; the microphone is only used while you hold the key (and about 3 seconds after).
+
+**By typing:** in Train, the **Ask Kazoo** box takes the same requests, with a few suggestions to click.
 
 **Turning it off:** click the light, press **V**, or untick ⚙ Settings → **Listen for "Kazoo"**. It stays off until you turn it back on. Do this for songs whose lyrics say "kazoo".
 
@@ -51,7 +55,17 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "louder", "bigger", "build it up" / "quieter", "bring it down" | Nudges Intensity up or down |
 | "brighter" / "darker" | Nudges Brightness |
 | "more reverb", "more space" / "drier" | Nudges Space |
-| "tempo 100", "120 bpm" | Sets the tempo |
+| "tempo 100", "a bit faster", "slow it down", "half time" | Changes the tempo |
+| "key of E minor", "up a whole step" | Changes the key |
+| "brightness to 80", "reverb all the way down" | Sets a knob (0 to 100) |
+| "seventh chords on", "metronome off", "chords should change on the next bar" | Changes a setting; the answer shows old → new |
+| "just the congas", "stop everything but the shaker", "bring in everything" | Picks which rhythms play |
+| "drop out for four bars", "come back in", "fade out", "build over eight bars" | A break, and changes that take several bars |
+| "add my chords" | Each chord sign you show joins the end of the loop. "Stop adding" goes back to normal |
+| "take out the last chord" | Shortens the loop |
+| "give me a funky bass line", "write a sparse conga part" | Writes a new part (bass, riff or percussion) with the AI. It follows your chords |
+| "keep this" | Keeps that part. Ask for it again in similar words and it plays at once, with no AI. "From scratch, …" asks for a new one |
+| "what's playing?", "what can I say?" | Answers on the video |
 | "congas in 6/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4 and 6/8 version) |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
@@ -60,11 +74,13 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "put that on sign two" | Gives the sign the last thing Kazoo added |
 | "undo", "go back", "never mind" | Puts back what Kazoo last changed (chord, drone, rhythms, time signature, knobs, settings). Say it again to go back further |
 
+You can put several in one sentence: "bring in the congas and go to the four chord". If Kazoo isn't sure, it suggests the nearest thing it knows.
+
 Those simple commands **don't need the OpenRouter key**. Once Kazoo has the words, they work **instantly and for free**: Bandmate understands them by itself, with no AI. Each thing Kazoo does also shows in the MIDI log with a ✦.
 
-Anything else ("make tilt control space", "shorter hold time", "put it in E minor and turn on seventh chords") goes to an AI model, which picks from the same list of things Bandmate can do. For that you need an **OpenRouter key** (below). Kazoo can change: the key, the tempo, any knob, which knobs height and tilt control, knob sensitivity, hold time, strictness, the motion limit, when chord changes land, 7th chords, the metronome, and muting the browser sound.
+Anything else ("make tilt control space", "it keeps firing by accident", and writing new parts) goes to an AI model, which picks from the same list of things Bandmate can do. For that you need an **OpenRouter key** (below). Kazoo can change: the key, the tempo, any knob, which knobs height and tilt control, knob sensitivity, hold time, strictness, the motion limit, when chord changes land, 7th chords, the metronome, and muting the browser sound.
 
-Kazoo **can't** record new signs (that's Train; it can rename and reassign the ones you have), write brand-new melodies yet, or change Logic's own tempo.
+Kazoo **can't** record new signs (that's Train; it can rename and reassign the ones you have) or change Logic's own tempo.
 
 A **stop always wins**: if you say "stop" while Kazoo is still thinking about an earlier request, the earlier one is cancelled so it can't start music after you stopped.
 
@@ -80,15 +96,16 @@ Bandmate also limits itself to one AI request every 2 seconds and 300 per sessio
 
 - Simple commands never leave your computer.
 - Anything sent to the AI goes as **text** to OpenRouter.
-- Listening uses the browser's built-in speech recognition. While the light is on, the browser **streams the microphone audio to Google** (Chrome) or **Microsoft** (Edge) to turn it into text, so it needs the internet. Bandmate only acts on what follows "Kazoo", but the audio is sent the whole time. Turn listening off when you don't need it. A version that runs fully on your computer is planned (below).
+- Listening uses the browser's built-in speech recognition. While the light is on, the browser **streams the microphone audio to Google** (Chrome) or **Microsoft** (Edge) to turn it into text, so it needs the internet. Bandmate only acts on what follows "Kazoo", but the audio is sent the whole time. Turn listening off when you don't need it.
+- Newer versions of Chrome can recognize speech **on this computer** instead: ⚙ Settings → Advanced → **Recognize speech on this computer**. It downloads the language once (about 60 MB), then no audio is sent anywhere and it works offline. It's new, so it is off by default.
 - Without the internet, Kazoo can't hear you. Signs, keys, Panic and everything else still work.
 
 ## Coming later
 
-These are planned, not built yet. Details in [the Kazoo voice plan](../kazoo-voice-plan.md).
+Planned, not built yet. Details in [the Kazoo roadmap](../kazoo-roadmap.md).
 
-- **Listening that stays on your computer:** a "Kazoo" detector and speech recognition that run locally, so no audio leaves the laptop and it works offline.
-- **New parts on request:** "Kazoo, give me a funky bass line" and the AI writes a short pattern that plays on the next bar.
-- **A library of favorites:** Kazoo tries patterns you've liked before (instantly, no AI) before writing a new one. If you don't like what it picked, say "from scratch" and it writes a fresh one; start a request with "from scratch" to skip the library. "Keep this" saves the one that's playing.
+- **Song sections:** "save this as the chorus", then "go to the chorus".
+- **"On this sign":** show a sign instead of saying its name.
+- **A foot switch** for Panic and for talking.
 
 Next: [Playing through Logic Pro →](05-logic.md)

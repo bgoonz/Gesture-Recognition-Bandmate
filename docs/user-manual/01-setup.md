@@ -9,7 +9,7 @@
 - **Internet for the piano sound** the first time. The hand tracking itself works offline.
 - Optional: headphones or speakers, and an OpenRouter key if you want Kazoo to understand anything beyond simple commands (chapter 4).
 
-Everything runs on your own computer. The camera picture never leaves the page.
+The camera picture never leaves your computer. Talking to Kazoo is optional and asks first, because the browser sends the microphone audio away to turn it into text.
 
 ## Opening the app
 

@@ -27,6 +27,8 @@ import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
+import { chordScale } from "../core/music/theory";
+import { findKept, type Part } from "../core/rhythm/part";
 import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
 import { EXAMPLES } from "../core/ai/repair";
 import { WakeParser } from "../core/ai/wake";
@@ -39,6 +41,7 @@ import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
+const PARTS_KEY = "bandmate.parts.v1";
 const LOG_PUBLISH_MS = 250;
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
 
@@ -57,6 +60,8 @@ export class Bandmate {
   private undid = false;
   /** The last thing Kazoo added, for "put that on sign two". */
   lastAdded: Intent | null = null;
+  /** The words of the latest request. */
+  request = "";
   private kazooEntries: KazooLogEntry[] = [];
   private kazooId = 0;
   private kazooTimer: ReturnType<typeof setTimeout> | undefined;
@@ -152,7 +157,12 @@ export class Bandmate {
       clock: this.clock,
       bars: this.bars,
       onMeter: (m) => this.info(`Now in ${m}.`),
-      chord: () => (this.engine.currentChord && this.engine.lastVoicing ? { rootPc: this.engine.currentChord.rootPc, voicing: this.engine.lastVoicing } : null),
+      chord: () => {
+        const { currentChord, lastVoicing, chordDegree } = this.engine;
+        if (!currentChord || !lastVoicing || chordDegree === null) return null;
+        return { rootPc: currentChord.rootPc, voicing: lastVoicing, scale: (n) => chordScale(this.engine.key.mode, chordDegree, n) };
+      },
+      home: () => ({ rootPc: this.engine.chordFor(0).rootPc, voicing: [], scale: (n) => chordScale(this.engine.key.mode, 0, n) }),
       onChange: () => this.renderNow(),
     });
     this.scheduler.addSource(() => this.internalClock.tick());
@@ -180,6 +190,10 @@ export class Bandmate {
       execute: (name, args) => executeTool(this, name, args),
       state: () => aiState(this),
       signs: () => this.signs,
+      recall: (text) => {
+        const part = findKept(this.keptParts(), text);
+        return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
+      },
       onEvent: ({ kind, text }) => {
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
@@ -219,7 +233,7 @@ export class Bandmate {
       void kvSet(LIBRARY_KEY, lib);
     }
     const main = V.mainVocabulary(lib);
-    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings });
+    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: loadJson<Part[]>(PARTS_KEY) ?? [] });
     this.classifier.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
       this.info("Some signs have names but no recordings yet: record them in Train.");
@@ -462,6 +476,10 @@ export class Bandmate {
       case "RHYTHM_TOGGLE":
         this.player.toggle(intent.pattern);
         break;
+      case "PART_TOGGLE":
+        if (this.player.parts().some((p) => p.id === intent.part.id)) this.player.stopParts(intent.part.kind);
+        else this.player.startPart(intent.part);
+        break;
       case "PROGRESSION_TOGGLE":
         if (sameProgression(intent.progression, this.progression.current)) this.progression.stopAtBar();
         else this.progression.start(intent.progression);
@@ -482,6 +500,32 @@ export class Bandmate {
         break;
     }
     this.renderNow();
+  }
+
+  playPart(part: Part, source: string) {
+    if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → part "${part.name}"` });
+    this.player.startPart(part);
+  }
+
+  keptParts(): Part[] {
+    return this.state.keptParts;
+  }
+
+  private setKeptParts(keptParts: Part[]) {
+    this.set({ keptParts });
+    saveJson(PARTS_KEY, keptParts);
+  }
+
+  /** Keep the written part that started last. */
+  keepPart(): string {
+    const part = this.player.parts().at(-1);
+    if (!part) return "no part I wrote is playing";
+    if (!this.keptParts().some((p) => p.id === part.id)) this.setKeptParts([...this.keptParts(), part]);
+    return `kept "${part.name}"`;
+  }
+
+  forgetPart(id: string) {
+    this.setKeptParts(this.keptParts().filter((p) => p.id !== id));
   }
 
   /** With a loop playing, a chord sign can join it or change it (setting chordSigns). True if it did. */
@@ -568,7 +612,8 @@ export class Bandmate {
     if (c) parts.push(`${c.numeral} in ${this.engine.key.tonic} ${this.engine.key.mode}`);
     if (this.droneOn) parts.push("drone");
     for (const id of this.player.list()) parts.push(PATTERN_LABELS[id].toLowerCase());
-    const pending = this.player.pendingChanges().map((p) => `${PATTERN_LABELS[p.id].toLowerCase()} ${p.starting ? "starts" : "stops"}`);
+    for (const p of this.player.parts()) parts.push(p.name);
+    const pending = this.player.pendingChanges().map((p) => `${p.name} ${p.starting ? "starts" : "stops"}`);
     const progression = this.progression.current;
     if (progression) parts.push(`loop ${this.describeProgression(progression)}`);
     if (this.arranger.pending) pending.push(this.arranger.pending);
@@ -871,6 +916,7 @@ export class Bandmate {
   // ================= Kazoo =================
 
   ask(text: string) {
+    this.request = text;
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
@@ -894,6 +940,7 @@ export class Bandmate {
       progression: this.progression.current,
       drone: this.droneOn,
       rhythms: this.player.list(),
+      parts: this.player.parts(),
       signs: [],
     };
   }
@@ -913,6 +960,10 @@ export class Bandmate {
     else if (this.progression.current || s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
     if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
     for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
+    if (JSON.stringify(s.parts) !== JSON.stringify(this.player.parts())) {
+      this.player.stopParts();
+      s.parts.forEach((p) => this.player.startPart(p));
+    }
     if (s.signs.length) {
       this.commitSigns(this.signs.map((x) => ({ ...x, ...s.signs.find((b) => b.id === x.id) })));
       if (sameSnapshot({ ...s, signs: [] }, this.snapshot())) return s.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`).join("; ");
@@ -1011,6 +1062,7 @@ export class Bandmate {
     if (!this.confirmPending || !settled) return;
     this.confirmPending = false;
     const playing = this.player.list().map((id) => PATTERN_LABELS[id].toLowerCase());
+    playing.push(...this.player.parts().map((p) => p.name));
     const loop = this.progression.current;
     if (loop) playing.push(`chords ${this.describeProgression(loop)}`);
     const what = playing.length ? `${playing.join(" and ")} now playing in ${this.player.currentMeter}` : `stopped (${this.player.currentMeter})`;
@@ -1280,6 +1332,7 @@ interface Snapshot {
   progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
+  parts: Part[];
   /** Signs the command renamed or reassigned, as they were. */
   signs: Pick<Sign, "id" | "name" | "aliases" | "intent">[];
 }

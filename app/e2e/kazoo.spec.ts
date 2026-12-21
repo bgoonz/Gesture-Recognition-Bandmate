@@ -108,3 +108,35 @@ test("the microphone is only used after a yes; typing and holding K work without
   await expect(page.locator(".chord")).toHaveText("A");
   await expect(page.getByRole("button", { name: /Kazoo listening: Kazoo: off/ })).toBeVisible({ timeout: 6000 }); // and the mic is off again
 });
+
+test("writes a part with the AI, keeps it, and plays it again without the AI", async ({ page }) => {
+  let requests = 0;
+  await page.route("https://openrouter.ai/**", async (route) => {
+    const { messages } = route.request().postDataJSON() as { messages: { role: string }[] };
+    requests++;
+    const notes = [{ step: 1, tone: 1, length: 2, velocity: 110 }, { step: 7, tone: 8 }, { step: 11, tone: 5 }];
+    const message = messages.at(-1)!.role === "tool"
+      ? { role: "assistant", content: "Sparse funk bass, coming up." }
+      : { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "play_part", arguments: JSON.stringify({ kind: "bass", name: "sparse funk bass", bars: 1, notes }) } }] };
+    await route.fulfill({ json: { choices: [{ message }] } });
+  });
+  await page.addInitScript(() => localStorage.setItem("bandmate.openrouterKey", "test-key"));
+  const say = await fakeSpeech(page);
+  await start(page);
+  const sub = page.locator(".sub").first();
+  const caption = page.locator(".caption");
+
+  await say("Kazoo, tempo 200");
+  await say("Kazoo, give me a funky bass line");
+  await expect(caption).toContainText("Sparse funk bass now playing", { timeout: 10_000 });
+  await expect(page.locator("#log")).toContainText("ch5");
+  await say("Kazoo, keep this");
+  await expect(caption).toContainText('kept "sparse funk bass"');
+  await say("Kazoo, stop the bass");
+  await expect(sub).toContainText("silent", { timeout: 5000 });
+
+  const before = requests;
+  await say("Kazoo, give me a funky bass line");
+  await expect(sub).toContainText("sparse funk bass", { timeout: 5000 });
+  expect(requests).toBe(before);
+});

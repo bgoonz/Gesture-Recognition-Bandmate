@@ -7,14 +7,16 @@ import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/
 import { PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../intents/intents";
 import { BarGrid, METER_BEATS, type Meter } from "../music/meter";
 import { bassNote } from "../music/theory";
+import { toPattern, type Part, type PartKind } from "./part";
 import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
-interface Step {
+export interface Step {
   s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8)
   v: number; // velocity
   len?: number; // in steps
   n?: number; // fixed note (percussion: General MIDI drum note)
   o?: number; // bass: semitones above the chord root
+  scale?: number; // a written part: scale steps above the chord root
   tone?: number; // arp: index into the chord voicing
 }
 
@@ -83,15 +85,19 @@ export const PATTERNS: Record<PatternId, Pattern> = {
 export interface PlayingChord {
   rootPc: number;
   voicing: number[];
+  /** Semitones above the root of the nth scale note, for parts written in scale steps. */
+  scale?: (n: number) => number;
 }
 
 interface Active {
+  pattern: Pattern;
+  part?: Part;
   startStep: number;
   stopStep: number | null;
 }
 
 export class PatternPlayer {
-  private active = new Map<PatternId, Active>();
+  private active = new Map<string, Active>();
   private lastStep = -1;
   private offs: { at: number; bytes: number[] }[] = [];
   private meter: Meter = "4/4";
@@ -103,6 +109,8 @@ export class PatternPlayer {
       out: MidiSink;
       clock: Clock;
       chord: () => PlayingChord | null;
+      /** What a written part follows when no chord is held (the key's first chord). */
+      home?: () => PlayingChord;
       onChange?: () => void;
       /** The new time signature has taken over (on a bar line). */
       onMeter?: (meter: Meter) => void;
@@ -158,9 +166,9 @@ export class PatternPlayer {
   }
 
   /** Patterns waiting for the next bar to start or stop. */
-  pendingChanges(): { id: PatternId; starting: boolean }[] {
+  pendingChanges(): { name: string; starting: boolean }[] {
     const step = this.step;
-    return [...this.active].filter(([, a]) => a.startStep > step || a.stopStep !== null).map(([id, a]) => ({ id, starting: a.stopStep === null }));
+    return [...this.active].filter(([, a]) => a.startStep > step || a.stopStep !== null).map(([, a]) => ({ name: a.pattern.name.toLowerCase(), starting: a.stopStep === null }));
   }
 
   private get step() {
@@ -173,14 +181,48 @@ export class PatternPlayer {
 
   start(id: PatternId) {
     if (this.isOn(id)) return;
-    this.active.set(id, { startStep: this.nextBarStep(), stopStep: null });
+    this.begin(id, { pattern: PATTERNS[id], startStep: this.nextBarStep(), stopStep: null });
+  }
+
+  /** Start a written part on the next bar, in place of the one of its kind. */
+  startPart(part: Part) {
+    const key = `part:${part.id}`;
+    const a = this.active.get(key);
+    if (a && a.stopStep === null) return;
+    for (const other of this.active.values()) if (other !== a && other.part?.kind === part.kind) this.end(other);
+    if (a) {
+      a.stopStep = null; // it was about to stop: carry on
+      this.o.onChange?.();
+      return;
+    }
+    this.begin(key, { pattern: toPattern(part), part, startStep: this.nextBarStep(), stopStep: null });
+  }
+
+  stopParts(kind?: PartKind) {
+    for (const a of this.active.values()) if (a.part && (!kind || a.part.kind === kind)) this.end(a);
     this.o.onChange?.();
+  }
+
+  /** The written parts that are playing. */
+  parts(): Part[] {
+    return [...this.active.values()].flatMap((a) => (a.part && a.stopStep === null ? [a.part] : []));
+  }
+
+  private begin(key: string, a: Active) {
+    // Bass and riff channels carry one line at a time; percussion layers.
+    if (a.pattern.role !== "perc") for (const other of this.active.values()) if (other.pattern.role === a.pattern.role) this.end(other);
+    this.active.set(key, a);
+    this.o.onChange?.();
+  }
+
+  private end(a: Active) {
+    a.stopStep ??= this.nextBarStep();
   }
 
   stop(id: PatternId) {
     const a = this.active.get(id);
     if (a && a.stopStep === null) {
-      a.stopStep = this.nextBarStep();
+      this.end(a);
       this.o.onChange?.();
     }
   }
@@ -191,7 +233,8 @@ export class PatternPlayer {
   }
 
   stopAllAtBar() {
-    this.list().forEach((id) => this.stop(id));
+    for (const a of this.active.values()) this.end(a);
+    this.o.onChange?.();
   }
 
   /** Immediate stop of everything (panic). */
@@ -236,7 +279,7 @@ export class PatternPlayer {
           this.o.onChange?.();
           continue;
         }
-        this.play(PATTERNS[id], s - a.startStep, at, stepMs);
+        this.play(a.pattern, s - a.startStep, at, stepMs);
       }
       this.lastStep = s;
     }
@@ -250,7 +293,11 @@ export class PatternPlayer {
       if (st.s !== pos) continue;
       let note: number;
       if (st.n !== undefined) note = st.n;
-      else if (!chord) continue; // bass and arp need a chord to follow
+      else if (st.scale !== undefined) {
+        const c = chord ?? this.o.home?.();
+        if (!c?.scale) continue;
+        note = bassNote(c.rootPc) + (p.role === "rbass" ? 12 : 24) + c.scale(st.scale);
+      } else if (!chord) continue; // bass and arp need a chord to follow
       else if (st.o !== undefined) note = bassNote(chord.rootPc) + 12 + st.o;
       else note = chord.voicing[(st.tone ?? 0) % chord.voicing.length] + 12;
       this.o.out.send([NOTE_ON | ch, note, st.v], at);

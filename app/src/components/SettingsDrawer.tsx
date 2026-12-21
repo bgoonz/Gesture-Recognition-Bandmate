@@ -7,6 +7,7 @@ import type { ChordSigns } from "../core/settings";
 import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
+import { KeptParts } from "./KeptParts";
 import { VocabularySettings } from "./VocabularySettings";
 
 const Opt = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -64,6 +65,9 @@ function Drawer() {
       </Opt>
       <p className="hint">{hasKey ? "A key is saved in this browser." : "No key yet: simple commands still work."}</p>
       <p className="hint">Simple commands (stop, louder, chord four, bring in the shaker, tempo 100…) work without a key and never leave this computer. Anything else is sent as text to OpenRouter. The key is stored only in this browser. At most one AI request every 2 seconds and 300 per session; set a spending limit on the key at openrouter.ai as well.</p>
+
+      <h3>Parts you kept</h3>
+      <KeptParts />
 
       <details className="advanced">
         <summary>Advanced</summary>

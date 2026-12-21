@@ -1,6 +1,7 @@
 // What the UI shows. The Bandmate controller (src/bandmate) is the only writer; components
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import { create } from "zustand";
+import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
@@ -60,6 +61,8 @@ export interface AppState {
   /** Kazoo's debug log, newest first. */
   kazooLog: KazooLogEntry[];
   hasAiKey: boolean;
+  /** Parts Kazoo wrote that were kept. */
+  keptParts: Part[];
   settingsOpen: boolean;
 }
 
@@ -88,6 +91,7 @@ export const useAppStore = create<AppState>()(() => ({
   voiceText: "",
   kazooLog: [],
   hasAiKey: false,
+  keptParts: [],
   settingsOpen: false,
 }));
 

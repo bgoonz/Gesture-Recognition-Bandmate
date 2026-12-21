@@ -4,7 +4,13 @@ Dec 21, 2026. Research and build plan. It builds on [kazoo-voice-plan.md](kazoo-
 
 Guiding rule, as everywhere in this app: in Play, Kazoo asks nothing of the drummer but one spoken sentence. Everything that takes reading or choosing lives in Train and Settings.
 
-## Where Kazoo is today
+## Status
+
+Built on Dec 21, 2026 and tested with unit tests and simulated speech, not yet with a real voice or hands: stage 1, stage 2, stage 3 (examples sit in the Train panel instead of a separate command sheet), stage 5, and from stage 6 "add my chords", swapping a slot, drop out / come back / fades and builds, and signs by name. From stage 4: the microphone question, holding K to talk, and on-device recognition as an option that is off until "Kazoo, stop" has been timed on real machines.
+
+Not built: song sections, "on this sign", layer mute signs beyond on/off signs, swing, knobs that follow the newest layer, renaming kept parts, and stage 7.
+
+## Where Kazoo was before this plan
 
 Kazoo listens for its name, runs about a dozen commands through hand-written rules, and sends anything else to an AI model that may only call a fixed list of actions. It confirms on the video and has undo.
 

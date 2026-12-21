@@ -92,6 +92,12 @@ export function voiceLead(
   return best ?? pitchClasses.map((p) => center + pc(p - center)).sort((a, b) => a - b);
 }
 
+/** Semitones from a chord's root to the nth note of the key's scale above it (0 = the root, 2 = its third, 7 = the octave). */
+export function chordScale(mode: Mode, degree: number, n: number): number {
+  const at = (i: number) => SCALES[mode][i % 7] + 12 * Math.floor(i / 7);
+  return at(degree + n) - at(degree);
+}
+
 /** Root in a bass register (MIDI 28..39). */
 export function bassNote(rootPc: number, low = 28): number {
   return low + pc(rootPc - low);

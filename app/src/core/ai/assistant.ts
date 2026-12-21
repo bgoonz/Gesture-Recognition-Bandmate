@@ -3,7 +3,7 @@
 import type { Sign } from "../signs/types";
 import { nearestCommand } from "./repair";
 import { localRoute } from "./router";
-import { SYSTEM_PROMPT, TOOLS, type ToolDef } from "./tools";
+import { SYSTEM_PROMPT, TOOLS, type ToolCall, type ToolDef } from "./tools";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -23,6 +23,8 @@ export interface AssistantDeps {
   model: () => string;
   execute: (name: string, args: Record<string, unknown>) => string;
   state: () => object;
+  /** A last look before asking the AI, e.g. for a part that was kept. */
+  recall?: (text: string) => ToolCall[] | null;
   /** The signs a command may name. */
   signs?: () => readonly Sign[];
   onEvent: (e: AssistantEvent) => void;
@@ -48,7 +50,7 @@ export class Assistant {
   /** Handle one request (typed or spoken). Returns the reply. */
   async ask(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
-    const routed = localRoute(text, this.d.signs?.());
+    const routed = localRoute(text, this.d.signs?.()) ?? this.d.recall?.(text) ?? null;
     this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
     if (!this.d.hasKey()) {

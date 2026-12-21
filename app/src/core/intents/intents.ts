@@ -1,6 +1,7 @@
 // What a sign (or a pad, a key, or Kazoo) can do. One list feeds the Train menu, the cheat
 // sheet, the Play table and the AI tools.
 import { NAMED_PROGRESSIONS, type Progression } from "../music/progression";
+import type { Part } from "../rhythm/part";
 import { ROMAN } from "../music/theory";
 
 export const PATTERN_IDS = ["shaker", "congas", "bassGroove", "arp"] as const;
@@ -13,6 +14,7 @@ export type Intent =
   | { type: "STOP_ALL" }
   | { type: "SET_SCENE"; scene: number }
   | { type: "RHYTHM_TOGGLE"; pattern: PatternId }
+  | { type: "PART_TOGGLE"; part: Part }
   | { type: "RHYTHM_STOP" }
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
   | { type: "NONE" };
@@ -59,6 +61,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return `scene ${intent.scene} (DAW)`;
     case "RHYTHM_TOGGLE":
       return `rhythm on/off: ${PATTERN_LABELS[intent.pattern].toLowerCase()}`;
+    case "PART_TOGGLE":
+      return `part on/off: ${intent.part.name}`;
     case "PROGRESSION_TOGGLE":
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "RHYTHM_STOP":

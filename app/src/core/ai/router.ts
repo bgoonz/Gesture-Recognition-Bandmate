@@ -2,6 +2,7 @@
 // A sentence is split into commands ("congas and a one four five, then louder"); if any part
 // isn't understood, the whole sentence goes to the AI, so nothing is silently dropped.
 import { TONICS } from "../music/theory";
+import { kindIn } from "../rhythm/part";
 import type { Sign } from "../signs/types";
 import { patternIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
@@ -74,6 +75,9 @@ function routeMeter(t: string): ToolCall[] | null {
 const setting = (name: string, value: string) => one("change_setting", { setting: name, value });
 const onOff = (t: string) => (/\b(?:off|no|without|stop|plain)\b/.test(t) ? "false" : "true");
 
+/** Just the built-in rhythm; any other word ("a funky bass line") describes a part to write or recall. */
+const isPlain = (t: string) => onlyFiller(t.replace(/\b(?:cong\w*|shakers?|bass|arp\w*|groove|line|rhythm|pattern|again|back|up|for|let me hear|hear|got|get)\b/g, " "));
+
 /** Whole phrases that mean one thing. */
 const PHRASES: [RegExp, ToolCall[]][] = [
   [/^(?:stop|stop all|stop everything|panic|kill it|kill everything|everybody stop)$/, one("stop_all")],
@@ -86,6 +90,7 @@ const PHRASES: [RegExp, ToolCall[]][] = [
   [/^(?:let me add (?:my )?chords|add my chords|add (?:the )?chords i (?:show|sign|play))(?: to (?:the loop|that|it))?$/, one("chord_signs", { do: "add" })],
   [/^(?:swap|replace) (?:the )?chords(?: with my signs| i (?:show|sign))?$|^let me swap (?:the )?chords$/, one("chord_signs", { do: "swap" })],
   [/^(?:stop adding(?: chords| my chords)?|done adding(?: chords)?|that s (?:it|the loop)|keep the loop)$/, one("chord_signs", { do: "take over" })],
+  [/^(?:keep|save) (?:this|that|it)(?: (?:one|part|bass|bass line|line|riff|beat))?$/, one("keep_part")],
   [/^(?:remove|take out|drop|delete) the last chord$/, one("remove_last_chord")],
 ];
 
@@ -156,9 +161,11 @@ function routeWords(t: string): ToolCall[] | null {
   if (pat) {
     if (pat !== "all" && /\b(?:everything|all)(?: \w+)? (?:but|except)\b|\b(?:just|only) the\b/.test(t)) return one("rhythms_only", { pattern: pat });
     if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
-    if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on)\b/.test(t) && !/\b(?:write|new|from scratch|funky|sparse|line)\b/.test(t)) return one("rhythm", { pattern: pat, on: true });
+    if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on)\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
     return null;
   }
+  const part = t.match(/\b(?:stop|drop|kill|cut|lose|no more) (?:the |that )?(riff|melody|lead|percussion|beat|part)\b/);
+  if (part) return one("stop_part", part[1] === "part" ? {} : { kind: kindIn(part[1]) });
   if (/\b(?:7th|seventh|sevenths|7ths)\b/.test(t)) return setting("seventh_chords", onOff(t));
   if (/\bplain chords\b/.test(t)) return setting("seventh_chords", "false");
   if (/\b(?:metronome|click)\b/.test(t)) return setting("metronome", onOff(t));

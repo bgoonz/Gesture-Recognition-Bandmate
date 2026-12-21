@@ -23,6 +23,7 @@ export function PlayPanel() {
       case "SET_SCENE": return `ch16 note ${CONTRACT.sceneNoteBase + i.scene - 1}`;
       case "STOP_ALL": return "ch16 note 48 + CC123";
       case "RHYTHM_TOGGLE": return `ch${CONTRACT.channels[PATTERNS[i.pattern].role]} pattern, next bar`;
+      case "PART_TOGGLE": return "ch5/6/10 part, next bar";
       case "PROGRESSION_TOGGLE": return "ch1+2+3 loop, next bar";
       case "RHYTHM_STOP": return "stops ch5/6/10 next bar";
       default: return "";

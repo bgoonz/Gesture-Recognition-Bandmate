@@ -1,6 +1,7 @@
 // Changes that take several bars: drop out and come back in, build up, fade out.
 import { KNOBS, PATTERN_IDS, type PatternId } from "../core/intents/intents";
 import type { Progression } from "../core/music/progression";
+import type { Part } from "../core/rhythm/part";
 import { METER_BEATS } from "../core/music/meter";
 import { BarTimer } from "../core/scheduler/barLines";
 import type { Bandmate } from "./Bandmate";
@@ -10,6 +11,7 @@ interface Playing {
   progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
+  parts: Part[];
 }
 
 const bars = (n: number) => `${n} bar${n === 1 ? "" : "s"}`;
@@ -27,8 +29,8 @@ export class Arranger {
 
   private playing(): Playing | null {
     const { app } = this;
-    const p = { chord: app.engine.chordDegree, progression: app.progression.current, drone: app.droneOn, rhythms: app.player.list() };
-    return p.chord !== null || p.progression || p.drone || p.rhythms.length ? p : null;
+    const p = { chord: app.engine.chordDegree, progression: app.progression.current, drone: app.droneOn, rhythms: app.player.list(), parts: app.player.parts() };
+    return p.chord !== null || p.progression || p.drone || p.rhythms.length || p.parts.length ? p : null;
   }
 
   private atBar(n: number, what: string, fn: (at: number) => void) {
@@ -78,6 +80,7 @@ export class Arranger {
       app.engine.droneOn(at);
       app.droneOn = true;
     }
+    saved.parts.forEach((p) => app.player.startPart(p));
     PATTERN_IDS.filter((id) => saved.rhythms.includes(id)).forEach((id) => app.player.start(id));
   }
 
