@@ -3,7 +3,6 @@ import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
 import { Header } from "./Header";
-import { KazooPanel } from "./KazooPanel";
 import { MidiLog } from "./MidiLog";
 import { PlayPanel } from "./PlayPanel";
 import { SettingsDrawer } from "./SettingsDrawer";
@@ -36,7 +35,6 @@ export function App() {
         </section>
         <section className="side">
           {mode === "train" ? <TrainPanel /> : <PlayPanel />}
-          <KazooPanel />
           <MidiLog />
         </section>
       </main>

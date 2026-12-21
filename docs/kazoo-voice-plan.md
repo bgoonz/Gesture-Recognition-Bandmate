@@ -12,6 +12,12 @@ Everything that listens runs on the laptop for free, and the AI is called only w
 - **The app turns that pattern into MIDI** on the channels from the MIDI contract (logic-integration.md), landing on the next bar. Logic Pro on the drummer’s Mac (or Surge XT on Bryan’s machine) makes the sound.
 - **Stop never waits on the AI or the network:** a spoken stop, a foot switch and an on-screen panic button all cut sound locally in well under half a second.
 
+## Status (Dec 21, 2026)
+
+**Built:** always-on listening for "Kazoo, …" in the app (`app/src/core/ai/wake.ts`, `app/src/services/speech.ts`). It replaced the typed Kazoo box. "Kazoo, stop" fires on the partial transcript, before the sentence ends. A light in the top bar shows listening / "yes?" / off, and a blip plays when the name is heard.
+
+**Trade-off for now:** it uses the browser's own speech recognition, not a local wake word. Chrome and Edge stream the microphone audio to Google or Microsoft the whole time listening is on, and it needs the internet. This was the only option that works today without training a model. openWakeWord can run in the browser (ONNX), but a "Kazoo" model has to be trained first (step 3 of the build plan), and the command after it still needs speech-to-text (Moonshine). Both can replace `listenContinuously` later without touching the rest of the app.
+
 ## How it fits together
 
 *Diagram: Only creative asks reach the paid AI; everything else stays on the laptop (voice to MIDI pipeline · one paid step)*

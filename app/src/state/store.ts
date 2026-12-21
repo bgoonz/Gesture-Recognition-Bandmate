@@ -17,11 +17,8 @@ export interface LogEntry {
   role?: string;
 }
 
-export interface ChatEntry {
-  id: number;
-  kind: "user" | "assistant" | "tool";
-  text: string;
-}
+/** Kazoo's ears: off, waiting for its name, or heard its name and waiting for the command. */
+export type VoiceState = "off" | "listening" | "awake" | "error";
 
 export interface Hud {
   sign: string;
@@ -50,8 +47,7 @@ export interface AppState {
   midi: { supported: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
   log: LogEntry[];
   showIntents: boolean;
-  chat: ChatEntry[];
-  listening: boolean;
+  voice: VoiceState;
   hasAiKey: boolean;
   settingsOpen: boolean;
 }
@@ -77,8 +73,7 @@ export const useAppStore = create<AppState>()(() => ({
   midi: { supported: true, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
   log: [],
   showIntents: true,
-  chat: [],
-  listening: false,
+  voice: "off",
   hasAiKey: false,
   settingsOpen: false,
 }));

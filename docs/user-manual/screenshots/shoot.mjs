@@ -22,6 +22,24 @@ async function launch(fakeCam = true) {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args });
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, permissions: fakeCam ? ["camera", "midi", "midi-sysex"] : [] });
   const page = await ctx.newPage();
+  // A stand-in for the browser's speech recognition, so the Kazoo pictures need no voice:
+  // window.__say(text, final) "hears" text.
+  await page.addInitScript(() => {
+    const recs = [];
+    class FakeSpeech {
+      constructor() { recs.push(this); this.results = []; }
+      start() { this.live = true; }
+      stop() { this.abort(); }
+      abort() { if (this.live) { this.live = false; setTimeout(() => this.onend?.(), 0); } }
+    }
+    window.SpeechRecognition = window.webkitSpeechRecognition = FakeSpeech;
+    window.__say = (text, final = true) => {
+      const r = recs.filter((x) => x.live).pop();
+      if (!r) return;
+      r.results.push({ isFinal: final, 0: { transcript: text }, length: 1 });
+      r.onresult({ resultIndex: r.results.length - 1, results: r.results });
+    };
+  });
   page.on("dialog", (d) => d.accept());
   page.on("pageerror", (e) => console.log("pageerror", e.message));
   return { browser, page };
@@ -78,13 +96,12 @@ const startApp = async (page) => {
   await shot(page.locator("details.cheat"), "08-cheat-sheet");
 
   // Kazoo
-  for (const c of ["bring in the congas", "louder", "go to the five chord"]) {
-    await page.fill(".chat input", c);
-    await page.press(".chat input", "Enter");
-    await wait(700);
-  }
-  await wait(1500);
-  await shot(page.locator(".card.chat"), "09-kazoo-chat");
+  await page.evaluate(() => window.__say("Kazoo"));
+  await wait(400);
+  await shot(page.locator("header"), "09-kazoo-listening");
+  await page.evaluate(() => window.__say("bring in the congas"));
+  await wait(900);
+  await shot(page.locator(".stage"), "09-kazoo-heard");
   await shot(page.locator("#log").locator("xpath=.."), "10-midi-log");
 
   // Settings

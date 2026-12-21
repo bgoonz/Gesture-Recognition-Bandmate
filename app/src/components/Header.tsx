@@ -2,12 +2,20 @@ import { useBandmate } from "../bandmate/context";
 import { TONICS, type Mode as KeyMode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
+const VOICE_LABEL = {
+  off: (on: boolean) => (on ? "Kazoo: starts with Start" : "Kazoo: off"),
+  listening: () => "Kazoo: listening",
+  awake: () => "Kazoo: yes?",
+  error: () => "Kazoo: mic blocked",
+} as const;
+
 export function Header() {
   const bandmate = useBandmate();
   const mode = useAppStore((s) => s.mode);
   const phase = useAppStore((s) => s.phase);
   const settings = useAppStore((s) => s.settings);
-  const listening = useAppStore((s) => s.listening);
+  const voice = useAppStore((s) => s.voice);
+  const kazooOn = useAppStore((s) => s.settings.kazoo);
   const midi = useAppStore((s) => s.midi);
   const isMain = useAppStore((s) => s.activeId === s.library.mainId);
   const vocab = useActiveVocabulary();
@@ -37,8 +45,13 @@ export function Header() {
       </button>
       {!isMain && <span className="kbd" title="Switch vocabularies in Settings">Vocabulary: {vocab.name}</span>}
       <span className="grow" />
-      <button className={listening ? "listening" : ""} title="Talk to Kazoo, the AI bandmate (key: V)" onClick={() => bandmate.toggleTalk()}>
-        {listening ? "🎤 Listening…" : "🎤 Talk"}
+      <button
+        className={`kazoo ${voice}`}
+        title={'Say "Kazoo, …" and what you want. Click (or V) to turn listening on or off.'}
+        aria-label={`Kazoo listening: ${VOICE_LABEL[voice](kazooOn)}`}
+        onClick={() => bandmate.toggleListening()}
+      >
+        <span className="dot" /> {VOICE_LABEL[voice](kazooOn)}
       </button>
       <button className="danger" title="Esc: stop every note" onClick={() => bandmate.panic()}>Panic</button>
       <button onClick={() => useAppStore.setState({ settingsOpen: true })}>⚙ Settings</button>

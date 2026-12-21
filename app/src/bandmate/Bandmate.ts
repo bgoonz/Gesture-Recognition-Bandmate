@@ -25,7 +25,8 @@ import { HandTracker } from "../services/handTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
-import { listen } from "../services/speech";
+import { listenContinuously } from "../services/speech";
+import { WakeParser } from "../core/ai/wake";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
@@ -79,12 +80,13 @@ export class Bandmate {
   private readonly logRing = new RingLog<LogEntry>(400);
   private logTimer: ReturnType<typeof setTimeout> | undefined;
   private logId = 0;
-  private chatId = 0;
   private readonly t0 = performance.now();
   private readonly title = document.title;
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
+  private readonly wake = new WakeParser();
+  private awakeTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
   private readonly out: MidiSink = {
@@ -141,7 +143,6 @@ export class Bandmate {
       execute: (name, args) => executeTool(this, name, args),
       state: () => aiState(this),
       onEvent: ({ kind, text }) => {
-        this.chat(kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
         if (kind === "assistant") this.showCaption(this.lastHeard, text);
       },
@@ -210,6 +211,7 @@ export class Bandmate {
     removeEventListener("pagehide", this.onPageHide);
     this.stopWatchingCameras?.();
     this.stopListening?.();
+    clearTimeout(this.awakeTimer);
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
     this.midi.dispose();
     clearInterval(this.watchdog);
@@ -257,6 +259,7 @@ export class Bandmate {
       await this.setupMidi();
       this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
     }
+    this.syncListening();
     await this.loadModel();
     this.setStatus("Asking for the camera…");
     if ((await this.startCamera()) && !sampleCount(this.restSign())) {
@@ -284,6 +287,7 @@ export class Bandmate {
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
+    if (prev && prev.kazoo !== s.kazoo) this.syncListening();
     this.set({ settings: s });
     this.renderNow();
   }
@@ -690,7 +694,7 @@ export class Bandmate {
     else if (e.key === "0") this.runIntent({ type: "CHORD_OFF" }, "key 0");
     else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
     else if (e.key === "Escape") this.panic();
-    else if (k === "v" && !e.repeat) this.toggleTalk();
+    else if (k === "v" && !e.repeat) this.updateSettings({ kazoo: !this.settings.kazoo });
     else if (k === "t" && !e.repeat) this.tap();
     else return false;
     return true;
@@ -721,10 +725,6 @@ export class Bandmate {
     this.set({ log: [] });
   }
 
-  private chat(kind: "user" | "assistant" | "tool", text: string) {
-    this.set({ chat: [...this.state.chat, { id: ++this.chatId, kind, text }].slice(-100) });
-  }
-
   private showCaption(you: string, text: string, ms = 3500) {
     this.set({ caption: { you, text } });
     clearTimeout(this.captionTimer);
@@ -738,23 +738,53 @@ export class Bandmate {
     void this.assistant.ask(text);
   }
 
-  toggleTalk() {
-    if (this.stopListening) {
+  /**
+   * Always-on listening for "Kazoo, …" (setting `kazoo`). It starts with "Start camera + sound"
+   * and runs until turned off; only what follows the name is acted on.
+   */
+  private syncListening() {
+    const want = this.settings.kazoo && this.started && !this.disposed;
+    if (want && !this.stopListening) {
+      this.set({ voice: "listening" });
+      this.stopListening = listenContinuously({
+        onResult: (text, isFinal) => this.onSpeech(text, isFinal),
+        onError: (message, fatal) => {
+          this.showCaption("", message, 5000);
+          if (fatal) {
+            this.stopListening = null;
+            this.set({ voice: "error" });
+          }
+        },
+      });
+      this.info('Kazoo is listening: say "Kazoo, …" and then what you want.');
+    } else if (!want && this.stopListening) {
       this.stopListening();
+      this.stopListening = null;
+      this.set({ voice: "off" });
+      if (this.state.phase !== "idle") this.info("Kazoo stopped listening.");
+    }
+  }
+
+  private onSpeech(text: string, isFinal: boolean) {
+    const ev = this.wake.feed(text, isFinal, performance.now());
+    if (!ev) {
+      if (this.state.voice === "awake" && !isFinal) this.showCaption(`“${text}”`, "", 0); // show the words as they come
       return;
     }
-    this.set({ listening: true });
-    this.showCaption("listening…", "", 0);
-    this.stopListening = listen({
-      onInterim: (t) => this.showCaption(`“${t}”`, "", 0),
-      onFinal: (t) => this.ask(t),
-      onError: (msg) => this.showCaption("", msg, 3000),
-      onEnd: () => {
-        this.stopListening = null;
-        this.set({ listening: false });
-        if (this.state.caption?.you === "listening…") this.set({ caption: null });
-      },
-    });
+    clearTimeout(this.awakeTimer);
+    if (ev.kind === "wake") {
+      this.set({ voice: "awake" });
+      this.synth.earcon();
+      this.showCaption("Kazoo", "Yes?", this.wake.windowMs);
+      this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.set({ voice: this.stopListening ? "listening" : "off" }), this.wake.windowMs);
+      return;
+    }
+    this.set({ voice: this.stopListening ? "listening" : "off" });
+    this.ask(ev.text);
+  }
+
+  toggleListening() {
+    this.updateSettings({ kazoo: !this.settings.kazoo });
   }
 
   // ================= camera + hand tracking, with recovery =================

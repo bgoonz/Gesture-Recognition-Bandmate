@@ -44,8 +44,8 @@ The very first time, Bandmate jumps straight to **① Train** with **Just playin
 
 ## The screen at a glance
 
-- **Top bar:** ① Train and ② Play, the Start button, the **key** (for example D major), the **tempo** ("♩ 90 · tap": click it in time, or press T, to set the tempo), 🎤 **Talk** for Kazoo, the red **Panic** button, and ⚙ **Settings**. If you're using a vocabulary other than your Main one, its name shows here too.
+- **Top bar:** ① Train and ② Play, the Start button, the **key** (for example D major), the **tempo** ("♩ 90 · tap": click it in time, or press T, to set the tempo), Kazoo's **listening light** (click it, or press V, to turn listening on or off), the red **Panic** button, and ⚙ **Settings**. If you're using a vocabulary other than your Main one, its name shows here too.
 - **The video:** what the camera sees, with your hand drawn on top. Top left says which sign it sees. Top right shows the chord that's playing, the next chord, and the two knob meters. The four dots at the bottom left are the beats of the bar.
-- **The right side:** your signs, the Kazoo chat, and a "MIDI out" log (you can ignore the log unless you're setting up Logic).
+- **The right side:** your signs and a "MIDI out" log (you can ignore the log unless you're setting up Logic).
 
 Next: [Teaching your signs →](02-training.md)

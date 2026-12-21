@@ -157,3 +157,13 @@ button.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad)
 .vocab .rename input { flex: 1; }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .tag.main { color: var(--warn); border-color: var(--warn); }
+
+/* Kazoo listening indicator */
+button.kazoo { display: inline-flex; align-items: center; gap: 6px; }
+button.kazoo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+button.kazoo.listening .dot { background: var(--good); animation: kazoo-pulse 2s ease-in-out infinite; }
+button.kazoo.awake { border-color: var(--warn); color: var(--warn); }
+button.kazoo.awake .dot { background: var(--warn); }
+button.kazoo.error { border-color: var(--bad); color: var(--bad); }
+button.kazoo.error .dot { background: var(--bad); }
+@keyframes kazoo-pulse { 50% { opacity: .35; } }

@@ -43,7 +43,8 @@ It uses the Chrome installed on the computer (set `CHROME` to its path if it isn
 | `06-play` | Play mode, whole screen | README, Playing |
 | `07-play-video-closeup` | The video with chord and knobs | Playing |
 | `08-cheat-sheet` | The cheat sheet | Playing |
-| `09-kazoo-chat` | Kazoo answering three commands | Kazoo |
+| `09-kazoo-listening` | The top bar, with Kazoo's light on "yes?" | Kazoo |
+| `09-kazoo-heard` | The video with "bring in the congas" and Kazoo's answer | Kazoo |
 | `10-midi-log` | The MIDI out log | Logic |
 | `11-settings`, `12-settings-bottom` | Settings (vocabularies at the top) | Training, Settings, Logic |
 | `13-alert-camera-blocked` | A camera error | Troubleshooting |

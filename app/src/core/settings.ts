@@ -23,6 +23,8 @@ export interface Settings {
   tiltKnob: number;
   knobGain: number;
   aiModel: string;
+  /** Always listen for "Kazoo, …" once started. */
+  kazoo: boolean;
 }
 
 // Same storage key as the earlier test page, so saved settings carry over.
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false,
   dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
+  kazoo: true,
 };
 
 const clamp = (v: unknown, lo: number, hi: number, d: number) => {

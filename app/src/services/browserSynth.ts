@@ -204,6 +204,11 @@ export class BrowserSynth implements MidiSink {
     } else await ctx.resume();
   }
 
+  /** A short high blip: "Kazoo heard its name". */
+  earcon() {
+    if (this.ready && !this.suspended) this.click.triggerAttackRelease("C7", "64n");
+  }
+
   metronome(accent: boolean) {
     if (this.ready && !this.suspended) this.click.triggerAttackRelease(accent ? "C5" : "G4", "32n");
   }

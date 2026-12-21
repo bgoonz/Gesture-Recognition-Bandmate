@@ -89,6 +89,12 @@ function Drawer() {
       <p className="hint">On the Mac: send to the <b>Bandmate</b> IAC bus, and have Logic send MIDI clock to the <b>Bandmate Clock</b> bus. Setup: docs/logic-integration.md.</p>
 
       <h3>AI bandmate (Kazoo)</h3>
+      <Opt label={'Listen for "Kazoo"'}><input type="checkbox" checked={s.kazoo} onChange={(e) => set({ kazoo: e.target.checked })} /></Opt>
+      <p className="hint">
+        {speechSupported()
+          ? 'While this is on, say "Kazoo, …" and then what you want, e.g. "Kazoo, bring in the congas". Only what follows the name is acted on. It uses the browser\'s speech recognition, which needs the internet and streams the microphone audio to Google (Chrome) or Microsoft (Edge) the whole time it listens. A wake word that runs fully on this computer is planned.'
+          : "This browser has no speech recognition, so Kazoo can't listen. Use Chrome or Edge."}
+      </p>
       <Opt label="OpenRouter API key">
         <input type="password" placeholder="sk-or-…" autoComplete="off" style={{ width: 200 }} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => key !== getAiKey() && bandmate.setAiKey(key)} />
       </Opt>
@@ -99,7 +105,6 @@ function Drawer() {
         </select>
       </Opt>
       <p className="hint">Simple commands (stop, louder, chord four, bring in the shaker, tempo 100…) work without a key and never leave this computer. Anything else is sent as text to OpenRouter. The key is stored only in this browser. At most one AI request every 2 seconds and 300 per session; set a spending limit on the key at openrouter.ai as well.</p>
-      <p className="hint">{speechSupported ? "🎤 Talk uses the browser's speech recognition, which sends the audio to Google (Chrome) or Microsoft (Edge) to transcribe. A fully local wake word is planned." : "This browser has no speech recognition: type commands instead, or use Chrome or Edge."}</p>
     </aside>
   );
 }

@@ -81,7 +81,7 @@ The buttons on the right (I to vii, chord off, drone, stop all, and the four rhy
 | **0** | Chord off |
 | **D** | Drone on/off |
 | **T** | Tap the tempo |
-| **V** | Talk to Kazoo |
+| **V** | Turn Kazoo's listening on or off |
 | **Esc** | Stop everything |
 
 Next: [Kazoo, the AI bandmate →](04-kazoo.md)

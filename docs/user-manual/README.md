@@ -26,7 +26,7 @@ This manual is for the person playing it. It doesn't assume you read code.
 | 1 | [Setting up](01-setup.md) | What you need, opening the app, where to put the camera |
 | 2 | [Teaching your signs](02-training.md) | Just playing, new signs, synonyms, testing a sign, vocabularies, moving signs to another computer |
 | 3 | [Playing](03-playing.md) | Showing signs, chords and drones, the knobs, rhythms, the cheat sheet, keyboard keys |
-| 4 | [Kazoo, the AI bandmate](04-kazoo.md) | Talking or typing to change the music and the settings |
+| 4 | [Kazoo, the AI bandmate](04-kazoo.md) | Saying "Kazoo, …" to change the music and the settings |
 | 5 | [Playing through Logic Pro](05-logic.md) | Getting real studio sounds from Logic on the Mac |
 | 6 | [Settings](06-settings.md) | Every setting, in plain words |
 | 7 | [When something goes wrong](07-troubleshooting.md) | Camera, sound, signs that won't fire or fire by accident |

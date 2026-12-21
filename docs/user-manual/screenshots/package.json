@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "description": "Retakes the user manual's screenshots from the running app",
-  "scripts": { "shots": "cd ../../.. && node app/node_modules/vite-node/vite-node.mjs docs/user-manual/screenshots/shoot.mjs" },
+  "scripts": { "shots": "node ../../../app/node_modules/vite-node/vite-node.mjs shoot.mjs" },
   "devDependencies": { "playwright-core": "~1.40.0" }
 }
