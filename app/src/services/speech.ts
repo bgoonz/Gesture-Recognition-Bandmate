@@ -2,8 +2,8 @@
 // continuously and restarts itself; the app looks for "Kazoo" in what it hears (core/ai/wake.ts).
 //
 // Trade-off: Chrome and Edge transcribe in the cloud, so while listening is on the audio is
-// streamed to Google (Chrome) or Microsoft (Edge), and it needs the internet. A fully local
-// wake word (openWakeWord, docs/kazoo-voice-plan.md) can replace this behind the same function.
+// streamed to Google (Chrome) or Microsoft (Edge), and it needs the internet. Newer Chrome can do
+// it on this computer instead (`local`), after a one-time language download.
 
 interface Alternative {
   transcript: string;
@@ -20,11 +20,18 @@ interface RecognitionLike {
   onresult: ((e: { resultIndex: number; results: ArrayLike<Result> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  processLocally?: boolean;
+  phrases?: unknown[];
   start(): void;
   stop(): void;
   abort(): void;
 }
-type Ctor = new () => RecognitionLike;
+interface Ctor {
+  new (): RecognitionLike;
+  available?(o: { langs: string[]; processLocally: boolean }): Promise<string>;
+  install?(o: { langs: string[]; processLocally: boolean }): Promise<boolean>;
+}
+const LOCAL = { langs: ["en-US"], processLocally: true };
 
 function recognizer(): Ctor | undefined {
   if (typeof window === "undefined") return undefined;
@@ -34,6 +41,30 @@ function recognizer(): Ctor | undefined {
 
 export const speechSupported = () => !!recognizer();
 
+/** Can this browser recognize speech on this computer at all? */
+export const localSpeechSupported = () => !!recognizer()?.available;
+
+/** Get on-device recognition ready, downloading the language if needed (once, about 60 MB). Throws if it can't. */
+export async function prepareLocalSpeech(): Promise<void> {
+  const SR = recognizer();
+  const state = (await SR?.available?.(LOCAL)) ?? "unavailable";
+  if (state === "available") return;
+  if (state === "unavailable" || !(await SR!.install?.(LOCAL))) throw new Error("this browser can't recognize speech on this computer");
+}
+
+export interface ListenOptions {
+  /** Never send audio away: recognize on this computer (call prepareLocalSpeech first). */
+  local?: boolean;
+  /** Words to expect, so they are heard right. Only used with `local`. */
+  phrases?: string[];
+}
+
+/** Expected words, in browsers that take them. */
+function biased(phrases: string[]): unknown[] | undefined {
+  const Phrase = (window as unknown as { SpeechRecognitionPhrase?: new (p: string, boost: number) => unknown }).SpeechRecognitionPhrase;
+  return Phrase && phrases.map((p) => new Phrase(p, 4));
+}
+
 export interface ListenHandlers {
   /** A transcript of one utterance so far (isFinal once the recognizer has settled it). */
   onResult: (text: string, isFinal: boolean) => void;
@@ -42,7 +73,7 @@ export interface ListenHandlers {
 }
 
 /** Listen until the returned function is called. Restarts after silences and network blips. */
-export function listenContinuously(h: ListenHandlers): () => void {
+export function listenContinuously(h: ListenHandlers, { local = false, phrases = [] }: ListenOptions = {}): () => void {
   const SR = recognizer();
   if (!SR) {
     h.onError("This browser has no speech recognition. Use Chrome or Edge.", true);
@@ -50,6 +81,7 @@ export function listenContinuously(h: ListenHandlers): () => void {
   }
   let stopped = false;
   let delay = 250;
+  let usePhrases = local && phrases.length > 0;
   let rec: RecognitionLike | null = null;
   let restart: ReturnType<typeof setTimeout> | undefined;
 
@@ -60,12 +92,22 @@ export function listenContinuously(h: ListenHandlers): () => void {
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
+    if (local) {
+      rec.processLocally = true;
+      const expected = usePhrases ? biased(phrases) : undefined;
+      if (expected) rec.phrases = expected;
+    }
     rec.onresult = (e) => {
       delay = 250;
       for (let i = e.resultIndex; i < e.results.length; i++) h.onResult(e.results[i][0].transcript, e.results[i].isFinal);
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      if (e.error === "phrases-not-supported") usePhrases = false; // go on without them
+      else if (local && ["service-not-allowed", "language-not-supported"].includes(e.error)) {
+        // Not quietly falling back: that would send audio to the cloud.
+        stopped = true;
+        h.onError("Speech recognition on this computer stopped working. Turn it off in Settings to use the browser's online one.", true);
+      } else if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         stopped = true;
         h.onError("The microphone is blocked: allow it in the address bar, then turn Kazoo listening back on.", true);
       } else if (e.error === "network") {

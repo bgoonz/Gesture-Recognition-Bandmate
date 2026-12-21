@@ -23,6 +23,11 @@ export class WakeParser {
     this.windowMs = windowMs;
   }
 
+  /** Take what is said until `until` as a command, without the name (push to talk). */
+  open(until: number) {
+    this.awakeUntil = until;
+  }
+
   get awake() {
     return this.awakeUntil > 0;
   }

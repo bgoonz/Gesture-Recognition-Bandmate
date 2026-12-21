@@ -72,7 +72,7 @@ export const useAppStore = create<AppState>()(() => ({
   activeId: lib.mainId,
   selectedSignId: null,
   phase: "idle",
-  status: { text: "Needs Chrome or Edge. Everything runs on this computer; the camera image never leaves the page.", error: false },
+  status: { text: "Needs Chrome or Edge. The camera image never leaves this computer. Talking to Kazoo is optional, and asks first.", error: false },
   alert: null,
   hidden: false,
   caption: null,

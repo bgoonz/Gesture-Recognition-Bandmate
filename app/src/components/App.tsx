@@ -3,6 +3,7 @@ import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
 import { Header } from "./Header";
+import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
 import { PlayPanel } from "./PlayPanel";
@@ -20,8 +21,16 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (bandmate.handleKey(e)) e.preventDefault();
     };
+    const onKeyUp = (e: KeyboardEvent) => e.key.toLowerCase() === "k" && bandmate.releaseToTalk();
+    const onBlur = () => bandmate.releaseToTalk();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [bandmate]);
 
   return (
@@ -36,6 +45,7 @@ export function App() {
         </section>
         <section className="side">
           {mode === "train" ? <TrainPanel /> : <PlayPanel />}
+          {mode === "train" && <KazooPanel />}
           <KazooLog />
           <MidiLog />
         </section>

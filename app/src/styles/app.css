@@ -194,3 +194,12 @@ button.kazoo.error .dot { background: var(--bad); }
 .kazoo-log .k-route { color: var(--accent); }
 .kazoo-log .k-reply, .kazoo-log .k-confirm, .kazoo-log .k-tool { color: var(--good); }
 .kazoo-log .k-error { color: var(--bad); }
+
+/* asking Kazoo by typing, and the one-time microphone question */
+.kazoo-panel form { gap: 6px; }
+.kazoo-panel input[type=text] { flex: 1; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hint { color: var(--muted); font-size: 12px; }
+.mic-question { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; flex-direction: column; gap: 10px; width: min(420px, 90%); padding: 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; text-align: center; }
+#settings .advanced { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+#settings .advanced > summary { cursor: pointer; font-weight: 600; }

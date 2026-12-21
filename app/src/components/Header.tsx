@@ -17,7 +17,7 @@ export function Header() {
   const phase = useAppStore((s) => s.phase);
   const settings = useAppStore((s) => s.settings);
   const voice = useAppStore((s) => s.voice);
-  const kazooOn = useAppStore((s) => s.settings.kazoo);
+  const kazooOn = useAppStore((s) => s.settings.kazoo && s.settings.micAsked);
   const midi = useAppStore((s) => s.midi);
   const isMain = useAppStore((s) => s.activeId === s.library.mainId);
   const vocab = useActiveVocabulary();

@@ -33,6 +33,10 @@ export interface Settings {
   chordSigns: ChordSigns;
   /** Always listen for "Kazoo, …" once started. */
   kazoo: boolean;
+  /** The microphone question has been answered. */
+  micAsked: boolean;
+  /** Recognize speech on this computer (browsers that can) instead of in the cloud. */
+  localSpeech: boolean;
 }
 
 // Same storage key as the earlier test page, so saved settings carry over.
@@ -43,7 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
-  kazoo: true,
+  kazoo: true, micAsked: false, localSpeech: false,
 };
 
 const clamp = (v: unknown, lo: number, hi: number, d: number) => {

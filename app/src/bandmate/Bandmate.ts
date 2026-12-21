@@ -25,9 +25,10 @@ import { HandTracker } from "../services/handTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
-import { listenContinuously } from "../services/speech";
+import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
 import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
+import { EXAMPLES } from "../core/ai/repair";
 import { WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
@@ -106,6 +107,9 @@ export class Bandmate {
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
   private readonly wake = new WakeParser();
+  /** K is held (or was a moment ago). */
+  private talking = false;
+  private talkTimer: ReturnType<typeof setTimeout> | undefined;
   private awakeTimer: ReturnType<typeof setTimeout> | undefined;
   private voiceTextTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -329,7 +333,8 @@ export class Bandmate {
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
-    if (prev && prev.kazoo !== s.kazoo) this.syncListening();
+    if (prev && prev.localSpeech !== s.localSpeech) this.restartListening();
+    else if (prev && (prev.kazoo !== s.kazoo || prev.micAsked !== s.micAsked)) this.syncListening();
     this.set({ settings: s });
     this.renderNow();
   }
@@ -824,8 +829,10 @@ export class Bandmate {
     else if (e.key === "0") this.runIntent({ type: "CHORD_OFF" }, "key 0");
     else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
     else if (e.key === "Escape") this.panic();
-    else if (k === "v" && !e.repeat) this.updateSettings({ kazoo: !this.settings.kazoo });
-    else if (k === "t" && !e.repeat) this.tap();
+    else if (k === "v" && !e.repeat) this.toggleListening();
+    else if (k === "k") {
+      if (!e.repeat) this.pressToTalk();
+    } else if (k === "t" && !e.repeat) this.tap();
     else return false;
     return true;
   }
@@ -919,7 +926,7 @@ export class Bandmate {
    * and runs until turned off; only what follows the name is acted on.
    */
   private syncListening() {
-    const want = this.settings.kazoo && this.started && !this.disposed;
+    const want = ((this.settings.kazoo && this.settings.micAsked) || this.talking) && this.started && !this.disposed;
     if (want && !this.stopListening) {
       this.setVoice("listening");
       this.stopListening = listenContinuously({
@@ -929,7 +936,7 @@ export class Bandmate {
           this.setVoice("error", message); // cleared by the next words heard
           this.kazooLog("error", message);
         },
-      });
+      }, { local: this.settings.localSpeech, phrases: this.expectedWords() });
       this.info('Kazoo is listening: say "Kazoo, …" and then what you want.');
     } else if (!want && this.stopListening) {
       this.stopListening();
@@ -937,6 +944,62 @@ export class Bandmate {
       this.setVoice("off");
       if (this.state.phase !== "idle") this.info("Kazoo stopped listening.");
     }
+  }
+
+  private restartListening() {
+    this.stopListening?.();
+    this.stopListening = null;
+    this.setVoice("off");
+    this.syncListening();
+  }
+
+  private expectedWords(): string[] {
+    const signs = this.signs.filter((s) => s.id !== REST_ID).map((s) => s.name);
+    return ["Kazoo", ...EXAMPLES.map((x) => `Kazoo ${x}`), ...signs, "congas", "shaker", "drone", "arpeggio"];
+  }
+
+  /** The answer to "Want to talk to Kazoo?" */
+  answerMic(yes: boolean) {
+    this.updateSettings({ micAsked: true, kazoo: yes });
+  }
+
+  /** Recognize speech on this computer. Downloads the language first; stays online if that fails. */
+  async setLocalSpeech(on: boolean) {
+    if (on) {
+      this.info("Getting speech recognition for this computer (a one-time download)…");
+      try {
+        await prepareLocalSpeech();
+      } catch (e) {
+        this.setStatus(`Can't switch: ${(e as Error).message}.`, true);
+        return;
+      }
+    }
+    this.updateSettings({ localSpeech: on });
+    this.info(on ? "Kazoo now listens on this computer: no audio is sent anywhere." : "Kazoo uses the browser's online speech recognition.");
+  }
+
+  /** Hold K: everything said is for Kazoo, no name needed. Works with listening off too. */
+  private pressToTalk() {
+    if (this.talking || !this.started) return;
+    this.talking = true;
+    clearTimeout(this.talkTimer);
+    clearTimeout(this.awakeTimer);
+    this.wake.open(Infinity);
+    this.syncListening();
+    this.setVoice("awake");
+  }
+
+  releaseToTalk() {
+    if (!this.talking) return;
+    // The recognizer settles a moment after the last word.
+    const grace = 3000;
+    this.wake.open(this.wake.awake ? performance.now() + grace : 0);
+    clearTimeout(this.talkTimer);
+    this.talkTimer = setTimeout(() => {
+      this.talking = false;
+      this.syncListening();
+      if (this.state.voice === "awake") this.setVoice(this.stopListening ? "listening" : "off");
+    }, grace);
   }
 
   /** Kazoo changed something that waits for the bar: call this so the caption confirms when it's playing. */
@@ -1005,7 +1068,8 @@ export class Bandmate {
   }
 
   toggleListening() {
-    this.updateSettings({ kazoo: !this.settings.kazoo });
+    const listening = this.settings.kazoo && this.settings.micAsked;
+    this.updateSettings({ kazoo: !listening, micAsked: true });
   }
 
   // ================= camera + hand tracking, with recovery =================

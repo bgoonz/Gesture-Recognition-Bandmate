@@ -18,13 +18,18 @@ async function fakeSpeech(page: Page) {
   return (text: string) => page.evaluate((t) => (window as unknown as { say: (t: string) => void }).say(t), text);
 }
 
+async function start(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await page.getByRole("button", { name: "Yes, listen" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+}
+
 test("layers a looping chord progression over congas in 6/8, and undoes it", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
   const say = await fakeSpeech(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await start(page);
 
   const caption = page.locator(".caption");
   await say("Kazoo, bring in the congas");
@@ -45,9 +50,7 @@ test("layers a looping chord progression over congas in 6/8, and undoes it", asy
 
 test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ page }) => {
   const say = await fakeSpeech(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await start(page);
   await page.getByRole("button", { name: "+ New sign" }).click();
   const row = page.locator("#signList tr").nth(1);
   await expect(row).toContainText("Sign 1");
@@ -65,9 +68,7 @@ test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ pa
 
 test("chord signs join the loop, the band drops out and comes back, and settings show old and new", async ({ page }) => {
   const say = await fakeSpeech(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await start(page);
   const caption = page.locator(".caption");
   const sub = page.locator(".now .sub, .hud .sub, .sub").first();
 
@@ -85,4 +86,25 @@ test("chord signs join the loop, the band drops out and comes back, and settings
   await expect(caption).toContainText("seventh chords: false → true");
   await say("Kazoo, blah congas blah");
   await expect(caption).toContainText('Did you mean "bring in the congas"?');
+});
+
+test("the microphone is only used after a yes; typing and holding K work without the name", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  expect(await page.evaluate(() => "say" in window)).toBe(false);
+  await page.getByRole("button", { name: "Not now" }).click();
+  expect(await page.evaluate(() => "say" in window)).toBe(false);
+
+  await page.getByLabel("Ask Kazoo").fill("drone on");
+  await page.getByLabel("Ask Kazoo").press("Enter");
+  await expect(page.locator(".sub").first()).toContainText("drone");
+
+  await page.locator("h1").click();
+  await page.keyboard.down("k");
+  await say("go to the five chord");
+  await page.keyboard.up("k");
+  await expect(page.locator(".chord")).toHaveText("A");
+  await expect(page.getByRole("button", { name: /Kazoo listening: Kazoo: off/ })).toBeVisible({ timeout: 6000 }); // and the mic is off again
 });
