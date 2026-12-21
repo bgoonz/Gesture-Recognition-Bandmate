@@ -1,6 +1,6 @@
-# Gesture test: train hand signs, play them, see the MIDI
+# Bandmate (first version)
 
-First end-to-end test of the bandmate: webcam → MediaPipe hand tracking → a sign you taught → an action → MIDI. The MIDI plays through an in-browser synth (no DAW needed) and is listed in a live log. The same bytes can go to Ableton later by picking a MIDI port.
+Webcam → hand signs you teach → chords, drones, rhythms and knobs → MIDI. It plays through an in-browser synth, and the same MIDI can drive Ableton Live through the `Bandmate` port. The feature list it implements is the "First-version feature set" in [docs/feature-ideas.md](../../docs/feature-ideas.md).
 
 ## Run
 
@@ -15,31 +15,50 @@ Open http://127.0.0.1:5174/gesture-test/ and press **Start camera + sound**. It 
 
 ## Use
 
-1. **① Train**: *New sign* → name it → choose what it plays (chord I–VII, chord off, drone, stop all, Ableton scene 1–8, or *Nothing*). Press *Record*, wait for the 3-second countdown, then hold the sign for 3 seconds while moving it a little. Teach at least two signs. **+ synonym** (on each sign's row, or *+ Add synonym* in its editor) records another hand shape that means the same thing, e.g. the sign with your other hand or with a stick in it; each shape can be re-recorded, cleared or removed on its own. A *rest* sign (your normal playing hands) bound to *Nothing* cuts false triggers.
-2. **② Play**: hold a sign for a moment (the bar under its name fills) and it plays. It fires once; show a different sign to change. Dropping your hand keeps the chord ringing.
-3. The **MIDI out** log shows every message (hex + decoded), coloured by channel.
+**① Train**
+1. **Just playing** (first row): record 30 s of normal drumming and resting. Those shapes then never trigger anything.
+2. **+ New sign** → name → what it plays → **Record**, then follow the prompts on the video: hold steady, tilt, raise and lower (chord signs), with a stick (S skips a step, Esc cancels).
+3. **+ synonym** records another hand shape for the same sign.
 
-There are no built-in signs: every sign is one you teach. Until you teach one, Play mode has nothing to play (the test buttons and keys 1–7 still make sound).
+The label on the video shows what is recognized, with the distance and the sign's limit, so you can test before playing.
 
-Signs are saved in the browser (localStorage). *Save to file* / *Load file* move them between machines, e.g. to the drummer's laptop.
+**② Play**
+- Hold a sign briefly: it plays once, with a green check. Either hand works; the other can keep drumming.
+- While the playing chord's sign is held, **height** and **tilt** turn two knobs (Settings picks which: Intensity, Brightness, Space, Movement). They latch when you drop your hand and move relative to where it comes back.
+- Rhythm signs toggle shaker, congas, bass groove or arpeggio, starting/stopping on the next bar and following the chord.
+- Big now/next display, knob meters, and a collapsible cheat sheet of your signs as hand skeletons.
+- **Kazoo** (🎤 Talk, or V): say or type "bring in the congas", "go to the four chord", "louder", "make tilt control space", "shorter hold time". Simple commands are handled locally; the rest go to an LLM on OpenRouter (key in Settings) that can only call the app's preset functions.
 
-**More settings**: 7th chords, quantize changes to the next beat or bar (internal clock + metronome for now), hold time, match tolerance, hand height → Intensity CC 20, MIDI out port, mute browser sound.
+**Reliability**: if the camera is blocked, missing, busy, unplugged or frozen, or the model can't load, the page says so over the video, fades the music out and keeps reconnecting. If the chosen MIDI port disappears, the browser synth takes over until it's back.
 
-## How it is built (and how Ableton plugs in)
+**Settings** (⚙): timing and quantize, BPM, metronome, hold time, strictness, motion limit, knob mapping and sensitivity, sign sets (Main plus optional copies), AI key and model, MIDI port, mute browser sound.
+
+## How it is built
 
 ```
-camera → MediaPipe GestureRecognizer (21 landmarks/hand)
-       → classifier.js  k-NN on normalized landmarks (your taught signs and their synonyms)
-       → gestures.js    GestureGate: hold time, fire once, cooldown
-       → intent         { type: "SET_CHORD", degree: 3 } ...
+camera → MediaPipe GestureRecognizer (21 landmarks per hand)
+       → classifier.js  per-hand features (position, size, tilt and handedness removed),
+                        nearest-neighbour match, per-sign limits learned from the samples,
+                        clear-winner margin, "just playing" class
+       → gestures.js    GestureGate (hold, fire once, must leave before re-firing), MotionMeter
+       → intents        intents.js (what a sign can do), also called by ai.js (Kazoo's tools)
        → AbletonMidiEngine (../ableton-bridge/abletonMidi.js, the MIDI contract)
-       → fan-out output ─ BrowserSynthOutput (synthOutput.js, Tone.js: pad/keys/bass/drone per channel)
-                        ├ Web MIDI port (pick "Bandmate" → Ableton)  
+         + rhythm.js PatternPlayer (ch 5, 6, 10) + knobs (ch 16 CC 20-23)
+       → fan-out output ─ synthOutput.js (Tone.js voices per channel, macros)
+                        ├ Web MIDI port ("Bandmate" → Ableton)
                         └ MIDI log
 ```
 
-- The in-browser synth is a fake MIDI port: it receives the exact bytes Ableton would, on the contract's channels (1 pad, 2 keys, 3 bass, 4 drone, 16 control). So nothing changes when Ableton arrives: pick the `Bandmate` port under *More settings → MIDI out* and tick *mute browser sound*. Setup on the Live side is in [docs/ableton-integration.md](../../docs/ableton-integration.md).
-- `internalClock.js` has the same `schedule(fn, quantize)` shape as `MidiClock`; swapping in Live's MIDI clock later makes chord changes follow Live's tempo.
-- `gestures.js` and `classifier.js` have no DOM and run in Node.
+| File | What |
+|---|---|
+| `index.html`, `app.css`, `app.js` | UI and wiring |
+| `classifier.js` | Hand features and sign matching (no DOM) |
+| `gestures.js` | Gate, motion meter, intent labels (no DOM) |
+| `intents.js` | Intent menu and knob names |
+| `rhythm.js` | Pattern player (no DOM) |
+| `ai.js` | Local command router + OpenRouter tool-calling loop (no DOM) |
+| `synthOutput.js` | In-browser synth that plays the MIDI contract |
+| `internalClock.js` | Beat clock; same `schedule()` shape as `MidiClock` for Live's clock later |
+| `storage.js` | IndexedDB key-value store for sign sets |
 
-Files: `index.html` (UI and wiring), `classifier.js`, `gestures.js`, `synthOutput.js`, `internalClock.js`.
+Signs and settings live in this browser (IndexedDB and localStorage). **Save to file / Load file** in Train moves a sign set to another machine.

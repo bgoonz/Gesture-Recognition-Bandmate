@@ -15,6 +15,7 @@ import { frameHands, SignClassifier, sampleCount, REST_ID } from "./classifier.j
 import { INTENT_CHOICES, intentIndex, sameIntent, isContinuous, KNOBS } from "./intents.js";
 import { PatternPlayer, PATTERNS } from "./rhythm.js";
 import { kvGet, kvSet } from "./storage.js";
+import { Assistant, AI_MODELS } from "./ai.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -114,7 +115,7 @@ function runIntent(intent, source) {
     case "SET_SCENE": engine.launchScene(intent.scene); break;
     case "RHYTHM_TOGGLE": player.toggle(intent.pattern); break;
     case "RHYTHM_STOP": player.list().forEach((id) => player.stop(id)); break;
-    case "STOP_ALL": quietPanic = true; player.stopAll(); engine.stopAll(); quietPanic = false; droneIsOn = false; nextText = ""; clock.pending = []; break;
+    case "STOP_ALL": assistant?.cancel(); quietPanic = true; player.stopAll(); engine.stopAll(); quietPanic = false; droneIsOn = false; nextText = ""; clock.pending = []; break;
   }
   renderNow();
 }
@@ -817,6 +818,154 @@ function draw(result) {
     drawer.drawLandmarks(lm, { color: "#6fdc8c", fillColor: "#0f1115", lineWidth: 2, radius: 4 });
   }
 }
+
+// ================= AI bandmate + settings assistant (B11, C6) =================
+const AI_KEY = "bandmate.openrouterKey";
+$("aiKey").value = localStorage.getItem(AI_KEY) ?? "";
+$("aiKey").onchange = () => { localStorage.setItem(AI_KEY, $("aiKey").value.trim()); info($("aiKey").value.trim() ? "OpenRouter key saved in this browser" : "OpenRouter key removed"); };
+AI_MODELS.forEach(([id, label]) => $("aiModel").append(new Option(label, id)));
+$("aiModel").value = settings.aiModel ?? AI_MODELS[0][0];
+$("aiModel").onchange = () => { settings.aiModel = $("aiModel").value; saveSettings(); };
+
+const ROMANS = ["I", "II", "III", "IV", "V", "VI", "VII"];
+/** Set a control's value and fire its change handler, so the UI, settings and engine stay in step. */
+function setControl(id, value) {
+  const el = $(id);
+  if (el.type === "checkbox") el.checked = !!value; else el.value = value;
+  el.dispatchEvent(new Event("change"));
+}
+const SETTING_MAP = {
+  hold_ms: (v) => setControl("dwell", clampNum(v, 0, 1500)),
+  strictness: (v) => setControl("strict", clampNum(v, 0.6, 2)),
+  motion_limit: (v) => setControl("motion", clampNum(v, 0.5, 20)),
+  height_knob: (v) => setControl("heightKnob", knobIndex(v)),
+  tilt_knob: (v) => setControl("tiltKnob", knobIndex(v)),
+  knob_sensitivity: (v) => setControl("knobGain", clampNum(v, 0.5, 2)),
+  chord_changes_land: (v) => setControl("quant", /bar/.test(v) ? "bar" : /beat/.test(v) ? "beat" : "none"),
+  seventh_chords: (v) => setControl("sevenths", v === true || v === "true"),
+  metronome: (v) => setControl("metro", v === true || v === "true"),
+  mute_browser_sound: (v) => setControl("mute", v === true || v === "true"),
+};
+function clampNum(v, lo, hi) { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`"${v}" is not a number`); return Math.max(lo, Math.min(hi, n)); }
+function knobIndex(v) { if (/nothing|none|off/i.test(String(v))) return -1; const i = KNOBS.findIndex((k) => k.toLowerCase() === String(v).toLowerCase()); if (i < 0) throw new Error(`unknown knob ${v}`); return i; }
+
+function aiExecute(name, a) {
+  switch (name) {
+    case "set_chord": {
+      runIntent({ type: "SET_CHORD", degree: a.degree - 1 }, "Kazoo");
+      return `chord ${ROMANS[a.degree - 1]} (${diatonicChord(engine.key.tonic, engine.key.mode, a.degree - 1, { sevenths: engine.sevenths }).name})`;
+    }
+    case "chord_off": runIntent({ type: "CHORD_OFF" }, "Kazoo"); return "chord off";
+    case "drone": if (!!a.on !== droneIsOn) runIntent({ type: "DRONE_TOGGLE" }, "Kazoo"); return `drone ${a.on ? "on" : "off"}`;
+    case "rhythm": {
+      if (a.pattern === "all") { if (!a.on) runIntent({ type: "RHYTHM_STOP" }, "Kazoo"); return a.on ? "say which rhythm to start" : "rhythms stop at the next bar"; }
+      if (!PATTERNS[a.pattern]) throw new Error(`no rhythm ${a.pattern}`);
+      if (a.on !== player.isOn(a.pattern)) runIntent({ type: "RHYTHM_TOGGLE", pattern: a.pattern }, "Kazoo");
+      return `${PATTERNS[a.pattern].name.toLowerCase()} ${a.on ? "starts" : "stops"} at the next bar`;
+    }
+    case "set_knob": {
+      const k = knobIndex(a.knob);
+      const v = Math.max(0, Math.min(127, Math.round(a.value ?? macroVals[k] + (a.change ?? 0))));
+      engine.setMacro(k, v); macroVals[k] = v; renderKnobs();
+      return `${KNOBS[k]} ${v}/127`;
+    }
+    case "launch_scene": runIntent({ type: "SET_SCENE", scene: a.scene }, "Kazoo"); return `scene ${a.scene}${midiPort ? "" : " (only does something with Ableton connected)"}`;
+    case "set_key": setControl("tonic", a.tonic); setControl("mode", a.mode); return `key ${a.tonic} ${a.mode}`;
+    case "set_tempo": setControl("bpm", Math.max(40, Math.min(220, a.bpm))); return `tempo ${settings.bpm}`;
+    case "stop_all": runIntent({ type: "STOP_ALL" }, "Kazoo"); return "stopped everything";
+    case "change_setting": {
+      const f = SETTING_MAP[a.setting];
+      if (!f) throw new Error(`no setting ${a.setting}`);
+      f(a.value);
+      return `${a.setting} = ${a.value}`;
+    }
+  }
+  throw new Error(`unknown tool ${name}`);
+}
+
+function aiState() {
+  return {
+    key: `${engine.key.tonic} ${engine.key.mode}`,
+    chord: engine.currentChord ? `${engine.currentChord.numeral} (${engine.currentChord.name})` : "none",
+    drone: droneIsOn,
+    rhythms: player.list(),
+    knobs: Object.fromEntries(KNOBS.map((k, i) => [k, macroVals[i]])),
+    tempo: settings.bpm,
+    abletonConnected: !!midiPort,
+    settings: { hold_ms: settings.dwell, strictness: settings.strict, motion_limit: settings.motion, height_knob: KNOBS[settings.heightKnob] ?? "nothing", tilt_knob: KNOBS[settings.tiltKnob] ?? "nothing", knob_sensitivity: settings.knobGain, chord_changes_land: settings.quant, seventh_chords: settings.sevenths, metronome: settings.metro, mute_browser_sound: settings.mute },
+    signs: trained().map((s) => `${s.name}: ${describeIntent(s.intent)}`),
+  };
+}
+
+let captionTimer = null;
+function caption(html, ms = 3500) {
+  $("caption").innerHTML = html;
+  $("caption").classList.add("show");
+  clearTimeout(captionTimer);
+  if (ms) captionTimer = setTimeout(() => $("caption").classList.remove("show"), ms);
+}
+function chatMsg(kind, text) {
+  const div = document.createElement("div");
+  div.className = `m ${kind}`;
+  div.textContent = text;
+  $("chatMsgs").append(div);
+  $("chatMsgs").scrollTop = 1e9;
+}
+let lastHeard = "";
+const assistant = new Assistant({
+  getKey: () => localStorage.getItem(AI_KEY) ?? "",
+  getModel: () => settings.aiModel ?? AI_MODELS[0][0],
+  execute: aiExecute,
+  state: aiState,
+  onEvent: ({ kind, text }) => {
+    chatMsg(kind, text);
+    if (kind === "tool") addLog(`<span class="ai">✦ Kazoo: ${esc(text)}</span>`);
+    if (kind === "assistant") caption(`<span class="you">${esc(lastHeard)}</span>${esc(text)}`);
+  },
+});
+$("chatForm").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("chatInput").value.trim();
+  if (!text) return;
+  $("chatInput").value = "";
+  lastHeard = `“${text}”`;
+  assistant.ask(text);
+};
+
+// Push-to-talk with Chrome's speech recognition.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function toggleTalk() {
+  if (!SR) { caption("Speech recognition isn't available in this browser (use Chrome or Edge).", 4000); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR();
+  rec.lang = "en-US";
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  $("talk").classList.add("listening");
+  $("talk").textContent = "🎤 Listening…";
+  caption(`<span class="you">listening…</span>`, 0);
+  let finalText = "";
+  rec.onresult = (e) => {
+    const r = [...e.results].map((x) => x[0].transcript).join(" ");
+    if (e.results[e.results.length - 1].isFinal) finalText = r;
+    caption(`<span class="you">“${esc(r)}”</span>`, 0);
+  };
+  rec.onerror = (e) => caption(e.error === "not-allowed" ? "Microphone is blocked: allow it in the address bar." : `Didn't catch that (${e.error}).`, 3000);
+  rec.onend = () => {
+    rec = null;
+    $("talk").classList.remove("listening");
+    $("talk").textContent = "🎤 Talk";
+    if (finalText.trim()) { lastHeard = `“${finalText.trim()}”`; assistant.ask(finalText.trim()); }
+    else if ($("caption").textContent.includes("listening")) $("caption").classList.remove("show");
+  };
+  rec.start();
+}
+$("talk").onclick = toggleTalk;
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || recording) return;
+  if (e.key.toLowerCase() === "v" && !e.repeat) toggleTalk();
+});
 
 await loadSets();
 renderSetPicker();

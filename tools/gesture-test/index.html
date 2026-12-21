@@ -14,6 +14,7 @@
   <label>Key <select id="tonic"></select><select id="mode"><option>major</option><option>minor</option></select></label>
   <span class="kbd" id="setLabel"></span>
   <span class="grow"></span>
+  <button id="talk" title="Talk to Kazoo, the AI bandmate (key: V)">🎤 Talk</button>
   <button id="panic" class="danger" title="Esc: stop every note">Panic</button>
   <button id="openSettings">⚙ Settings</button>
 </header>
@@ -29,6 +30,7 @@
       <div class="now"><div class="chord" id="chordLabel">—</div><div class="sub" id="chordSub">silent</div><div class="next" id="nextLabel"></div><div class="knobs" id="knobs"></div></div>
       <div class="beats" id="beats"><span></span><span></span><span></span><span></span></div>
       <div class="alert" id="alert"></div>
+      <div class="caption" id="caption"></div>
       <div class="guide" id="guide">
         <div class="step" id="gStep"></div>
         <div class="title" id="gTitle"></div>
@@ -77,6 +79,12 @@
       <p class="status">While you hold a chord sign, <b>raising</b> it and <b>tilting</b> it turn two knobs (choose which in Settings). Drop your hand and they stay put; show the sign again to move them from there.</p>
     </div>
 
+    <div class="card chat" id="chatCard">
+      <h2 style="margin:0">Kazoo, the AI bandmate</h2>
+      <div class="msgs" id="chatMsgs"><div class="m">Tell me what to play or what to change, e.g. "bring in the congas", "go to the four chord", "make tilt control space", "shorter hold time". Press 🎤 Talk (or V) to say it.</div></div>
+      <form id="chatForm"><input type="text" id="chatInput" placeholder="Type a command or a settings change…" autocomplete="off" /><button>Send</button></form>
+    </div>
+
     <div class="card">
       <div class="row" style="margin-bottom:4px"><h2 style="margin:0">MIDI out</h2><span><label><input type="checkbox" id="showIntents" checked /> show actions</label> <button id="clearLog" class="small">Clear</button></span></div>
       <div class="legend"><span class="r-pad">ch1 pad</span><span class="r-keys">ch2 keys</span><span class="r-bass">ch3 bass</span><span class="r-drone">ch4 drone</span><span class="r-rbass">ch5/6/10 rhythms</span><span class="r-control">ch16 control</span></div>
@@ -113,6 +121,12 @@
   <div class="opt"><span>Using</span><select id="signSet"></select></div>
   <div class="opt"><span></span><span><button id="newSet" class="small">New set (copy)</button> <button id="renameSet" class="small">Rename</button> <button id="deleteSet" class="small">Delete</button></span></div>
   <p class="hint">The <b>Main</b> set is used by default, and signs should mean the same thing everywhere. Make another set only if you really need one; it starts as a copy of the current set.</p>
+
+  <h3>AI bandmate (Kazoo)</h3>
+  <div class="opt"><span>OpenRouter API key</span><input type="password" id="aiKey" placeholder="sk-or-…" autocomplete="off" style="width:200px" /></div>
+  <div class="opt"><span>Model</span><select id="aiModel"></select></div>
+  <p class="hint">Simple commands (stop, louder, chord four, bring in the shaker, tempo 100…) work without a key and never leave this computer. Anything else is sent as text to OpenRouter. The key is stored only in this browser. Haiku costs well under a cent per request; the app allows at most one request every 2 seconds and 300 per session. Set a spending limit on the key at openrouter.ai as well.</p>
+  <p class="hint">🎤 Talk uses Chrome's built-in speech recognition, which sends the audio to Google to transcribe. The fully local "Kazoo" wake word is planned in docs/kazoo-voice-plan.md.</p>
 
   <h3>MIDI</h3>
   <div class="opt"><span>Send MIDI to</span><select id="midiOut"><option value="">nothing (browser sound only)</option></select></div>
