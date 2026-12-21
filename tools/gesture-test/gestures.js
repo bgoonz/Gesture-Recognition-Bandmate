@@ -7,9 +7,11 @@
  * A missing hand never fires anything: dropping your hand keeps the chord going.
  */
 export class GestureGate {
-  constructor({ dwellMs = 250, cooldownMs = 350 } = {}) {
+  constructor({ dwellMs = 200, cooldownMs = 350, releaseMs = 300 } = {}) {
     this.dwellMs = dwellMs;
     this.cooldownMs = cooldownMs;
+    this.releaseMs = releaseMs; // the hand must leave a sign this long before it can fire again (F5)
+    this.nullSince = null;
     this.candidate = null;
     this.since = 0;
     this.lastFired = null;
@@ -23,10 +25,13 @@ export class GestureGate {
       this.since = now;
     }
     if (sign === null) {
-      // Hand left the frame: allow the same sign to fire again when it comes back.
-      this.lastFired = null;
+      // No sign: once that lasts releaseMs, the same sign may fire again when it comes back.
+      // (A short blip, e.g. one blurred frame, doesn't count as leaving.)
+      this.nullSince ??= now;
+      if (now - this.nullSince >= this.releaseMs) this.lastFired = null;
       return { fired: null, candidate: null, progress: 0 };
     }
+    this.nullSince = null;
     const held = now - this.since;
     const progress = Math.min(1, held / this.dwellMs);
     if (held >= this.dwellMs && sign !== this.lastFired && now - this.lastFiredAt >= this.cooldownMs) {
@@ -57,5 +62,36 @@ export function describeIntent(intent) {
       return "nothing (rest)";
     default:
       return intent.type;
+  }
+}
+
+/**
+ * F4 stillness check: how fast each hand is moving, in palm lengths per second.
+ * Drumming hands move fast; a hand showing a sign pauses. Hands are matched to the
+ * previous frame by position.
+ */
+export class MotionMeter {
+  constructor() {
+    this.prev = []; // [{ x, y, palm, speed }]
+    this.prevT = 0;
+  }
+
+  /** @param {{lm:object[], palm:number}[]} hands  @returns {number[]} smoothed speed per hand */
+  update(hands, now) {
+    const dt = Math.max(0.001, (now - this.prevT) / 1000);
+    const cur = hands.map((h) => {
+      const x = h.lm[9].x, y = h.lm[9].y;
+      let best = null, bestD = Infinity;
+      for (const p of this.prev) {
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      const raw = best && dt < 0.5 ? bestD / (h.palm || 0.1) / dt : 0;
+      const speed = best ? best.speed * 0.5 + raw * 0.5 : raw;
+      return { x, y, palm: h.palm, speed };
+    });
+    this.prev = cur;
+    this.prevT = now;
+    return cur.map((c) => c.speed);
   }
 }

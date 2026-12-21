@@ -1,0 +1,621 @@
+// Bandmate first version: camera -> hand signs you taught -> actions -> MIDI.
+// Layers (each in its own file, no DOM outside this one):
+//   classifier.js  per-hand features + nearest-neighbour matching with automatic limits
+//   gestures.js    hold/fire-once gate, motion meter, intent labels
+//   intents.js     what a sign can do
+//   ../ableton-bridge/abletonMidi.js   intents -> MIDI (the Ableton contract)
+//   synthOutput.js the in-browser synth, a fake MIDI port
+import { GestureRecognizer, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
+import { AbletonMidiEngine, CONTRACT } from "../ableton-bridge/abletonMidi.js";
+import { TONICS, noteName, diatonicChord } from "../ableton-bridge/theory.js";
+import { BrowserSynthOutput } from "./synthOutput.js";
+import { InternalClock } from "./internalClock.js";
+import { GestureGate, MotionMeter, describeIntent } from "./gestures.js";
+import { frameHands, SignClassifier, sampleCount, REST_ID } from "./classifier.js";
+import { INTENT_CHOICES, intentIndex, sameIntent, isContinuous } from "./intents.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ROLE_BY_CH = Object.fromEntries(Object.entries(CONTRACT.channels).map(([r, c]) => [c - 1, r]));
+
+// ================= settings (saved) =================
+const SETTINGS_KEY = "bandmate.settings.v1";
+const DEFAULTS = { tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false, dwell: 200, strict: 1, motion: 3, midiOut: "" };
+const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
+const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+const gate = new GestureGate({ dwellMs: settings.dwell, cooldownMs: 300, releaseMs: 300 });
+const motion = new MotionMeter();
+
+// ================= MIDI log =================
+const logEl = $("log");
+const t0 = performance.now();
+const stamp = () => ((performance.now() - t0) / 1000).toFixed(2).padStart(7);
+function addLog(html) {
+  const div = document.createElement("div");
+  div.innerHTML = `<span class="t">${stamp()}</span>  ${html}`;
+  logEl.prepend(div);
+  while (logEl.childElementCount > 400) logEl.lastChild.remove();
+}
+const info = (t) => addLog(`<span class="info">${esc(t)}</span>`);
+function decode(bytes) {
+  const [s, d1, d2] = bytes;
+  const type = s & 0xf0, ch = (s & 0x0f) + 1, role = ROLE_BY_CH[ch - 1] ?? "?";
+  const nn = (n) => `${noteName(n).padEnd(4)}(${String(n).padStart(3)})`;
+  const chs = `ch${String(ch).padEnd(2)}`;
+  if (type === 0x90 && d2 > 0) {
+    if (role === "control") {
+      const what = d1 === CONTRACT.stopAllNote ? "Stop All Clips" : d1 >= CONTRACT.sceneNoteBase && d1 < CONTRACT.sceneNoteBase + CONTRACT.sceneCount ? `launch scene ${d1 - CONTRACT.sceneNoteBase + 1}` : "";
+      return { role, text: `Note On  ${chs} ${String(d1).padStart(3)}       vel ${d2}  ${what}` };
+    }
+    return { role, text: `Note On  ${chs} ${nn(d1)} vel ${d2}` };
+  }
+  if (type === 0x80 || type === 0x90) return { role, text: `Note Off ${chs} ${role === "control" ? String(d1).padStart(3) : nn(d1)}` };
+  if (type === 0xb0) return { role, text: `CC       ${chs} #${d1} = ${d2}${d1 === 123 ? "  All Notes Off" : d1 >= 20 && d1 <= 23 ? `  macro ${d1 - 19}` : ""}` };
+  return { role, text: `status ${s}` };
+}
+const hex = (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+
+// ================= outputs =================
+// The engine talks to ONE output. This fan-out sends the same bytes to the browser synth,
+// the chosen MIDI port (the "Bandmate" virtual port -> Ableton), and the log.
+const synth = new BrowserSynthOutput({ onEvent: info });
+let midiPort = null;
+let quietPanic = false;
+const fanOut = {
+  send(bytes) {
+    synth.send(bytes);
+    if (midiPort) { try { midiPort.send(bytes); } catch (e) { setStatus(`MIDI send failed: ${e.message}`, true); } }
+    if (quietPanic && (bytes[0] & 0xf0) === 0xb0 && bytes[1] === 123) return; // panic CCs: don't flood the log
+    const { role, text } = decode(bytes);
+    addLog(`<span class="hex">${hex(bytes).padEnd(9)}</span> <span class="r-${role}">${text}</span>`);
+  },
+};
+
+const clock = new InternalClock({ bpm: settings.bpm, onBeat });
+// Every quantized change goes through clock.schedule; wrap it so the "next" display clears when it lands.
+const rawSchedule = clock.schedule.bind(clock);
+clock.schedule = (fn, q) => rawSchedule(() => { fn(); nextText = ""; renderNow(); }, q);
+const engine = new AbletonMidiEngine({ output: fanOut, clock, log: () => {} });
+engine.quantize = settings.quant;
+engine.sevenths = settings.sevenths;
+engine.setKey(settings.tonic, settings.mode);
+let droneIsOn = false;
+let nextText = "";
+
+// ================= intents =================
+function runIntent(intent, source) {
+  if (!intent || intent.type === "NONE") return;
+  if ($("showIntents").checked) addLog(`<span class="intent">● ${esc(source)} → ${esc(describeIntent(intent))}</span>`);
+  const quantized = engine.quantize !== "none";
+  switch (intent.type) {
+    case "SET_CHORD": {
+      if (quantized) nextText = `next: ${diatonicChord(engine.key.tonic, engine.key.mode, intent.degree, { sevenths: engine.sevenths }).name}`;
+      engine.setChord(intent.degree);
+      break;
+    }
+    case "CHORD_OFF": if (quantized) nextText = "next: chord off"; engine.chordOff(); break;
+    case "DRONE_TOGGLE": if (quantized) nextText = `next: drone ${droneIsOn ? "off" : "on"}`; droneIsOn ? engine.droneOff() : engine.droneOn(); droneIsOn = !droneIsOn; break;
+    case "SET_SCENE": engine.launchScene(intent.scene); break;
+    case "STOP_ALL": quietPanic = true; engine.stopAll(); quietPanic = false; droneIsOn = false; nextText = ""; clock.pending = []; break;
+  }
+  renderNow();
+}
+
+function renderNow() {
+  const c = engine.currentChord;
+  $("chordLabel").textContent = c ? c.name : "—";
+  const parts = [];
+  if (c) parts.push(`${c.numeral} in ${engine.key.tonic} ${engine.key.mode}`);
+  if (droneIsOn) parts.push("drone");
+  $("chordSub").textContent = parts.join(" · ") || "silent";
+  $("nextLabel").textContent = nextText;
+}
+
+function midiSummary(intent) {
+  switch (intent.type) {
+    case "SET_CHORD": return `${diatonicChord(engine.key.tonic, engine.key.mode, intent.degree, { sevenths: engine.sevenths }).name}: ch1+2+3`;
+    case "CHORD_OFF": return "note offs ch1–3";
+    case "DRONE_TOGGLE": return "ch4 root+5th+8ve";
+    case "SET_SCENE": return `ch16 note ${CONTRACT.sceneNoteBase + intent.scene - 1}`;
+    case "STOP_ALL": return "ch16 note 48 + CC123";
+  }
+  return "";
+}
+
+// ================= signs (training data) =================
+const SIGNS_KEY = "bandmate.signs.v3";
+const classifier = new SignClassifier({ strictness: settings.strict });
+function loadSigns() {
+  try {
+    const saved = localStorage.getItem(SIGNS_KEY);
+    if (saved) classifier.load(JSON.parse(saved));
+    else {
+      const old = localStorage.getItem("bandmate.signs.v1");
+      if (old) {
+        classifier.load(JSON.parse(old));
+        info("Hand tracking changed (signs now work at any tilt, with either hand), so your old signs kept their names and actions but need recording again.");
+      }
+    }
+  } catch (e) { console.warn("could not load saved signs", e); }
+  if (!classifier.signs.some((s) => s.id === REST_ID)) {
+    classifier.signs.unshift({ id: REST_ID, name: "Just playing", intent: { type: "NONE" }, variants: [{ id: "v1", samples: [] }] });
+  }
+}
+loadSigns();
+const saveSigns = () => { classifier.changed(); try { localStorage.setItem(SIGNS_KEY, JSON.stringify(classifier.toJSON())); } catch (e) { setStatus(`Could not save signs: ${e.message}`, true); } };
+const restSign = () => classifier.signs.find((s) => s.id === REST_ID);
+const userSigns = () => classifier.signs.filter((s) => s.id !== REST_ID);
+const trained = () => userSigns().filter((s) => sampleCount(s) > 0);
+const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const shapeName = (i) => (i === 0 ? "Main shape" : `Synonym ${i}`);
+let selectedId = null;
+
+INTENT_CHOICES.forEach((c, i) => $("edIntent").append(new Option(c.label, i)));
+
+function renderSigns() {
+  const tb = $("signList");
+  tb.innerHTML = "";
+  for (const s of classifier.signs) {
+    const isRest = s.id === REST_ID;
+    const tr = document.createElement("tr");
+    tr.dataset.id = s.id;
+    tr.className = (s.id === selectedId ? "sel " : "") + (isRest ? "rest" : "");
+    const n = sampleCount(s), shapes = s.variants.filter((v) => v.samples.length).length;
+    const shapesText = n ? (isRest ? `${n} samples` : `${shapes} shape${shapes === 1 ? "" : "s"} · ${n} samples`) : `<span style='color:var(--${isRest ? "warn" : "bad"})'>${isRest ? "record first!" : "record!"}</span>`;
+    tr.innerHTML = `<td>${esc(s.name)}</td><td>${isRest ? "never triggers" : esc(describeIntent(s.intent))}</td><td class="kbd">${shapesText}</td><td>${isRest ? "" : `<button class="small" title="Teach another hand shape that means the same thing">+ synonym</button>`}</td>`;
+    tr.onclick = () => { selectedId = s.id; renderSigns(); };
+    tr.querySelector("button")?.addEventListener("click", (e) => { e.stopPropagation(); selectedId = s.id; addVariant(s); });
+    tb.appendChild(tr);
+  }
+  const sel = current();
+  $("editor").hidden = !sel;
+  if (sel) {
+    const isRest = sel.id === REST_ID;
+    $("edName").disabled = isRest;
+    if (document.activeElement !== $("edName")) $("edName").value = sel.name;
+    $("edIntentRow").hidden = isRest;
+    $("edButtons").hidden = isRest;
+    $("edIntent").value = String(intentIndex(sel.intent));
+    renderVariants(sel);
+  }
+  renderBindings();
+  renderCheat();
+}
+
+$("newSign").onclick = () => {
+  const n = userSigns().length + 1;
+  const used = new Set(userSigns().map((s) => JSON.stringify(s.intent)));
+  const firstFree = INTENT_CHOICES.find((c) => !used.has(JSON.stringify(c.intent))) ?? INTENT_CHOICES[0];
+  const sign = { id: newId("s"), name: `Sign ${n}`, intent: firstFree.intent, variants: [{ id: newId("v"), samples: [] }] };
+  classifier.signs.push(sign);
+  selectedId = sign.id;
+  saveSigns(); renderSigns();
+  $("edName").focus(); $("edName").select();
+};
+$("edName").oninput = () => { const s = current(); if (s) { s.name = $("edName").value || "Unnamed"; saveSigns(); renderSigns(); } };
+$("edIntent").onchange = () => { const s = current(); if (s) { s.intent = INTENT_CHOICES[Number($("edIntent").value)].intent; saveSigns(); renderSigns(); } };
+$("edDelete").onclick = () => {
+  const s = current();
+  if (s && confirm(`Delete the sign "${s.name}"?`)) { classifier.signs = classifier.signs.filter((x) => x !== s); selectedId = null; saveSigns(); renderSigns(); }
+};
+$("edAddVariant").onclick = () => { const s = current(); if (s) addVariant(s); };
+function current() { return classifier.signs.find((s) => s.id === selectedId); }
+
+function renderVariants(sign) {
+  const box = $("edVariants");
+  box.innerHTML = "";
+  const isRest = sign.id === REST_ID;
+  sign.variants.forEach((v, i) => {
+    const row = document.createElement("div");
+    row.className = "variant";
+    row.innerHTML = `<span class="vname">${isRest ? "Normal playing" : shapeName(i)}</span><span class="kbd">${v.samples.length} samples</span><span class="spacer"></span>`;
+    const rec = Object.assign(document.createElement("button"), { className: "rec small", textContent: v.samples.length ? "● Record more" : "● Record" });
+    rec.disabled = !!recording;
+    rec.onclick = () => startRecording(sign, v);
+    row.append(rec);
+    if (v.samples.length) {
+      const clr = Object.assign(document.createElement("button"), { className: "small", textContent: "Clear" });
+      clr.onclick = () => { if (confirm(`Clear these ${v.samples.length} samples?`)) { v.samples = []; saveSigns(); renderSigns(); } };
+      row.append(clr);
+    }
+    if (sign.variants.length > 1) {
+      const del = Object.assign(document.createElement("button"), { className: "small", textContent: "✕", title: "Remove this shape" });
+      del.onclick = () => { if (!v.samples.length || confirm(`Remove ${shapeName(i)} of "${sign.name}"?`)) { sign.variants = sign.variants.filter((x) => x !== v); saveSigns(); renderSigns(); } };
+      row.append(del);
+    }
+    box.append(row);
+  });
+}
+
+/** A synonym: a new hand shape for the same sign. Records it right away. */
+function addVariant(sign) {
+  const empty = sign.variants.find((v) => !v.samples.length);
+  const v = empty ?? { id: newId("v"), samples: [] };
+  if (!empty) sign.variants.push(v);
+  saveSigns(); renderSigns();
+  startRecording(sign, v);
+}
+
+$("exportSigns").onclick = () => {
+  const blob = new Blob([JSON.stringify(classifier.toJSON())], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "bandmate-signs.json" });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$("importSigns").onclick = () => $("importFile").click();
+$("importFile").onchange = async () => {
+  const f = $("importFile").files[0];
+  if (!f) return;
+  try {
+    const r = classifier.load(JSON.parse(await f.text()));
+    loadRestIfMissing(); selectedId = null; saveSigns(); renderSigns();
+    info(`loaded ${userSigns().length} signs from ${f.name}${r.reRecord ? " (old format: names and actions only, please record them again)" : ""}`);
+  } catch (e) { setStatus(`Could not load ${f.name}: ${e.message}`, true); }
+  $("importFile").value = "";
+};
+function loadRestIfMissing() {
+  if (!restSign()) classifier.signs.unshift({ id: REST_ID, name: "Just playing", intent: { type: "NONE" }, variants: [{ id: "v1", samples: [] }] });
+}
+
+// ================= guided recording (A2b) =================
+// Prompts over the video walk through phases. Each phase: a short "get ready" countdown,
+// then capture. Captured samples are only kept if the recording isn't cancelled.
+let recording = null;
+
+function phasesFor(sign) {
+  if (sign.id === REST_ID) {
+    return [{ title: "Play normally", sub: "Drum, rest your hands, reach for the cymbals, hold your sticks. Don't make any of your signs.", ms: 30000, ready: 4000 }];
+  }
+  const phases = [{ title: `Hold "${sign.name}" steady`, sub: "Keep it in view, the way you'd show it while playing.", ms: 3000, ready: 3000 }];
+  if (isContinuous(sign.intent)) {
+    phases.push({ title: "Now tilt it left and right", sub: "Slowly rock your hand like a dial. (Later, tilt can control a knob such as brightness.)", ms: 4000 });
+    phases.push({ title: "Now raise and lower it", sub: "Move it slowly up and down. (Later, height can control intensity.)", ms: 4000 });
+  } else {
+    phases.push({ title: "Now tilt it and move it around a little", sub: "Small changes, so it's recognized even when it's not perfect.", ms: 4000 });
+  }
+  phases.push({ title: "Now hold it with a stick in your hand", sub: "If you'll show it while holding a stick. Otherwise press Skip.", ms: 4000, skippable: true });
+  return phases;
+}
+
+function startRecording(sign, variant) {
+  if (recording) return;
+  if (!recognizer || !video.srcObject) { setStatus("Start the camera first (button at the top), then record.", true); return; }
+  if (mode !== "train") setMode("train");
+  const phases = phasesFor(sign);
+  recording = { sign, variant, phases, i: 0, stage: "ready", until: performance.now() + (phases[0].ready ?? 2000), buffer: [], lastAt: 0, rest: sign.id === REST_ID };
+  renderSigns();
+  $("guide").classList.add("show");
+}
+
+function finishRecording(keep) {
+  const r = recording;
+  recording = null;
+  $("guide").className = "guide";
+  $("stage").classList.remove("recording");
+  if (keep && r.buffer.length) {
+    r.variant.samples.push(...r.buffer);
+    saveSigns();
+    info(`recorded ${r.buffer.length} samples for "${r.sign.name}"${r.buffer.length < 15 ? " (few: was your hand in view?)" : ""}`);
+  } else if (!keep) info(`recording of "${r.sign.name}" cancelled`);
+  renderSigns();
+}
+
+function nextPhase() {
+  const r = recording;
+  if (!r) return;
+  r.i++;
+  if (r.i >= r.phases.length) return finishRecording(true);
+  r.stage = "ready";
+  r.until = performance.now() + (r.phases[r.i].ready ?? 2000);
+}
+
+$("gSkip").onclick = () => nextPhase();
+$("gCancel").onclick = () => recording && finishRecording(false);
+
+function recordingTick(now, hands) {
+  const r = recording;
+  const ph = r.phases[r.i];
+  const g = $("guide");
+  $("gStep").textContent = `${r.sign.id === REST_ID ? "Just playing" : r.sign.name} · step ${r.i + 1} of ${r.phases.length}`;
+  $("gTitle").textContent = ph.title;
+  $("gSub").textContent = ph.sub;
+  $("gSkip").hidden = !ph.skippable && r.phases.length === 1;
+  if (r.stage === "ready") {
+    const left = Math.ceil((r.until - now) / 1000);
+    g.className = "guide show";
+    $("gCount").textContent = `Get ready… ${left}`;
+    $("gBar").style.width = "0%";
+    if (now >= r.until) { r.stage = "capture"; r.start = now; r.until = now + ph.ms; }
+    return;
+  }
+  g.className = "guide show capture";
+  $("stage").classList.add("recording");
+  // ~12 samples a second. Signs: the highest hand (the one showing the sign). Rest: every hand.
+  if (hands.length && now - r.lastAt > 80) {
+    if (r.rest) hands.forEach((h) => r.buffer.push(h.feature));
+    else r.buffer.push(hands.reduce((a, b) => (b.pose.height > a.pose.height ? b : a)).feature);
+    r.lastAt = now;
+  }
+  $("gBar").style.width = `${Math.min(100, ((now - r.start) / ph.ms) * 100)}%`;
+  $("gCount").textContent = `● recording · ${r.buffer.length} samples${hands.length ? "" : " · no hand in view!"}`;
+  if (now >= r.until) nextPhase();
+}
+
+// ================= mode =================
+let mode = "play";
+function setMode(m) {
+  mode = m;
+  $("modeTrain").classList.toggle("on", m === "train");
+  $("modePlay").classList.toggle("on", m === "play");
+  $("trainCard").hidden = m !== "train";
+  $("playCard").hidden = m !== "play";
+  $("stage").classList.toggle("train", m === "train");
+  gate.lastFired = null;
+  renderBindings();
+}
+$("modeTrain").onclick = () => setMode("train");
+$("modePlay").onclick = () => { if (recording) finishRecording(false); setMode("play"); };
+
+// ================= play table, pads, cheat sheet =================
+function renderBindings() {
+  const tb = $("bindings");
+  tb.innerHTML = "";
+  const t = trained();
+  $("playTitle").textContent = t.length ? `Play: your ${t.length} sign${t.length === 1 ? "" : "s"}` : "Play: no signs yet";
+  for (const s of t) {
+    const tr = document.createElement("tr");
+    tr.dataset.sign = s.id;
+    tr.innerHTML = `<td>${esc(s.name)}</td><td>${esc(describeIntent(s.intent))}</td><td class="kbd">${esc(midiSummary(s.intent))}</td>`;
+    tb.appendChild(tr);
+  }
+  if (!t.length) tb.innerHTML = `<tr><td colspan="3">Nothing to play yet. Go to <b>① Train</b> and teach a sign first.</td></tr>`;
+  if (t.length && !sampleCount(restSign())) tb.insertAdjacentHTML("beforeend", `<tr><td colspan="3" class="kbd" style="color:var(--warn)">Tip: record "Just playing" in Train so drumming never triggers a sign.</td></tr>`);
+  const pads = $("pads");
+  pads.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const ch = diatonicChord(engine.key.tonic, engine.key.mode, i, { sevenths: engine.sevenths });
+    const b = document.createElement("button");
+    b.innerHTML = `${ch.numeral}<br><span class="kbd">${ch.name}</span>`;
+    b.onclick = () => runIntent({ type: "SET_CHORD", degree: i }, `button ${ch.numeral}`);
+    pads.appendChild(b);
+  }
+  [["chord off", { type: "CHORD_OFF" }], ["drone", { type: "DRONE_TOGGLE" }], ["stop all", { type: "STOP_ALL" }]].forEach(([l, it]) => {
+    const b = document.createElement("button"); b.textContent = l; b.onclick = () => runIntent(it, "button"); pads.appendChild(b);
+  });
+}
+
+// C4: small skeleton drawings of each sign (from a training sample, not a photo).
+function drawSkeleton(canvas, feature) {
+  const ctx = canvas.getContext("2d");
+  const W = (canvas.width = 128), H = (canvas.height = 128);
+  ctx.clearRect(0, 0, W, H);
+  const pts = [];
+  for (let i = 0; i < 21; i++) pts.push([-feature[i * 3], feature[i * 3 + 1]]); // mirror to the performer's view
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const sc = (W - 20) / Math.max(maxX - minX, maxY - minY, 0.01);
+  const ox = (W - (maxX - minX) * sc) / 2, oy = (H - (maxY - minY) * sc) / 2;
+  const P = (p) => [ox + (p[0] - minX) * sc, oy + (p[1] - minY) * sc];
+  ctx.strokeStyle = "#7cc4ff"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  for (const { start, end } of GestureRecognizer.HAND_CONNECTIONS) {
+    const a = P(pts[start]), b = P(pts[end]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  ctx.fillStyle = "#6fdc8c";
+  for (const p of pts) { const q = P(p); ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, Math.PI * 2); ctx.fill(); }
+}
+function renderCheat() {
+  const box = $("cheatItems");
+  box.innerHTML = "";
+  const t = trained();
+  $("cheat").hidden = !t.length;
+  for (const s of t) {
+    for (const v of s.variants.filter((v) => v.samples.length)) {
+      const item = document.createElement("div");
+      item.className = "item";
+      item.dataset.sign = s.id;
+      const c = document.createElement("canvas");
+      drawSkeleton(c, v.samples[Math.floor(v.samples.length / 6)]); // an early, steady sample
+      item.append(c);
+      item.insertAdjacentHTML("beforeend", `<b>${esc(s.name)}</b><span>${esc(describeIntent(s.intent))}</span>`);
+      box.append(item);
+    }
+  }
+}
+
+function highlight(candidate, fired) {
+  for (const tr of $("bindings").querySelectorAll("tr[data-sign]")) {
+    tr.classList.toggle("hot", tr.dataset.sign === fired);
+    tr.classList.toggle("cand", tr.dataset.sign === candidate && tr.dataset.sign !== fired);
+  }
+  for (const el of $("cheatItems").children) el.classList.toggle("hot", el.dataset.sign === fired);
+  for (const tr of $("signList").querySelectorAll("tr[data-id]")) tr.classList.toggle("cand", tr.dataset.id === candidate && tr.dataset.id !== selectedId);
+}
+
+let checkTimer = null;
+function flashCheck() {
+  $("check").classList.add("show");
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(() => $("check").classList.remove("show"), 650);
+}
+
+// ================= settings drawer =================
+$("openSettings").onclick = () => ($("settings").hidden = false);
+$("closeSettings").onclick = () => ($("settings").hidden = true);
+TONICS.forEach((t) => $("tonic").append(new Option(t, t)));
+$("tonic").value = settings.tonic; $("mode").value = settings.mode;
+$("tonic").onchange = $("mode").onchange = () => {
+  settings.tonic = $("tonic").value; settings.mode = $("mode").value; saveSettings();
+  engine.setKey(settings.tonic, settings.mode); renderBindings();
+};
+function bind(id, key, apply, parse = (v) => v) {
+  const el = $(id);
+  if (el.type === "checkbox") el.checked = settings[key]; else el.value = settings[key];
+  el.onchange = el.oninput = () => {
+    settings[key] = el.type === "checkbox" ? el.checked : parse(el.value);
+    saveSettings(); apply?.(settings[key]);
+  };
+  apply?.(settings[key]);
+}
+bind("sevenths", "sevenths", (v) => { engine.sevenths = v; renderBindings(); });
+bind("quant", "quant", (v) => { engine.quantize = v; });
+bind("bpm", "bpm", (v) => clock.setBpm(Math.max(40, Math.min(220, v || 90))), Number);
+bind("metro", "metro");
+bind("mute", "mute", (v) => synth.setMuted(v));
+bind("dwell", "dwell", (v) => { gate.dwellMs = Math.max(0, v || 0); }, Number);
+bind("strict", "strict", (v) => { classifier.strictness = v; $("strictVal").textContent = Number(v).toFixed(1); }, Number);
+bind("motion", "motion", null, Number);
+$("panic").onclick = () => runIntent({ type: "STOP_ALL" }, "Panic");
+$("clearLog").onclick = () => (logEl.innerHTML = "");
+
+function onBeat(b) {
+  const i = b % clock.beatsPerBar;
+  [...$("beats").children].forEach((s, k) => { s.classList.toggle("on", k === i); s.classList.toggle("one", k === 0); });
+  if (settings.metro) synth.metronome(i === 0);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (recording) {
+    if (e.key === "Escape") finishRecording(false);
+    else if (e.key.toLowerCase() === "s") nextPhase();
+    return;
+  }
+  if (e.key >= "1" && e.key <= "7") runIntent({ type: "SET_CHORD", degree: Number(e.key) - 1 }, `key ${e.key}`);
+  else if (e.key === "0") runIntent({ type: "CHORD_OFF" }, "key 0");
+  else if (e.key.toLowerCase() === "d") runIntent({ type: "DRONE_TOGGLE" }, "key D");
+  else if (e.key === "Escape") runIntent({ type: "STOP_ALL" }, "Esc");
+});
+
+function setStatus(text, err = false) { const s = $("status"); s.textContent = text; s.classList.toggle("err", err); }
+
+// ================= Web MIDI (the path to Ableton) =================
+async function setupMidi() {
+  if (!navigator.requestMIDIAccess) { $("midiOut").disabled = true; return; }
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const fill = () => {
+      const sel = $("midiOut");
+      sel.length = 1;
+      for (const out of access.outputs.values()) sel.append(new Option(out.name, out.id));
+      // Re-pick the saved port by name, so it comes back after a replug or restart.
+      const saved = [...access.outputs.values()].find((o) => o.name === settings.midiOut);
+      sel.value = saved ? saved.id : "";
+      midiPort = saved ?? null;
+    };
+    fill();
+    access.onstatechange = fill;
+    $("midiOut").onchange = () => {
+      quietPanic = true; engine.panic(); quietPanic = false; droneIsOn = false; // release notes on the old port
+      midiPort = $("midiOut").value ? access.outputs.get($("midiOut").value) : null;
+      settings.midiOut = midiPort?.name ?? ""; saveSettings();
+      info(`MIDI out → ${midiPort ? midiPort.name : "none"}`);
+      renderNow();
+    };
+  } catch { $("midiOut").disabled = true; }
+}
+
+// ================= camera + MediaPipe =================
+let recognizer, drawer, lastVideoTime = -1;
+const video = $("video"), canvas = $("overlay"), ctx2d = canvas.getContext("2d");
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  try {
+    setStatus("Starting sound (loading piano samples)…");
+    if (!synth.ready) { await synth.start(); synth.setMuted(settings.mute); clock.start(); setupMidi(); }
+    if (!recognizer) {
+      setStatus("Loading the hand model…");
+      const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
+      const opts = (delegate) => ({
+        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task", delegate },
+        runningMode: "VIDEO", numHands: 2,
+        minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.5,
+      });
+      try { recognizer = await GestureRecognizer.createFromOptions(fileset, opts("GPU")); }
+      catch { recognizer = await GestureRecognizer.createFromOptions(fileset, opts("CPU")); }
+    }
+    setStatus("Asking for the camera…");
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    $("placeholder")?.remove();
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    $("start").textContent = "Running";
+    setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${synth.keysKind}.`);
+    drawer = new DrawingUtils(ctx2d);
+    if (!sampleCount(restSign())) { setMode("train"); selectedId = REST_ID; renderSigns(); }
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e);
+    setStatus(`Could not start: ${e.message}. ${e.name === "NotAllowedError" ? "Allow the camera (icon in the address bar) and press Start again. " : ""}${synth.ready ? "Sound works: try the test buttons." : ""}`, true);
+    $("start").disabled = false;
+  }
+};
+
+/** F1/F2/F4: which sign (if any) is being shown this frame. Each hand is judged on its own. */
+function recognize(hands, speeds) {
+  let best = null, anyRest = false, anyMoving = false, closest = null;
+  hands.forEach((h, i) => {
+    if (speeds[i] > settings.motion) { anyMoving = true; return; }
+    const c = classifier.classify(h.feature);
+    if (!closest || c.distance / (c.limit || 1) < closest.distance / (closest.limit || 1)) closest = c;
+    if (c.rest) anyRest = true;
+    if (c.sign && (!best || c.distance / c.limit < best.c.distance / best.c.limit)) best = { c, h };
+  });
+  return { best, anyRest, anyMoving, closest };
+}
+
+function loop() {
+  if (video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const now = performance.now();
+    const result = recognizer.recognizeForVideo(video, now);
+    draw(result);
+    const hands = frameHands(result, video.videoWidth / video.videoHeight);
+    const speeds = motion.update(hands, now);
+
+    if (recording) recordingTick(now, hands);
+
+    let key = null, name = hands.length ? "" : "no hand", detail = "";
+    if (hands.length && !trained().length) name = "hand (no signs taught yet)";
+    else if (hands.length) {
+      const r = recognize(hands, speeds);
+      if (r.best) {
+        const { c } = r.best;
+        key = c.sign.id;
+        name = c.sign.name + (c.variant > 0 ? ` (${shapeName(c.variant).toLowerCase()})` : "");
+        detail = describeIntent(c.sign.intent);
+      } else name = r.anyRest ? "just playing" : r.anyMoving ? "moving" : "?";
+      if (mode === "train" && r.closest?.best) detail = `closest: ${r.closest.best.name}, distance ${r.closest.distance.toFixed(2)} / limit ${r.closest.limit.toFixed(2)}`;
+    }
+
+    const g = gate.update(recording ? null : key, now);
+    $("signLabel").textContent = name;
+    $("mapsLabel").textContent = detail;
+    const bar = $("dwellBar");
+    bar.style.width = `${Math.round((key ? g.progress : 0) * 100)}%`;
+    bar.classList.toggle("full", !!key && g.progress >= 1);
+    highlight(g.candidate, gate.lastFired);
+
+    if (g.fired) {
+      const sign = classifier.signs.find((s) => s.id === g.fired);
+      flashCheck();
+      if (mode === "play" && sign) runIntent(sign.intent, sign.name);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+function draw(result) {
+  ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+  const color = recording?.stage === "capture" ? "rgba(255,90,90,.9)" : "rgba(124,196,255,.85)";
+  for (const lm of result.landmarks) {
+    drawer.drawConnectors(lm, GestureRecognizer.HAND_CONNECTIONS, { color, lineWidth: 4 });
+    drawer.drawLandmarks(lm, { color: "#6fdc8c", fillColor: "#0f1115", lineWidth: 2, radius: 4 });
+  }
+}
+
+setMode(trained().length ? "play" : "train");
+renderSigns();
+renderNow();
+info(`Every MIDI message the app sends, exactly as Ableton would get it on the "Bandmate" port. Newest on top.`);
