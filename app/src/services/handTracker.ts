@@ -1,6 +1,8 @@
 // MediaPipe hand landmarks. Files come from public/ (fetched at install, so it works offline
 // at a gig) and fall back to the CDN if they are missing.
-import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from "@mediapipe/tasks-vision";
+import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+import type { HandReading } from "../core/signs/features";
+import type { VisionService } from "./vision";
 
 const LOCAL_WASM = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 const CDN_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
@@ -15,7 +17,7 @@ async function reachable(url: string) {
   }
 }
 
-export class HandTracker {
+export class HandTracker implements VisionService {
   private landmarker: HandLandmarker | null = null;
 
   get ready() {
@@ -44,8 +46,9 @@ export class HandTracker {
     }
   }
 
-  detect(video: HTMLVideoElement, now: number): HandLandmarkerResult | null {
-    return this.landmarker?.detectForVideo(video, now) ?? null;
+  async detect(video: HTMLVideoElement, time: number): Promise<HandReading[]> {
+    const result = this.landmarker?.detectForVideo(video, time);
+    return (result?.landmarks ?? []).map((lm, i) => ({ lm, handedness: result?.handedness[i]?.[0]?.categoryName ?? "Right" }));
   }
 
   /** Drop the model after an error, so the next load() starts clean. */

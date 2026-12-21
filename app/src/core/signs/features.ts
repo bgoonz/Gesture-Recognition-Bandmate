@@ -12,9 +12,14 @@ export interface Pose {
   x: number;
 }
 
-export interface Hand {
+/** One hand in one camera frame, as plain data: what a hand tracker reports. */
+export interface HandReading {
   lm: Landmark[];
+  /** "Left" or "Right", as the camera sees it. */
   handedness: string;
+}
+
+export interface Hand extends HandReading {
   feature: Feature;
   pose: Pose;
   /** Palm length (wrist to middle knuckle) in image units, for speed. */
@@ -51,10 +56,13 @@ export function handFeature(lm: Landmark[], handedness: string, aspect = 1): Fea
   return out;
 }
 
-/** Per-hand info for one tracker result. */
-export function frameHands(result: { landmarks?: Landmark[][]; handedness?: { categoryName: string }[][] } | null, aspect = 1): Hand[] {
-  return (result?.landmarks ?? []).map((lm, i) => {
-    const handedness = result?.handedness?.[i]?.[0]?.categoryName ?? "Right";
-    return { lm, handedness, feature: handFeature(lm, handedness, aspect), pose: handPose(lm, aspect), palm: palmFrame(lm, aspect).scale };
-  });
+/** Per-hand info for one frame's readings. */
+export function frameHands(readings: HandReading[], aspect = 1): Hand[] {
+  return readings.map(({ lm, handedness }) => ({
+    lm,
+    handedness,
+    feature: handFeature(lm, handedness, aspect),
+    pose: handPose(lm, aspect),
+    palm: palmFrame(lm, aspect).scale,
+  }));
 }

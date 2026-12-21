@@ -1,7 +1,6 @@
 // The runtime that ties core logic to the browser: camera → hands → signs → intents → MIDI.
 // It owns everything real-time (frame loop, clocks, MIDI) outside React, and publishes what
 // the UI needs to the store. Components call its methods; nothing else writes the store.
-import type { HandLandmarkerResult } from "@mediapipe/tasks-vision";
 import { Assistant } from "../core/ai/assistant";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
@@ -15,7 +14,7 @@ import { PatternPlayer } from "../core/rhythm/player";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
 import { SignClassifier, type Match } from "../core/signs/classifier";
-import { frameHands, type Hand, type Pose } from "../core/signs/features";
+import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
 import { phasesFor, RecordingSession, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
@@ -23,6 +22,7 @@ import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
 import { describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
 import { HandTracker } from "../services/handTracker";
+import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listen } from "../services/speech";
@@ -49,7 +49,7 @@ export class Bandmate {
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
   readonly motion = new MotionMeter();
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
-  readonly tracker = new HandTracker();
+  private readonly vision: VisionService = new HandTracker();
   readonly tapTempo = new TapTempo();
   readonly assistant: Assistant;
 
@@ -66,6 +66,7 @@ export class Bandmate {
   private started = false;
   private cameraOk = false;
   private looping = false;
+  private detecting = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private lastVideoTime = -1;
   private lastFrameAt = 0;
@@ -590,7 +591,7 @@ export class Bandmate {
 
   startRecording(signId: string, variantId: string) {
     if (this.recording) return;
-    if (!this.tracker.ready || !this.cameraOk) {
+    if (!this.vision.ready || !this.cameraOk) {
       this.setStatus("Start the camera first (button at the top), then record.", true);
       return;
     }
@@ -720,10 +721,10 @@ export class Bandmate {
   }
 
   private async loadModel() {
-    while (!this.tracker.ready) {
+    while (!this.vision.ready) {
       try {
         this.setStatus("Loading the hand model…");
-        await this.tracker.load();
+        await this.vision.load();
         this.set({ alert: null });
       } catch (e) {
         console.error(e);
@@ -776,14 +777,18 @@ export class Bandmate {
     try {
       this.frame();
     } catch (e) {
-      console.error(e);
-      this.showAlert("Hand tracking hit an error.", `${(e as Error).message}. Restarting it…`);
-      this.fadeOut();
-      this.tracker.reset();
-      void this.loadModel().then(() => this.set({ alert: null }));
+      this.visionFailed(e);
     }
     requestAnimationFrame(this.loop);
   };
+
+  private visionFailed(e: unknown) {
+    console.error(e);
+    this.showAlert("Hand tracking hit an error.", `${(e as Error).message}. Restarting it…`);
+    this.fadeOut();
+    this.vision.reset();
+    void this.loadModel().then(() => this.set({ alert: null }));
+  }
 
   /** Which sign (if any) is shown this frame. Each hand is judged on its own. */
   private recognize(hands: Hand[], speeds: number[]) {
@@ -805,15 +810,24 @@ export class Bandmate {
     return { best: best as { c: Match; h: Hand } | null, closest: closest as Match | null, anyRest, anyMoving };
   }
 
+  /** Send a new camera picture to hand tracking, unless the last one is still being looked at. */
   private frame() {
     const video = this.video;
-    if (!this.tracker.ready || !this.cameraOk || !video || video.currentTime === this.lastVideoTime) return;
+    if (this.detecting || !this.vision.ready || !this.cameraOk || !video || video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
     const now = performance.now();
     this.lastFrameAt = now;
-    const result = this.tracker.detect(video, now);
-    this.draw(result);
-    const hands = frameHands(result, video.videoWidth / video.videoHeight);
+    this.detecting = true;
+    this.vision
+      .detect(video, now)
+      .then((readings) => this.onHands(readings, video, now))
+      .catch((e) => this.visionFailed(e))
+      .finally(() => (this.detecting = false));
+  }
+
+  private onHands(readings: HandReading[], video: HTMLVideoElement, now: number) {
+    this.draw(readings);
+    const hands = frameHands(readings, video.videoWidth / video.videoHeight);
     const speeds = this.motion.update(hands, now);
     const mode = this.state.mode;
 
@@ -866,7 +880,7 @@ export class Bandmate {
     this.setLive({ recordingProgress: progress, recordingCount: count });
   }
 
-  private draw(result: HandLandmarkerResult | null) {
+  private draw(readings: HandReading[]) {
     const canvas = this.canvas;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
@@ -875,7 +889,7 @@ export class Bandmate {
     const H = canvas.height;
     ctx.lineWidth = 4;
     ctx.lineCap = "round";
-    for (const lm of result?.landmarks ?? []) {
+    for (const { lm } of readings) {
       ctx.strokeStyle = this.recording?.capturing ? "rgba(255,90,90,.9)" : "rgba(124,196,255,.85)";
       for (const [a, b] of HAND_CONNECTIONS) {
         ctx.beginPath();
