@@ -5,11 +5,12 @@
 import type { Clock } from "../clock/clock";
 import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/contract";
 import { PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../intents/intents";
+import { BarGrid, METER_BEATS, type Meter } from "../music/meter";
 import { bassNote } from "../music/theory";
 import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
 interface Step {
-  s: number; // step 0..15 in the bar
+  s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8)
   v: number; // velocity
   len?: number; // in steps
   n?: number; // fixed note (percussion: General MIDI drum note)
@@ -21,35 +22,61 @@ export interface Pattern {
   name: string;
   role: Role;
   bars: number;
-  steps: Step[];
+  /** One bar of steps for each time signature. */
+  steps: Record<Meter, Step[]>;
 }
 
+// GM percussion: 62 muted high conga (slap), 63 open high conga, 64 low conga, 70 maracas.
 export const PATTERNS: Record<PatternId, Pattern> = {
   shaker: {
     name: PATTERN_LABELS.shaker, role: "perc", bars: 1,
-    steps: Array.from({ length: 16 }, (_, s) => ({ s, n: 70, v: [100, 45, 70, 45][s % 4] })),
+    steps: {
+      "4/4": Array.from({ length: 16 }, (_, s) => ({ s, n: 70, v: [100, 45, 70, 45][s % 4] })),
+      "3/4": Array.from({ length: 12 }, (_, s) => ({ s, n: 70, v: s % 4 === 0 ? 100 : s % 2 === 0 ? 70 : 45 })),
+      "6/8": Array.from({ length: 12 }, (_, s) => ({ s, n: 70, v: s % 6 === 0 ? 100 : s % 2 === 0 ? 70 : 45 })),
+    },
   },
   congas: {
     name: PATTERN_LABELS.congas, role: "perc", bars: 1,
-    // A simple tumbao: open high conga, low conga, slaps.
-    steps: [
-      { s: 0, n: 63, v: 70 }, { s: 3, n: 62, v: 95 }, { s: 4, n: 63, v: 60 }, { s: 6, n: 62, v: 90 },
-      { s: 7, n: 62, v: 100 }, { s: 8, n: 63, v: 70 }, { s: 11, n: 62, v: 95 }, { s: 12, n: 63, v: 60 },
-      { s: 14, n: 64, v: 100 }, { s: 15, n: 64, v: 85 },
-    ],
+    steps: {
+      // A simple tumbao: open high conga, low conga, slaps.
+      "4/4": [
+        { s: 0, n: 63, v: 70 }, { s: 3, n: 62, v: 95 }, { s: 4, n: 63, v: 60 }, { s: 6, n: 62, v: 90 },
+        { s: 7, n: 62, v: 100 }, { s: 8, n: 63, v: 70 }, { s: 11, n: 62, v: 95 }, { s: 12, n: 63, v: 60 },
+        { s: 14, n: 64, v: 100 }, { s: 15, n: 64, v: 85 },
+      ],
+      // Waltz: low on one, slaps and opens on two and three.
+      "3/4": [
+        { s: 0, n: 64, v: 100 }, { s: 3, n: 62, v: 85 }, { s: 4, n: 63, v: 75 }, { s: 6, n: 63, v: 65 },
+        { s: 8, n: 62, v: 90 }, { s: 10, n: 63, v: 70 }, { s: 11, n: 63, v: 60 },
+      ],
+      // Two big beats per bar (1 and 4 of the six eighths), bembé-flavored.
+      "6/8": [
+        { s: 0, n: 64, v: 100 }, { s: 2, n: 63, v: 70 }, { s: 4, n: 62, v: 85 }, { s: 6, n: 64, v: 95 },
+        { s: 8, n: 63, v: 75 }, { s: 10, n: 62, v: 90 }, { s: 11, n: 63, v: 60 },
+      ],
+    },
   },
   bassGroove: {
     name: PATTERN_LABELS.bassGroove, role: "rbass", bars: 1,
-    // Root, fifth, seventh and octave of the current chord: syncopated, funk-leaning.
-    steps: [
-      { s: 0, o: 0, v: 105, len: 2 }, { s: 3, o: 0, v: 80 }, { s: 6, o: 12, v: 90 }, { s: 8, o: 0, v: 100, len: 2 },
-      { s: 10, o: 7, v: 85 }, { s: 11, o: 0, v: 70 }, { s: 14, o: 10, v: 80 }, { s: 15, o: 12, v: 75 },
-    ],
+    steps: {
+      // Root, fifth, seventh and octave of the current chord: syncopated, funk-leaning.
+      "4/4": [
+        { s: 0, o: 0, v: 105, len: 2 }, { s: 3, o: 0, v: 80 }, { s: 6, o: 12, v: 90 }, { s: 8, o: 0, v: 100, len: 2 },
+        { s: 10, o: 7, v: 85 }, { s: 11, o: 0, v: 70 }, { s: 14, o: 10, v: 80 }, { s: 15, o: 12, v: 75 },
+      ],
+      "3/4": [{ s: 0, o: 0, v: 105, len: 4 }, { s: 4, o: 7, v: 85, len: 2 }, { s: 8, o: 12, v: 85, len: 2 }],
+      "6/8": [{ s: 0, o: 0, v: 105, len: 3 }, { s: 4, o: 7, v: 80, len: 2 }, { s: 6, o: 0, v: 95, len: 3 }, { s: 10, o: 12, v: 80, len: 2 }],
+    },
   },
   arp: {
     name: PATTERN_LABELS.arp, role: "riff", bars: 1,
-    // Up and down the chord in 8ths, an octave above the pad.
-    steps: [0, 1, 2, 3, 2, 1, 0, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 4 === 0 ? 90 : 70, len: 2 })),
+    steps: {
+      // Up and down the chord in 8ths, an octave above the pad.
+      "4/4": [0, 1, 2, 3, 2, 1, 0, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 4 === 0 ? 90 : 70, len: 2 })),
+      "3/4": [0, 1, 2, 3, 2, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 2 === 0 ? 90 : 70, len: 2 })),
+      "6/8": [0, 1, 2, 3, 2, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 3 === 0 ? 90 : 70, len: 2 })),
+    },
   },
 };
 
@@ -67,6 +94,9 @@ export class PatternPlayer {
   private active = new Map<PatternId, Active>();
   private lastStep = -1;
   private offs: { at: number; bytes: number[] }[] = [];
+  private meter: Meter = "4/4";
+  private pendingMeter: { meter: Meter; step: number } | null = null;
+  readonly bars: BarGrid;
 
   constructor(
     private readonly o: {
@@ -74,9 +104,45 @@ export class PatternPlayer {
       clock: Clock;
       chord: () => PlayingChord | null;
       onChange?: () => void;
+      /** The new time signature has taken over (on a bar line). */
+      onMeter?: (meter: Meter) => void;
       now?: () => number;
+      /** Bar lines, shared with the scheduler and the metronome. */
+      bars?: BarGrid;
     },
-  ) {}
+  ) {
+    this.bars = o.bars ?? new BarGrid();
+  }
+
+  get currentMeter() {
+    return this.meter;
+  }
+
+  /** The time signature waiting for the next bar, if any. */
+  get meterChange() {
+    return this.pendingMeter?.meter ?? null;
+  }
+
+  /** Change the time signature on the next bar line (right away if nothing is running). */
+  setMeter(meter: Meter) {
+    if (meter === (this.pendingMeter?.meter ?? this.meter)) return;
+    if (!this.o.clock.running) {
+      this.applyMeter(meter, this.step);
+      return;
+    }
+    this.pendingMeter = { meter, step: this.nextBarStep() };
+    this.o.onChange?.();
+  }
+
+  private applyMeter(meter: Meter, step: number) {
+    this.pendingMeter = null;
+    this.meter = meter;
+    this.bars.set(meter, step / 4, this.o.clock.epoch);
+    // Patterns carry on from this bar line in the new meter.
+    for (const a of this.active.values()) if (a.startStep < step) a.startStep = step;
+    this.o.onMeter?.(meter);
+    this.o.onChange?.();
+  }
 
   private get now() {
     return this.o.now?.() ?? performance.now();
@@ -102,8 +168,7 @@ export class PatternPlayer {
   }
 
   private nextBarStep() {
-    const bar = 4 * this.o.clock.beatsPerBar;
-    return Math.ceil((this.step + 0.05) / bar) * bar;
+    return Math.round(this.bars.nextBar(this.step / 4, this.o.clock.epoch) * 4);
   }
 
   start(id: PatternId) {
@@ -150,6 +215,7 @@ export class PatternPlayer {
     const step = this.step;
     // The clock jumped (switched to or from the DAW clock, or the DAW restarted): re-base.
     if (Math.abs(Math.ceil(step) - (this.lastStep + 1)) > 8) {
+      if (this.pendingMeter) this.applyMeter(this.pendingMeter.meter, Math.ceil(step));
       for (const [id, a] of this.active) {
         if (a.stopStep !== null) this.active.delete(id);
         else a.startStep = this.nextBarStep();
@@ -161,8 +227,10 @@ export class PatternPlayer {
     const lookahead = step + LOOKAHEAD_MS / stepMs;
     for (let s = Math.max(this.lastStep + 1, Math.ceil(step)); s <= lookahead; s++) {
       const at = clock.timeAt(s / 4);
+      if (this.pendingMeter && s >= this.pendingMeter.step) this.applyMeter(this.pendingMeter.meter, s);
       for (const [id, a] of this.active) {
         if (s < a.startStep) continue;
+        if (s === a.startStep && a.stopStep === null) this.o.onChange?.(); // it's playing now
         if (a.stopStep !== null && s >= a.stopStep) {
           this.active.delete(id);
           this.o.onChange?.();
@@ -175,10 +243,10 @@ export class PatternPlayer {
   }
 
   private play(p: Pattern, rel: number, at: number, stepMs: number) {
-    const pos = rel % (16 * p.bars);
+    const pos = rel % (4 * METER_BEATS[this.meter] * p.bars);
     const ch = channelOf(p.role);
     const chord = this.o.chord();
-    for (const st of p.steps) {
+    for (const st of p.steps[this.meter]) {
       if (st.s !== pos) continue;
       let note: number;
       if (st.n !== undefined) note = st.n;

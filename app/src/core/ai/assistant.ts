@@ -44,7 +44,7 @@ export class Assistant {
   async ask(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
     const routed = localRoute(text);
-    if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join(" "));
+    if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
     if (!this.d.hasKey()) return this.say("For that I need the AI: add an OpenRouter key in Settings → AI bandmate.");
     if (this.calls >= this.maxCalls) return this.say(`AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`);
     const gap = this.minGapMs - (this.now - this.lastCall);

@@ -24,7 +24,7 @@ Kazoo starts listening when you press **Start camera + sound**. There's nothing 
 
 The small **light in the top bar** says the same thing in a word (listening, yes?, on it, off), and clicking it turns listening on or off.
 
-What Kazoo heard and its one-line answer show at the bottom of the video for a few seconds, and stay in the MIDI log with a ✦:
+What Kazoo heard and its one-line answer show at the bottom of the video for a few seconds, and stay in the MIDI log with a ✦. Rhythm and time-signature changes wait for the next bar, so the answer first says what's coming ("congas starts at the next bar"), then changes to a ✓ once it's actually playing ("✓ Congas now playing in 6/8"):
 
 ![The video with "bring in the congas" and Kazoo's answer, "congas starts at the next bar"](images/09-kazoo-heard.png)
 
@@ -44,6 +44,7 @@ What Kazoo heard and its one-line answer show at the bottom of the video for a f
 | "brighter" / "darker" | Nudges Brightness |
 | "more reverb", "more space" / "drier" | Nudges Space |
 | "tempo 100", "120 bpm" | Sets the tempo |
+| "congas in 6/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4 and 6/8 version) |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
 

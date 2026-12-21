@@ -1,4 +1,5 @@
 import type { Quantize } from "./clock/clock";
+import { isMeter, type Meter } from "./music/meter";
 import type { Mode } from "./music/theory";
 
 export interface Settings {
@@ -7,6 +8,8 @@ export interface Settings {
   sevenths: boolean;
   quant: Quantize;
   bpm: number;
+  /** Time signature of the rhythm patterns and bar lines. */
+  meter: Meter;
   metro: boolean;
   mute: boolean;
   /** ms a sign must be held before it counts */
@@ -31,7 +34,7 @@ export interface Settings {
 export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
-  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, metro: false, mute: false,
+  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
   dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   kazoo: true,
@@ -50,6 +53,7 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
     mode: s.mode === "minor" ? "minor" : "major",
     quant: (["none", "beat", "bar"] as const).includes(s.quant) ? s.quant : "none",
     bpm: clamp(s.bpm, 40, 220, 90),
+    meter: isMeter(s.meter) ? s.meter : "4/4",
     dwell: clamp(s.dwell, 0, 1500, 200),
     strict: clamp(s.strict, 0.6, 2, 1),
     motion: clamp(s.motion, 0.5, 20, 3),

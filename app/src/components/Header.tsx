@@ -1,4 +1,5 @@
 import { useBandmate } from "../bandmate/context";
+import { METERS, type Meter } from "../core/music/meter";
 import { TONICS, type Mode as KeyMode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
@@ -41,6 +42,9 @@ export function Header() {
           <option>minor</option>
         </select>
       </label>
+      <select className="meter" title="Time signature of the rhythms (changes on the next bar)" aria-label="Time signature" value={settings.meter} onChange={(e) => bandmate.updateSettings({ meter: e.target.value as Meter })}>
+        {METERS.map((m) => <option key={m}>{m}</option>)}
+      </select>
       <button className="tempo" title="Tap tempo (key: T). When the DAW sends its clock and plays, its tempo wins." onClick={() => bandmate.tap()}>
         {midi.following ? `♩ ${midi.bpm} · DAW` : `♩ ${settings.bpm} · tap`}
       </button>

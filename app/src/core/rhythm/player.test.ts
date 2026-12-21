@@ -23,3 +23,24 @@ describe("PatternPlayer", () => {
     expect(p.pendingChanges().length).toBe(0);
   });
 });
+
+describe("PatternPlayer time signatures", () => {
+  it("switches to 6/8 on the next bar line and plays 12-step bars after it", () => {
+    let t = 0;
+    const clock = new InternalClock({ bpm: 120, now: () => t });
+    clock.start();
+    const sent: { b: number[]; at: number }[] = [];
+    const p = new PatternPlayer({ out: { send: (b, at = t) => void sent.push({ b, at }) }, clock, chord: () => null, now: () => t });
+    p.start("congas");
+    for (; t < 2500; t += 15) p.tick(); // bar 2 starts at 2000 ms
+    p.setMeter("6/8");
+    expect(p.meterChange).toBe("6/8");
+    for (; t < 3900; t += 15) p.tick();
+    expect(p.currentMeter).toBe("4/4"); // bar 2 runs to 4000 ms in 4/4
+    for (; t < 7100; t += 15) p.tick();
+    expect(p.currentMeter).toBe("6/8");
+    // In 6/8 a bar is 3 beats (1500 ms at 120): the low conga (64) opens bars at 4000, 5500, 7000.
+    const lows = sent.filter((x) => x.b[0] === 0x99 && x.b[1] === 64 && x.at >= 4000).map((x) => Math.round(x.at));
+    expect(lows.filter((a) => [4000, 5500, 7000].includes(a)).length).toBe(3);
+  });
+});

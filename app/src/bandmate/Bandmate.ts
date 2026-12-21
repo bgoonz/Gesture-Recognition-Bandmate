@@ -27,6 +27,7 @@ import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously } from "../services/speech";
 import { WakeParser } from "../core/ai/wake";
+import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
@@ -43,6 +44,10 @@ export class Bandmate {
   readonly midi = new MidiPorts();
   readonly internalClock = new InternalClock({ bpm: this.settings.bpm });
   readonly midiClock = new MidiClock();
+  /** Bar lines for the current time signature: shared by the scheduler, the patterns and the metronome. */
+  readonly bars = new BarGrid(this.settings.meter);
+  /** After Kazoo changes a rhythm or the meter: say so once it's actually playing. */
+  private confirmPending = false;
   readonly clock = new ClockRouter(this.internalClock);
   readonly scheduler: Scheduler;
   readonly engine: BandmateMidiEngine;
@@ -109,6 +114,7 @@ export class Bandmate {
   constructor() {
     this.scheduler = new Scheduler({
       clock: this.clock,
+      bars: this.bars,
       ticker: new WorkerTicker(),
       onRebase: () => {
         if (!this.clock.following && this.midiClock.running) this.info("The DAW's clock stopped arriving: on the app's own clock.");
@@ -125,6 +131,8 @@ export class Bandmate {
     this.player = new PatternPlayer({
       out: this.out,
       clock: this.clock,
+      bars: this.bars,
+      onMeter: (m) => this.info(`Now in ${m}.`),
       chord: () => (this.engine.currentChord && this.engine.lastVoicing ? { rootPc: this.engine.currentChord.rootPc, voicing: this.engine.lastVoicing } : null),
       onChange: () => this.renderNow(),
     });
@@ -288,6 +296,7 @@ export class Bandmate {
     this.engine.sevenths = s.sevenths;
     this.engine.quantize = s.quant;
     this.internalClock.setBpm(s.bpm);
+    this.player.setMeter(s.meter);
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
     if (!prev || prev.mute !== s.mute) this.syncSynth();
@@ -384,8 +393,9 @@ export class Bandmate {
   }
 
   private onBeat(b: number, following: boolean) {
-    const beat = ((b % this.clock.beatsPerBar) + this.clock.beatsPerBar) % this.clock.beatsPerBar;
+    const beat = Math.round(this.bars.beatInBar(b, this.clock.epoch));
     this.setLive({ beat });
+    if (this.confirmPending) this.renderNow(); // the bar Kazoo's change waited for has arrived
     if (following && beat === 0) this.publishMidi(); // keep the shown tempo fresh
     if (this.settings.metro && !following) this.synth.metronome(beat === 0);
   }
@@ -454,7 +464,11 @@ export class Bandmate {
     if (this.droneOn) parts.push("drone");
     for (const id of this.player.list()) parts.push(PATTERN_LABELS[id].toLowerCase());
     const pending = this.player.pendingChanges().map((p) => `${PATTERN_LABELS[p.id].toLowerCase()} ${p.starting ? "starts" : "stops"}`);
+    const meterNext = this.player.meterChange;
+    if (meterNext) pending.push(`${meterNext} next bar`);
+    else if (this.player.currentMeter !== "4/4") parts.push(this.player.currentMeter);
     this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, ...pending].filter(Boolean).join(" · ") } });
+    this.confirmIfLive(pending.length === 0);
   }
 
   setMacro(k: number, v: number) {
@@ -766,6 +780,20 @@ export class Bandmate {
       this.setVoice("off");
       if (this.state.phase !== "idle") this.info("Kazoo stopped listening.");
     }
+  }
+
+  /** Kazoo changed something that waits for the bar: call this so the caption confirms when it's playing. */
+  expectConfirmation() {
+    this.confirmPending = true;
+  }
+
+  private confirmIfLive(settled: boolean) {
+    if (!this.confirmPending || !settled) return;
+    this.confirmPending = false;
+    const playing = this.player.list().map((id) => PATTERN_LABELS[id].toLowerCase());
+    const what = playing.length ? `${playing.join(" and ")} now playing in ${this.player.currentMeter}` : `rhythms stopped (${this.player.currentMeter})`;
+    this.showCaption(this.lastHeard, `✓ ${what[0].toUpperCase()}${what.slice(1)}`, 6000);
+    this.log({ kind: "ai", text: `✦ Kazoo: ✓ ${what}` });
   }
 
   private setVoice(voice: AppState["voice"], voiceText = "") {

@@ -2,6 +2,7 @@
 // internal clock's beat all run from its tick. A quantized change is not sent when the bar
 // arrives: it is handed out LOOKAHEAD_MS before it, with the bar's time as the MIDI timestamp,
 // so Web MIDI plays it exactly on the downbeat however late the main thread runs.
+import type { BarGrid } from "../music/meter";
 import type { Clock, Quantize } from "../clock/clock";
 import { now as perfNow } from "../clock/clock";
 
@@ -35,12 +36,17 @@ export class Scheduler implements Schedule {
   private sources: (() => void)[] = [];
   private epoch: number;
   private readonly now: () => number;
+  private get bars() {
+    return this.o.bars;
+  }
 
   constructor(
     private readonly o: {
       clock: Clock;
       ticker: Ticker;
       now?: () => number;
+      /** Bar lines (the time signature); without it, bars are clock.beatsPerBar long. */
+      bars?: BarGrid;
       /** The clock's timeline changed (the DAW started, stopped, or fell silent); pending changes were played right away. */
       onRebase?: () => void;
     },
@@ -68,8 +74,9 @@ export class Scheduler implements Schedule {
   schedule(quantize: Quantize, fn: (at?: number) => void) {
     const { clock } = this.o;
     if (!clock.running || quantize === "none") return fn();
-    const unit = quantize === "beat" ? 1 : clock.beatsPerBar;
-    this.jobs.push({ beat: Math.ceil((clock.position(this.now()) + 0.02) / unit) * unit, fn });
+    const pos = clock.position(this.now());
+    const beat = quantize === "beat" ? Math.ceil(pos + 0.02) : this.bars ? this.bars.nextBar(pos, clock.epoch) : Math.ceil((pos + 0.02) / clock.beatsPerBar) * clock.beatsPerBar;
+    this.jobs.push({ beat, fn });
   }
 
   after(ms: number, fn: () => void) {

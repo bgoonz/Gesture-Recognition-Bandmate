@@ -6,9 +6,28 @@ const PATTERN_WORDS: [string, string][] = [["shaker", "shaker"], ["cong", "conga
 
 const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{ name, args }];
 
+// Speech recognition writes "6/8", "6 8", "six eight" or "68".
+const METER_WORDS: [RegExp, string][] = [
+  [/\b(?:in |to )?(?:6 8|68|six eight)(?: time)?\b/, "6/8"],
+  [/\b(?:in |to )?(?:3 4|34|three four|waltz)(?: time)?\b/, "3/4"],
+  [/\b(?:in |to )?(?:4 4|44|four four|common time)(?: time)?\b/, "4/4"],
+];
+
 /** The tool calls for a command, or null when it needs the AI. */
 export function localRoute(raw: string): ToolCall[] | null {
-  const t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  let t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const meter = METER_WORDS.find(([re]) => re.test(t));
+  if (meter) {
+    t = t.replace(meter[0], " ").replace(/\b(play|put|switch|go|make it|change)( (it|them|those|the music|everything))?\s*$/, " ").replace(/\s+/g, " ");
+    const meterCall = one("set_meter", { meter: meter[1] });
+    if (!t.trim() || /^ (play|put|switch|go|make it|change|it|them|those|everything)( \w+)? $/.test(t)) return meterCall;
+    const rest = routeWords(t) ?? routeWords(` play${t}`); // "congas in 6/8" means play them
+    return rest ? [...meterCall, ...rest] : null; // something else in there: let the AI do all of it
+  }
+  return routeWords(t);
+}
+
+function routeWords(t: string): ToolCall[] | null {
   const pat = PATTERN_WORDS.find(([w]) => t.includes(w));
   if (pat) {
     if (/\b(stop|drop|kill|cut|lose|no more|without)\b/.test(t)) return one("rhythm", { pattern: pat[1], on: false });

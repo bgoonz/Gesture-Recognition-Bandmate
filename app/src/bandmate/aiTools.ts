@@ -2,6 +2,7 @@
 import type { SettingName } from "../core/ai/tools";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../core/intents/intents";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
+import { isMeter } from "../core/music/meter";
 import type { Settings } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
@@ -49,12 +50,18 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
     case "rhythm": {
       const on = bool(a.on);
       if (a.pattern === "all") {
-        if (!on) app.runIntent({ type: "RHYTHM_STOP" }, "Kazoo");
+        if (!on && app.player.list().length) {
+          app.runIntent({ type: "RHYTHM_STOP" }, "Kazoo");
+          app.expectConfirmation();
+        }
         return on ? "say which rhythm to start" : "rhythms stop at the next bar";
       }
       const id = a.pattern as PatternId;
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
-      if (on !== app.player.isOn(id)) app.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo");
+      if (on !== app.player.isOn(id)) {
+        app.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo");
+        app.expectConfirmation();
+      }
       return `${PATTERN_LABELS[id].toLowerCase()} ${on ? "starts" : "stops"} at the next bar`;
     }
     case "set_knob": {
@@ -70,6 +77,13 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
       if (!(TONICS as readonly string[]).includes(String(a.tonic))) throw new Error(`unknown key ${a.tonic}`);
       app.updateSettings({ tonic: String(a.tonic), mode: (a.mode === "minor" ? "minor" : "major") as Mode });
       return `key ${a.tonic} ${a.mode}`;
+    }
+    case "set_meter": {
+      if (!isMeter(a.meter)) throw new Error(`time signature must be 4/4, 3/4 or 6/8`);
+      if (a.meter === app.settings.meter) return `already in ${a.meter}`;
+      app.updateSettings({ meter: a.meter });
+      app.expectConfirmation();
+      return `${a.meter} from the next bar`;
     }
     case "set_tempo":
       app.updateSettings({ bpm: num(a.bpm) });
@@ -97,6 +111,7 @@ export function aiState(app: Bandmate) {
     rhythms: app.player.list(),
     knobs: Object.fromEntries(KNOBS.map((k, i) => [k, app.macroVals[i]])),
     tempo: Math.round(app.clock.bpm),
+    timeSignature: s.meter,
     followingDawClock: app.clock.following,
     dawConnected: app.dawConnected,
     vocabulary: app.vocabulary.name,

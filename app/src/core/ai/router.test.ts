@@ -18,3 +18,17 @@ describe("localRoute (what speech recognition actually types)", () => {
     expect(localRoute("make tilt control space")).toBeNull();
   });
 });
+
+describe("time signatures", () => {
+  it("congas in 6/8, however it's written", () => {
+    const both = [{ name: "set_meter", args: { meter: "6/8" } }, { name: "rhythm", args: { pattern: "congas", on: true } }];
+    expect(localRoute("can you play the congas in 6/8")).toEqual(both);
+    expect(localRoute("congas in six eight")).toEqual(both);
+  });
+
+  it("a meter on its own", () => {
+    expect(localRoute("switch to 3/4")).toEqual([{ name: "set_meter", args: { meter: "3/4" } }]);
+    expect(localRoute("6/8")).toEqual([{ name: "set_meter", args: { meter: "6/8" } }]);
+    expect(localRoute("play it in 4/4")).toEqual([{ name: "set_meter", args: { meter: "4/4" } }]);
+  });
+});

@@ -1,5 +1,6 @@
 // Kazoo's preset functions. The AI can only act through these, so it only follows commands.
 import { KNOBS, PATTERN_IDS } from "../intents/intents";
+import { METERS } from "../music/meter";
 import { TONICS } from "../music/theory";
 
 export const AI_MODELS: [id: string, label: string][] = [
@@ -41,6 +42,7 @@ export const TOOLS: ToolDef[] = [
     { knob: { type: "string", enum: KNOBS }, value: { type: "integer", minimum: 0, maximum: 127 }, change: { type: "integer", minimum: -127, maximum: 127 } }, ["knob"]),
   fn("launch_scene", "Launch song section (scene) 1 to 8 in the DAW. Only does something when a DAW is connected over MIDI.", { scene: { type: "integer", minimum: 1, maximum: 8 } }, ["scene"]),
   fn("set_key", "Change the key.", { tonic: { type: "string", enum: TONICS }, mode: { type: "string", enum: ["major", "minor"] } }, ["tonic", "mode"]),
+  fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo in BPM (when the DAW sends its clock, the DAW's tempo wins).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
   fn("stop_all", "Panic: stop every sound immediately."),
   fn("change_setting", `Change an app setting. Settings: ${Object.entries(SETTING_NAMES).map(([k, v]) => `${k}: ${v}`).join("; ")}.`,
