@@ -2,7 +2,7 @@
 import type { ToolCall } from "./tools";
 
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
-const PATTERN_WORDS: [string, string][] = [["shaker", "shaker"], ["conga", "congas"], ["bass", "bassGroove"], ["arp", "arp"], ["rhythm", "all"]];
+const PATTERN_WORDS: [string, string][] = [["shaker", "shaker"], ["cong", "congas"], ["bass", "bassGroove"], ["arp", "arp"], ["rhythm", "all"]];
 
 const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{ name, args }];
 
@@ -21,12 +21,13 @@ export function localRoute(raw: string): ToolCall[] | null {
   const drone = t.match(/\bdrone (on|off)\b/) ?? t.match(/\b(start|stop) the drone\b/);
   if (drone) return one("drone", { on: drone[1] === "on" || drone[1] === "start" });
   const nudge: [RegExp, string, number][] = [
-    [/^ (louder|bigger|build|build it up|more intensity) $/, "Intensity", 25],
-    [/^ (quieter|softer|bring it down|less intensity) $/, "Intensity", -25],
-    [/^ (brighter) $/, "Brightness", 25],
-    [/^ (darker) $/, "Brightness", -25],
-    [/^ (more reverb|more space) $/, "Space", 25],
-    [/^ (less reverb|less space|drier) $/, "Space", -25],
+    // whole phrase, or the word inside a short sentence ("a bit louder please")
+    [/\b(louder|bigger|build it up|more intensity)\b|^ build $/, "Intensity", 25],
+    [/\b(quieter|softer|bring it down|less intensity)\b/, "Intensity", -25],
+    [/\b(brighter)\b/, "Brightness", 25],
+    [/\b(darker)\b/, "Brightness", -25],
+    [/\b(more reverb|more space)\b/, "Space", 25],
+    [/\b(less reverb|less space|drier)\b/, "Space", -25],
   ];
   for (const [re, knob, change] of nudge) if (re.test(t)) return one("set_knob", { knob, change });
   const tempo = t.match(/\b(?:tempo|bpm)\s+(\d{2,3})\b/) ?? t.match(/\b(\d{2,3}) bpm\b/);

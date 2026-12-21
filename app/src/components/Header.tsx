@@ -6,6 +6,7 @@ const VOICE_LABEL = {
   off: (on: boolean) => (on ? "Kazoo: starts with Start" : "Kazoo: off"),
   listening: () => "Kazoo: listening",
   awake: () => "Kazoo: yes?",
+  thinking: () => "Kazoo: on it",
   error: () => "Kazoo: mic blocked",
 } as const;
 

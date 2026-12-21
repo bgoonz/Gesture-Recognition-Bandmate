@@ -7,7 +7,7 @@
 // "Kazoo, stop" runs as soon as it is heard, without waiting for the recognizer to settle.
 
 /** "Kazoo", "hey Kazoo", and the ways recognizers tend to spell it. */
-export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kazoo+s?|ka\s?zoo+|kazu+|cazoo|kuzoo|car\s?zoo)\b[\s,.!?:;-]*/i;
+export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kazoo+(?:'?s)?|ka[\s-]?zoo+|kazu+|[ck]a[sz]oo|kuzoo|kezoo|gazoo|car\s?zoo)\b[\s,.!?:;-]*/i;
 const STOP = /^(stop|stop it|stop all|stop everything|panic|kill it)\b/i;
 
 export type WakeEvent = { kind: "wake" } | { kind: "command"; text: string };

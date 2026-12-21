@@ -38,3 +38,18 @@ describe("WakeParser", () => {
     expect(p.feed("Kazoo, stop everything.", true, 100)).toBeNull();
   });
 });
+
+describe("WakeParser with real recognizer output", () => {
+  it("Chrome splits 'Kazoo' and the command into two finals", () => {
+    const p = new WakeParser();
+    expect(p.feed(" Kaz", false, 0)).toBeNull();
+    expect(p.feed(" kazoo", false, 50)).toEqual({ kind: "wake" });
+    expect(p.feed(" kazoo", true, 100)).toBeNull();
+    expect(p.feed(" bring", false, 300)).toBeNull();
+    expect(p.feed(" bring in the Congress", true, 900)).toEqual({ kind: "command", text: "bring in the Congress" });
+  });
+
+  it("other spellings", () => {
+    for (const w of ["Kazoo's", "ka-zoo", "gazoo", "cazoo"]) expect(new WakeParser().feed(`${w} louder`, true, 0)).toEqual({ kind: "command", text: "louder" });
+  });
+});

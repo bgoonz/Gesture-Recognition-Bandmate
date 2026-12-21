@@ -13,18 +13,18 @@ Kazoo starts listening when you press **Start camera + sound**. There's nothing 
 - **In one go:** "*Kazoo*, go to the four chord."
 - **Or in two:** say "*Kazoo*", wait for the blip, then say what you want within about 6 seconds.
 
-The **light in the top bar** shows what Kazoo is doing:
+**On the video**, at the top, Kazoo shows what it's doing:
 
-| Light | Means |
-|---|---|
-| 🟢 **Kazoo: listening** (slowly pulsing) | Waiting for its name |
-| 🟡 **Kazoo: yes?** | It heard its name (you also hear a short blip) and is waiting for the rest |
-| 🔴 **Kazoo: mic blocked** | The browser isn't allowed to use the microphone: allow it in the address bar, then click the light |
-| ⚪ **Kazoo: off** | Listening is turned off |
+- **"Say “Kazoo”"** (small and grey): it's waiting for its name. The words the microphone picks up flash underneath for a moment, so you can see it hears you.
+- **🎤 "Kazoo is listening…"** (big, glowing yellow, with a short blip): it heard its name. Your words appear as you speak.
+- **🎤 "Kazoo heard you"** (green): it's doing what you asked. Its answer then shows at the bottom of the video.
+- **"Kazoo can't hear"** (red): with the reason, for example no internet or the microphone is blocked.
 
-![The top bar with Kazoo's light showing "yes?"](images/09-kazoo-listening.png)
+![The video with the big glowing "Kazoo is listening…" badge](images/09-kazoo-listening.png)
 
-What Kazoo heard and its one-line answer show at the bottom of the video for a few seconds:
+The small **light in the top bar** says the same thing in a word (listening, yes?, on it, off), and clicking it turns listening on or off.
+
+What Kazoo heard and its one-line answer show at the bottom of the video for a few seconds, and stay in the MIDI log with a ✦:
 
 ![The video with "bring in the congas" and Kazoo's answer, "congas starts at the next bar"](images/09-kazoo-heard.png)
 
@@ -47,7 +47,7 @@ What Kazoo heard and its one-line answer show at the bottom of the video for a f
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
 
-Once Kazoo has the words, those simple commands work **instantly and for free**: Bandmate understands them by itself, with no AI. Each thing Kazoo does also shows in the MIDI log with a ✦.
+Those simple commands **don't need the OpenRouter key**. Once Kazoo has the words, they work **instantly and for free**: Bandmate understands them by itself, with no AI. Each thing Kazoo does also shows in the MIDI log with a ✦.
 
 Anything else ("make tilt control space", "shorter hold time", "put it in E minor and turn on seventh chords") goes to an AI model, which picks from the same list of things Bandmate can do. For that you need an **OpenRouter key** (below). Kazoo can change: the key, the tempo, any knob, which knobs height and tilt control, knob sensitivity, hold time, strictness, the motion limit, when chord changes land, 7th chords, the metronome, and muting the browser sound.
 

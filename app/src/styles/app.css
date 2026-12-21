@@ -164,6 +164,19 @@ button.kazoo .dot { width: 9px; height: 9px; border-radius: 50%; background: var
 button.kazoo.listening .dot { background: var(--good); animation: kazoo-pulse 2s ease-in-out infinite; }
 button.kazoo.awake { border-color: var(--warn); color: var(--warn); }
 button.kazoo.awake .dot { background: var(--warn); }
+button.kazoo.thinking .dot { background: var(--good); }
 button.kazoo.error { border-color: var(--bad); color: var(--bad); }
 button.kazoo.error .dot { background: var(--bad); }
 @keyframes kazoo-pulse { 50% { opacity: .35; } }
+
+/* Kazoo on the video: small while waiting, big and glowing once it hears its name */
+.kazoo-badge { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; background: rgba(10,12,16,.7); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; font-size: 13px; color: var(--muted); max-width: 70%; text-align: center; pointer-events: none; transition: all .15s ease-out; }
+.kazoo-badge .mic { display: none; }
+.kazoo-badge .words { font-size: 12px; opacity: .8; }
+.kazoo-badge.awake, .kazoo-badge.thinking { top: 18px; padding: 10px 22px; font-size: 20px; font-weight: 600; color: #fff; background: rgba(10,12,16,.9); border: 2px solid var(--warn); box-shadow: 0 0 0 4px rgba(255,200,80,.25), 0 0 28px rgba(255,200,80,.45); }
+.kazoo-badge.awake { animation: kazoo-glow 1s ease-in-out infinite; }
+.kazoo-badge.awake .mic, .kazoo-badge.thinking .mic { display: block; font-size: 30px; line-height: 1; }
+.kazoo-badge.awake .words, .kazoo-badge.thinking .words { font-size: 16px; font-weight: 400; color: var(--text); opacity: 1; }
+.kazoo-badge.thinking { border-color: var(--good); box-shadow: 0 0 0 4px rgba(80,200,120,.25), 0 0 28px rgba(80,200,120,.4); }
+.kazoo-badge.error { color: var(--bad); border-color: var(--bad); }
+@keyframes kazoo-glow { 50% { box-shadow: 0 0 0 8px rgba(255,200,80,.12), 0 0 40px rgba(255,200,80,.6); } }

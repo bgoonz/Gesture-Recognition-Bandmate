@@ -87,6 +87,7 @@ export class Bandmate {
   private lastHeard = "";
   private readonly wake = new WakeParser();
   private awakeTimer: ReturnType<typeof setTimeout> | undefined;
+  private voiceTextTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
   private readonly out: MidiSink = {
@@ -144,7 +145,11 @@ export class Bandmate {
       state: () => aiState(this),
       onEvent: ({ kind, text }) => {
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
-        if (kind === "assistant") this.showCaption(this.lastHeard, text);
+        if (kind === "assistant") {
+          this.log({ kind: "ai", text: `✦ Kazoo heard ${this.lastHeard}: ${text}` });
+          this.showCaption(this.lastHeard, text, 6000);
+          if (this.state.voice === "thinking") this.setVoice(this.stopListening ? "listening" : "off");
+        }
       },
     });
     this.applySettings(this.settings, null);
@@ -212,6 +217,7 @@ export class Bandmate {
     this.stopWatchingCameras?.();
     this.stopListening?.();
     clearTimeout(this.awakeTimer);
+    clearTimeout(this.voiceTextTimer);
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
     this.midi.dispose();
     clearInterval(this.watchdog);
@@ -745,41 +751,47 @@ export class Bandmate {
   private syncListening() {
     const want = this.settings.kazoo && this.started && !this.disposed;
     if (want && !this.stopListening) {
-      this.set({ voice: "listening" });
+      this.setVoice("listening");
       this.stopListening = listenContinuously({
         onResult: (text, isFinal) => this.onSpeech(text, isFinal),
         onError: (message, fatal) => {
-          this.showCaption("", message, 5000);
-          if (fatal) {
-            this.stopListening = null;
-            this.set({ voice: "error" });
-          }
+          if (fatal) this.stopListening = null;
+          this.setVoice("error", message); // cleared by the next words heard
         },
       });
       this.info('Kazoo is listening: say "Kazoo, …" and then what you want.');
     } else if (!want && this.stopListening) {
       this.stopListening();
       this.stopListening = null;
-      this.set({ voice: "off" });
+      this.setVoice("off");
       if (this.state.phase !== "idle") this.info("Kazoo stopped listening.");
     }
   }
 
+  private setVoice(voice: AppState["voice"], voiceText = "") {
+    clearTimeout(this.voiceTextTimer);
+    this.set({ voice, voiceText });
+  }
+
   private onSpeech(text: string, isFinal: boolean) {
+    const words = text.trim();
     const ev = this.wake.feed(text, isFinal, performance.now());
     if (!ev) {
-      if (this.state.voice === "awake" && !isFinal) this.showCaption(`“${text}”`, "", 0); // show the words as they come
+      if (this.state.voice === "thinking") return;
+      // Show what the microphone is picking up, so it's clear Kazoo can hear; it fades after a moment.
+      const voice = this.state.voice === "awake" ? "awake" : "listening";
+      this.setVoice(voice, words.length > 48 ? `…${words.slice(-48)}` : words);
+      if (voice === "listening") this.voiceTextTimer = setTimeout(() => this.state.voice === "listening" && this.set({ voiceText: "" }), 2500);
       return;
     }
     clearTimeout(this.awakeTimer);
     if (ev.kind === "wake") {
-      this.set({ voice: "awake" });
+      this.setVoice("awake");
       this.synth.earcon();
-      this.showCaption("Kazoo", "Yes?", this.wake.windowMs);
-      this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.set({ voice: this.stopListening ? "listening" : "off" }), this.wake.windowMs);
+      this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.setVoice(this.stopListening ? "listening" : "off"), this.wake.windowMs);
       return;
     }
-    this.set({ voice: this.stopListening ? "listening" : "off" });
+    this.setVoice("thinking", ev.text);
     this.ask(ev.text);
   }
 

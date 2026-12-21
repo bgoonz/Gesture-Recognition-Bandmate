@@ -98,7 +98,7 @@ const startApp = async (page) => {
   // Kazoo
   await page.evaluate(() => window.__say("Kazoo"));
   await wait(400);
-  await shot(page.locator("header"), "09-kazoo-listening");
+  await shot(page.locator(".stage"), "09-kazoo-listening");
   await page.evaluate(() => window.__say("bring in the congas"));
   await wait(900);
   await shot(page.locator(".stage"), "09-kazoo-heard");

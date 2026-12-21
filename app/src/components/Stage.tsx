@@ -49,6 +49,7 @@ export function Stage() {
       <Beats />
       <Alert />
       <Caption />
+      <KazooBadge />
       {recording && <RecordingGuide />}
     </div>
   );
@@ -129,6 +130,26 @@ function Alert() {
     <div className="alert show" role="alert">
       {alert.text}
       {alert.sub && <small>{alert.sub}</small>}
+    </div>
+  );
+}
+
+/** Kazoo's ears, on the video: waiting for its name, heard it, working on it, or can't hear. */
+function KazooBadge() {
+  const voice = useAppStore((s) => s.voice);
+  const words = useAppStore((s) => s.voiceText);
+  if (voice === "off") return null;
+  const title = {
+    listening: "Say “Kazoo”",
+    awake: "Kazoo is listening…",
+    thinking: "Kazoo heard you",
+    error: "Kazoo can't hear",
+  }[voice];
+  return (
+    <div className={`kazoo-badge ${voice}`} role="status" aria-live="polite">
+      <span className="mic" aria-hidden>🎤</span>
+      <span className="title">{title}</span>
+      {words && <span className="words">{voice === "error" ? words : `“${words}”`}</span>}
     </div>
   );
 }

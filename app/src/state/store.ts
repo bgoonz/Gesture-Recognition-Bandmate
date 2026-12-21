@@ -18,7 +18,7 @@ export interface LogEntry {
 }
 
 /** Kazoo's ears: off, waiting for its name, or heard its name and waiting for the command. */
-export type VoiceState = "off" | "listening" | "awake" | "error";
+export type VoiceState = "off" | "listening" | "awake" | "thinking" | "error";
 
 export interface Hud {
   sign: string;
@@ -48,6 +48,8 @@ export interface AppState {
   log: LogEntry[];
   showIntents: boolean;
   voice: VoiceState;
+  /** Words Kazoo is hearing right now, or why it can't hear. */
+  voiceText: string;
   hasAiKey: boolean;
   settingsOpen: boolean;
 }
@@ -74,6 +76,7 @@ export const useAppStore = create<AppState>()(() => ({
   log: [],
   showIntents: true,
   voice: "off",
+  voiceText: "",
   hasAiKey: false,
   settingsOpen: false,
 }));
