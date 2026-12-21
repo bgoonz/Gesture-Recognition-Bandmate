@@ -1,7 +1,8 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, type Sign, type Variant } from "../core/signs/types";
+import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
 export function TrainPanel() {
@@ -179,7 +180,8 @@ function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (intent: Inte
     <div className="action-menus">
       <label className="plays">Plays <span className="hint">pick one: choosing in one menu clears the others</span></label>
       <div className="menu-grid">
-        {(Object.keys(CHOICE_MENUS) as ChoiceMenu[]).map((menu) => (
+        <ChordPicker intent={intent} onPick={onPick} />
+        {(Object.keys(CHOICE_MENUS) as ChoiceMenu[]).filter((m) => m !== "chord").map((menu) => (
           <label key={menu} className={current === menu ? "chosen" : ""}>
             <span>{MENU_LABELS[menu]}</span>
             <select
@@ -198,6 +200,45 @@ function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (intent: Inte
         ))}
       </div>
       {current === null && intent.type !== "NONE" && <div className="hint">Now plays: {describeIntent(intent)}</div>}
+    </div>
+  );
+}
+
+/** Chord: the note, with its quality (major / minor) beside it; or one of the key's own chords. */
+function ChordPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
+  const [quality, setQuality] = useState<Mode>("major");
+  const q = intent.type === "PLAY_CHORD" ? intent.quality : quality;
+  const value = intent.type === "PLAY_CHORD" ? `n${intent.root}` : intent.type === "SET_CHORD" ? `d${intent.degree}` : "";
+  const pickRoot = (v: string) => {
+    if (v.startsWith("n")) onPick({ type: "PLAY_CHORD", root: Number(v.slice(1)), quality: q });
+    else if (v.startsWith("d")) onPick({ type: "SET_CHORD", degree: Number(v.slice(1)) });
+  };
+  const pickQuality = (m: Mode) => {
+    setQuality(m);
+    if (intent.type === "PLAY_CHORD") onPick({ ...intent, quality: m });
+  };
+  return (
+    <div className={`chord-pair${value ? " chosen" : ""}`}>
+      <label>
+        <span>Chord</span>
+        <select aria-label="Chord" value={value} onChange={(e) => pickRoot(e.target.value)}>
+          <option value="">—</option>
+          <optgroup label="Note">
+            {TONICS.map((t, pc) => <option key={t} value={`n${pc}`}>{t}</option>)}
+          </optgroup>
+          <optgroup label="In the key (follows the key setting)">
+            {ROMAN.map((r, i) => <option key={r} value={`d${i}`}>Chord {r}</option>)}
+          </optgroup>
+        </select>
+      </label>
+      <label>
+        <span>Quality</span>
+        <select aria-label="Quality" value={intent.type === "SET_CHORD" ? "key" : q} disabled={intent.type === "SET_CHORD"} onChange={(e) => pickQuality(e.target.value as Mode)}>
+          {intent.type === "SET_CHORD" && <option value="key">from the key</option>}
+          <option value="major">Major</option>
+          <option value="minor">Minor</option>
+        </select>
+      </label>
     </div>
   );
 }

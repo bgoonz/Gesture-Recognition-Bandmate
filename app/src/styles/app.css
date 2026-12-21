@@ -216,5 +216,9 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 8px; }
 .menu-grid label { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 2px; font-size: 12px; color: var(--muted); }
 .menu-grid select { width: 100%; color: var(--muted); }
-.menu-grid label.chosen { color: var(--accent); }
+.menu-grid label.chosen, .chord-pair.chosen label { color: var(--accent); }
+.chord-pair { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 6px; }
+.chord-pair label:first-child select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chord-pair label:last-child select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
+.chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 .menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
