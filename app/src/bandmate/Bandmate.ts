@@ -4,7 +4,7 @@
 import { Assistant } from "../core/ai/assistant";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
-import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_LABELS, type Intent } from "../core/intents/intents";
+import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { BandmateMidiEngine } from "../core/midi/engine";
@@ -48,6 +48,9 @@ export class Bandmate {
   readonly bars = new BarGrid(this.settings.meter);
   /** After Kazoo changes a rhythm or the meter: say so once it's actually playing. */
   private confirmPending = false;
+  /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
+  private undoStack: Snapshot[] = [];
+  private undid = false;
   readonly clock = new ClockRouter(this.internalClock);
   readonly scheduler: Scheduler;
   readonly engine: BandmateMidiEngine;
@@ -755,7 +758,37 @@ export class Bandmate {
 
   ask(text: string) {
     this.lastHeard = `“${text}”`;
-    void this.assistant.ask(text);
+    const before = this.snapshot();
+    void this.assistant.ask(text).then(() => {
+      if (this.undid) this.undid = false; // an undo is not itself undoable
+      else if (!sameSnapshot(before, this.snapshot())) this.undoStack = [...this.undoStack, before].slice(-20);
+    });
+  }
+
+  private snapshot(): Snapshot {
+    return {
+      settings: { ...this.settings },
+      macros: [...this.macroVals],
+      chord: this.engine.chordDegree,
+      drone: this.droneOn,
+      rhythms: this.player.list(),
+    };
+  }
+
+  /** Put back what the last Kazoo command changed. Called by Kazoo's "undo" tool. */
+  undoKazoo(): string {
+    const s = this.undoStack.pop();
+    if (!s) return "nothing to undo";
+    this.undid = true;
+    // Only what Kazoo may change; the MIDI ports, the clock input and listening stay as they are.
+    const keep = { midiOut: this.settings.midiOut, clockIn: this.settings.clockIn, kazoo: this.settings.kazoo };
+    this.updateSettings({ ...s.settings, ...keep });
+    s.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
+    if (s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
+    if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
+    for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
+    this.expectConfirmation();
+    return "put back the way it was";
   }
 
   /**
@@ -815,7 +848,6 @@ export class Bandmate {
     clearTimeout(this.awakeTimer);
     if (ev.kind === "wake") {
       this.setVoice("awake");
-      this.synth.earcon();
       this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.setVoice(this.stopListening ? "listening" : "off"), this.wake.windowMs);
       return;
     }
@@ -1027,3 +1059,13 @@ export class Bandmate {
     return !!this.midiOut;
   }
 }
+
+interface Snapshot {
+  settings: Settings;
+  macros: number[];
+  chord: number | null;
+  drone: boolean;
+  rhythms: PatternId[];
+}
+
+const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);

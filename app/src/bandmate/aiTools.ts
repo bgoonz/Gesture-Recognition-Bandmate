@@ -88,6 +88,8 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
     case "set_tempo":
       app.updateSettings({ bpm: num(a.bpm) });
       return `tempo ${app.settings.bpm}${app.clock.following ? " (the DAW's clock is in charge while it plays)" : ""}`;
+    case "undo":
+      return app.undoKazoo();
     case "stop_all":
       app.runIntent({ type: "STOP_ALL" }, "Kazoo");
       return "stopped everything";

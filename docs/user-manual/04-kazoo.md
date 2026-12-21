@@ -11,12 +11,12 @@ Kazoo **only does what you ask**. It never decides to change the music on its ow
 Kazoo starts listening when you press **Start camera + sound**. There's nothing to press after that.
 
 - **In one go:** "*Kazoo*, go to the four chord."
-- **Or in two:** say "*Kazoo*", wait for the blip, then say what you want within about 6 seconds.
+- **Or in two:** say "*Kazoo*", wait for the glowing badge on the video, then say what you want within about 6 seconds.
 
 **On the video**, at the top, Kazoo shows what it's doing:
 
 - **"Say “Kazoo”"** (small and grey): it's waiting for its name. The words the microphone picks up flash underneath for a moment, so you can see it hears you.
-- **🎤 "Kazoo is listening…"** (big, glowing yellow, with a short blip): it heard its name. Your words appear as you speak.
+- **🎤 "Kazoo is listening…"** (big, glowing yellow): it heard its name. Your words appear as you speak.
 - **🎤 "Kazoo heard you"** (green): it's doing what you asked. Its answer then shows at the bottom of the video.
 - **"Kazoo can't hear"** (red): with the reason, for example no internet or the microphone is blocked.
 
@@ -29,6 +29,8 @@ What Kazoo heard and its one-line answer show at the bottom of the video for a f
 ![The video with "bring in the congas" and Kazoo's answer, "congas starts at the next bar"](images/09-kazoo-heard.png)
 
 **Turning it off:** click the light, press **V**, or untick ⚙ Settings → **Listen for "Kazoo"**. It stays off until you turn it back on. Do this for songs whose lyrics say "kazoo".
+
+Kazoo makes no sound of its own: all its feedback is on screen, so it never gets in the way of the music.
 
 **"*Kazoo*, stop"** acts the moment Kazoo hears it, without waiting for you to finish the sentence. The red **Panic** button and the **Esc** key are always there too, and don't depend on Kazoo hearing you.
 
@@ -47,6 +49,7 @@ What Kazoo heard and its one-line answer show at the bottom of the video for a f
 | "congas in 6/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4 and 6/8 version) |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
+| "undo", "go back", "never mind" | Puts back what Kazoo last changed (chord, drone, rhythms, time signature, knobs, settings). Say it again to go back further |
 
 Those simple commands **don't need the OpenRouter key**. Once Kazoo has the words, they work **instantly and for free**: Bandmate understands them by itself, with no AI. Each thing Kazoo does also shows in the MIDI log with a ✦.
 

@@ -34,6 +34,7 @@ function routeWords(t: string): ToolCall[] | null {
     if (/\b(start|play|bring in|add|give me|go|on)\b/.test(t) && pat[1] !== "all") return one("rhythm", { pattern: pat[1], on: true });
   }
   if (/^ (stop|stop all|stop everything|panic|kill it|kill everything|everybody stop) $/.test(t)) return one("stop_all");
+  if (/^ (undo|undo that|undo it|go back|take that back|put it back|revert|revert that|never mind|nevermind) $/.test(t)) return one("undo");
   const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
   if (chord) return one("set_chord", { degree: NUM[chord[1]] ?? Number(chord[1]) });
   if (/\bchord off\b|\bstop the chord\b/.test(t)) return one("chord_off");

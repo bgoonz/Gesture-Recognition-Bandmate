@@ -32,3 +32,9 @@ describe("time signatures", () => {
     expect(localRoute("play it in 4/4")).toEqual([{ name: "set_meter", args: { meter: "4/4" } }]);
   });
 });
+
+describe("undo", () => {
+  it("hears the ways people say it", () => {
+    for (const x of ["undo", "undo that", "go back", "take that back", "never mind"]) expect(localRoute(x)).toEqual([{ name: "undo", args: {} }]);
+  });
+});

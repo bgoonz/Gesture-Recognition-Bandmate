@@ -45,6 +45,7 @@ export const TOOLS: ToolDef[] = [
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo in BPM (when the DAW sends its clock, the DAW's tempo wins).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
   fn("stop_all", "Panic: stop every sound immediately."),
+  fn("undo", "Undo Kazoo's last change: put the chord, drone, rhythms, knobs and settings back the way they were before it."),
   fn("change_setting", `Change an app setting. Settings: ${Object.entries(SETTING_NAMES).map(([k, v]) => `${k}: ${v}`).join("; ")}.`,
     { setting: { type: "string", enum: Object.keys(SETTING_NAMES) }, value: { type: "string", description: "the new value, as text (numbers and true/false too)" } }, ["setting", "value"]),
 ];

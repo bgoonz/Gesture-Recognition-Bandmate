@@ -19,6 +19,11 @@ export class BandmateMidiEngine {
   currentChord: Chord | null = null;
   private degree: number | null = null;
 
+  /** Scale degree (0..6) of the held chord, or null. */
+  get chordDegree() {
+    return this.degree;
+  }
+
   constructor({ output = null, scheduler = null }: { output?: MidiSink | null; scheduler?: Schedule | null } = {}) {
     this.output = output;
     this.scheduler = scheduler;
