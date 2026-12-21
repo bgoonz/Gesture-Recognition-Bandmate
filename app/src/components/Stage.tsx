@@ -138,7 +138,11 @@ function Alert() {
 function KazooBadge() {
   const voice = useAppStore((s) => s.voice);
   const words = useAppStore((s) => s.voiceText);
-  if (voice === "off") return null;
+  const kazooOn = useAppStore((s) => s.settings.kazoo);
+  if (voice === "off") {
+    if (!kazooOn) return null;
+    return <div className="kazoo-badge off" role="status">Kazoo starts listening when you press Start</div>;
+  }
   const title = {
     listening: "Say “Kazoo”",
     awake: "Kazoo is listening…",
