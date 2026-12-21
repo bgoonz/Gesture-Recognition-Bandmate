@@ -76,6 +76,7 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 | D3 | **MIDI and OSC output choice** (device picker, refresh) | AirChords, airsynth, Glover | Swap Ableton for another host | **Already planned**: MIDI port output per the Ableton contract; OSC not needed now |
 | D4 | **Offline built-in synth** fallback (Tone.js) | gesture.live, Wavr | Practice without Ableton | **MVP** |
 | D5 | **Camera error recovery** (permissions, lost camera, model load fail) | Wavr | Doesn't die on stage | **MVP**: show plainly on screen what went wrong (camera lost, permission denied, model failed), **fade out the held chord** (don't let it ring forever), and try to reconnect at the same time |
+| D6 | **Installable desktop app** alongside the website, from the same React codebase (Tauri preferred over Electron: much lighter on memory and CPU while video and audio run) | Hosting plan, Stage 4 | Stage reliability: works fully offline, no browser tab to close by accident, steadier MIDI to Ableton, launches full screen, remembers camera permission | **Later** (Bryan, Dec 21): build the website first, add the desktop app once the first version works |
 
 ## Ruling out false positives without extra signs
 
@@ -124,5 +125,5 @@ Guiding rule: lowest possible cognitive load for the performer.
 - Built-in browser synth fallback (D4)
 - On failure: say what went wrong on screen, fade out the held chord, and keep trying to reconnect (D5)
 
-**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3).
+**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6).
 **Skipped:** default signs, arm sign, face/head controls, melody voice, scale lock, AI autopilot, setlists.

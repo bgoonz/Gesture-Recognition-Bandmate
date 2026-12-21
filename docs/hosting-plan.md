@@ -8,7 +8,7 @@ Dec 21, 2026 · @Bryan Guner
 - **Stage 1 (now): a static site on Cloudflare Pages.** Free, HTTPS (required for the camera and Web MIDI), a preview URL per branch, unlimited bandwidth on the free plan. Make it an installable PWA so it works offline at a gig.
 - **Stage 2 (accounts, saved gestures, shared presets): add a small backend-as-a-service** such as Supabase or Firebase for login and sync. The app still runs locally and works without it.
 - **Stage 3 (AI-directed mode): a thin serverless proxy** (Cloudflare Workers) that holds the LLM API key and makes slow, bar-level decisions. Never in the per-frame path.
-- **Stage 4 (if the browser gets in the way): wrap the same web code in a desktop app with Tauri** (or Electron), which removes browser limits on MIDI, lets a Python or native audio engine sit beside it, and gives a one-click install.
+- **Stage 4 (planned future work, after the first version works): ship an installable desktop app with Tauri** (Electron as fallback) from the same React codebase as the website. It adds stage reliability (fully offline, no tab to close by accident, steadier MIDI, full screen, remembered camera permission), removes browser limits on MIDI, lets a Python or native audio engine sit beside it, and gives a one-click install.
 - **Don’t** move hand tracking to a GPU server, and don’t run Ableton or audio in the cloud.
 
 ## What actually runs where
@@ -69,9 +69,17 @@ The LLM (Claude via the Anthropic API, or another) should act like a bandleader 
 
 Cost: Workers free tier covers 100k requests/day; LLM usage is the real cost and depends on how often it’s called (once per bar at 120 bpm is 30 calls/minute, so prefer once per phrase or on demand).
 
-## Stage 4: a desktop app, when the browser becomes the limit
+## Stage 4: an installable desktop app
 
-Signs it’s time: you need Safari/Mac support without Web MIDI, a Python or native audio engine, direct access to loopMIDI / Windows MIDI Services settings, auto-launching Ableton, or a proper installer for non-technical users.
+**Decided (Bryan, Dec 21): this is planned future work.** Build the website first; once the first version works, ship an installable desktop app alongside it. Both share one React codebase, and the heavy work (hand tracking, sound) runs on the drummer's machine either way. **Tauri is preferred over Electron** because it is much lighter on memory and CPU, which matters while video and audio are running.
+
+What the installed app adds, mainly stage reliability:
+
+- Works fully offline, with no browser tab to close by accident.
+- Steadier MIDI to Ableton (native MIDI instead of browser Web MIDI).
+- Launches full screen and remembers camera permission.
+
+Other signs it would be needed sooner: you need Safari/Mac support without Web MIDI, a Python or native audio engine, direct access to loopMIDI / Windows MIDI Services settings, auto-launching Ableton, or a proper installer for non-technical users.
 
 - **Tauri 2** wraps the same web front end in a small native app (Rust backend, uses WebView2 on Windows). There’s a community `tauri-plugin-midi` that polyfills Web MIDI through native MIDI, which also fixes macOS where the system webview has no Web MIDI. Small installers (a few MB) and built-in auto-updates.
 - **Electron** is the heavier but most predictable option: it bundles Chromium, so camera, WebGPU and Web MIDI behave exactly as in Chrome. Larger downloads (\~100 MB+).
