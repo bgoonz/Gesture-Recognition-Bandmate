@@ -1,5 +1,6 @@
 // Teachable signs: k-nearest-neighbours on normalized hand landmarks.
-// Pure JS, no DOM. A "sign" is { id, name, intent, samples: number[][] }.
+// Pure JS, no DOM. A "sign" is { id, name, intent, variants: [{ id, samples: number[][] }] }.
+// Variants are synonyms: different hand shapes that mean the same sign (same action).
 //
 // Features: each hand's 21 landmarks, moved so the wrist is at 0, scaled by palm size,
 // and mirrored for left hands, so a sign taught with one hand also works with the other
@@ -51,36 +52,50 @@ export class SignClassifier {
    *   sign is null when nothing is close enough ("unknown").
    */
   classify(feature) {
-    if (!feature) return { sign: null, distance: Infinity, votes: 0, best: null };
+    if (!feature) return { sign: null, variant: -1, distance: Infinity, votes: 0, best: null };
     const near = [];
     for (const s of this.signs) {
-      for (const x of s.samples) {
-        if (x.length !== feature.length) continue;
-        near.push({ s, d: distance(feature, x) });
-      }
+      s.variants.forEach((v, vi) => {
+        for (const x of v.samples) {
+          if (x.length !== feature.length) continue;
+          near.push({ s, vi, d: distance(feature, x) });
+        }
+      });
     }
-    if (!near.length) return { sign: null, distance: Infinity, votes: 0, best: null };
+    if (!near.length) return { sign: null, variant: -1, distance: Infinity, votes: 0, best: null };
     near.sort((a, b) => a.d - b.d);
-    const top = near.slice(0, this.k);
+    // Vote among the k nearest that are reasonably close, so a sign with few samples
+    // isn't outvoted by far-away samples of other signs.
+    const close = near.slice(0, this.k).filter((n) => n.d <= this.tolerance * 1.5);
+    const top = close.length ? close : near.slice(0, 1);
     const tally = new Map();
     for (const { s, d } of top) tally.set(s, (tally.get(s) ?? 0) + 1 / (d + 0.05));
     let best = null, bestScore = -1;
     for (const [s, score] of tally) if (score > bestScore) { best = s; bestScore = score; }
     const votes = top.filter((t) => t.s === best).length;
-    const d = near.find((n) => n.s === best).d;
+    const closest = near.find((n) => n.s === best);
+    const d = closest.d;
     const ok = d <= this.tolerance && votes >= Math.ceil(top.length / 2);
-    return { sign: ok ? best : null, distance: d, votes, best };
+    return { sign: ok ? best : null, variant: closest.vi, distance: d, votes, best };
   }
 
   toJSON() {
-    return { version: 1, signs: this.signs };
+    return { version: 2, signs: this.signs };
   }
 
   load(json) {
     if (!json || !Array.isArray(json.signs)) throw new Error("not a signs file");
-    this.signs = json.signs.map((s) => ({ id: s.id, name: s.name, intent: s.intent, samples: s.samples ?? [] }));
+    this.signs = json.signs.map((s) => ({
+      id: s.id,
+      name: s.name,
+      intent: s.intent,
+      // version 1 files had one `samples` list per sign: that becomes the first variant
+      variants: s.variants ?? [{ id: "v1", samples: s.samples ?? [] }],
+    }));
   }
 }
+
+export const sampleCount = (sign) => sign.variants.reduce((n, v) => n + v.samples.length, 0);
 
 /** Everything a sign can be bound to. Data, so the UI builds its menu from it. */
 export const INTENT_CHOICES = [

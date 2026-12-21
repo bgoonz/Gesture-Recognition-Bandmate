@@ -80,6 +80,11 @@
   .editor { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
   .editor .row { margin: 0; justify-content: flex-start; }
   .editor input[type=text] { flex: 1; min-width: 120px; }
+  .variants { display: grid; gap: 6px; }
+  .variant { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .variant .vname { font-weight: 600; min-width: 92px; }
+  .variant .spacer { flex: 1; }
+  button.small { padding: 2px 8px; font-size: 12px; }
   .count { font-variant-numeric: tabular-nums; }
   .empty { color: var(--muted); padding: 8px 0; }
   [hidden] { display: none !important; }
@@ -128,22 +133,22 @@
       <ol class="steps">
         <li><b>New sign</b>, give it a name and choose what it plays.</li>
         <li><b>Record</b>: after a 3-second countdown, hold the sign in view for 3 seconds. Move it around a little (closer, farther, tilted).</li>
+        <li><b>+ synonym</b> teaches another hand shape that means the same thing (for example the same sign with your other hand, or with a stick in it).</li>
         <li>Teach 2+ signs. Tip: also teach a <b>"rest"</b> sign (your normal playing hands) set to <i>Nothing</i>, so it never misfires.</li>
       </ol>
       <div class="row">
         <span><button id="newSign" class="primary">+ New sign</button></span>
         <span><button id="exportSigns">Save to file</button> <button id="importSigns">Load file</button><input type="file" id="importFile" accept=".json,application/json" hidden /></span>
       </div>
-      <table><thead><tr><th>Sign</th><th>Plays</th><th>Samples</th></tr></thead><tbody id="signList"></tbody></table>
+      <table><thead><tr><th>Sign</th><th>Plays</th><th>Shapes</th><th></th></tr></thead><tbody id="signList"></tbody></table>
       <div class="empty" id="noSigns">No signs yet. Until you teach some, Play mode uses finger counting (1–5 fingers = chords I–V).</div>
       <div class="editor" id="editor" hidden>
         <div class="row"><label>Name</label><input type="text" id="edName" /></div>
         <div class="row"><label>Plays</label><select id="edIntent"></select></div>
+        <div class="variants" id="edVariants"></div>
         <div class="row">
-          <button id="edRecord" class="rec">● Record</button>
-          <button id="edClear">Clear samples</button>
+          <button id="edAddVariant">+ Add synonym</button>
           <button id="edDelete">Delete sign</button>
-          <span class="kbd count" id="edCount"></span>
         </div>
       </div>
       <p class="status">Signs are saved in this browser automatically. The live view shows which sign it thinks it sees, so you can check before playing.</p>
@@ -173,7 +178,7 @@ import { TONICS, noteName, diatonicChord } from "../ableton-bridge/theory.js";
 import { BrowserSynthOutput } from "./synthOutput.js";
 import { InternalClock } from "./internalClock.js";
 import { frameSign, GestureGate, DEFAULT_BINDINGS, describeSign, describeIntent } from "./gestures.js";
-import { frameFeature, SignClassifier, INTENT_CHOICES } from "./classifier.js";
+import { frameFeature, SignClassifier, INTENT_CHOICES, sampleCount } from "./classifier.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -269,7 +274,9 @@ function midiSummary(intent) {
 const classifier = new SignClassifier({ tolerance: 1.0 });
 try { const saved = localStorage.getItem(STORE_KEY); if (saved) classifier.load(JSON.parse(saved)); } catch (e) { console.warn("could not load saved signs", e); }
 const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(classifier.toJSON())); } catch (e) { setStatus(`Could not save signs: ${e.message}`, true); } };
-const trained = () => classifier.signs.filter((s) => s.samples.length);
+const trained = () => classifier.signs.filter((s) => sampleCount(s) > 0);
+const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const shapeName = (i) => (i === 0 ? "Main shape" : `Synonym ${i}`);
 let selectedId = null;
 
 INTENT_CHOICES.forEach((c, i) => $("edIntent").append(new Option(c.label, i)));
@@ -282,8 +289,11 @@ function renderSigns() {
     const tr = document.createElement("tr");
     tr.dataset.id = s.id;
     tr.className = s.id === selectedId ? "sel" : "";
-    tr.innerHTML = `<td>${esc(s.name)}</td><td>${esc(describeIntent(s.intent))}</td><td class="kbd count">${s.samples.length || "<span style='color:var(--bad)'>record!</span>"}</td>`;
+    const n = sampleCount(s), shapes = s.variants.filter((v) => v.samples.length).length;
+    const shapesText = n ? `${shapes} shape${shapes === 1 ? "" : "s"} · ${n} samples` : "<span style='color:var(--bad)'>record!</span>";
+    tr.innerHTML = `<td>${esc(s.name)}</td><td>${esc(describeIntent(s.intent))}</td><td class="kbd count">${shapesText}</td><td><button class="small" title="Teach another hand shape that means the same thing">+ synonym</button></td>`;
     tr.onclick = () => { selectedId = s.id; renderSigns(); };
+    tr.querySelector("button").onclick = (e) => { e.stopPropagation(); selectedId = s.id; addVariant(s); };
     tb.appendChild(tr);
   }
   $("noSigns").hidden = classifier.signs.length > 0;
@@ -292,8 +302,7 @@ function renderSigns() {
   if (sel) {
     if (document.activeElement !== $("edName")) $("edName").value = sel.name;
     $("edIntent").value = String(intentIndex(sel.intent));
-    $("edCount").textContent = `${sel.samples.length} samples`;
-    $("edRecord").textContent = sel.samples.length ? "● Record more" : "● Record";
+    renderVariants(sel);
   }
   renderBindings();
 }
@@ -302,7 +311,7 @@ $("newSign").onclick = () => {
   const n = classifier.signs.length + 1;
   const used = new Set(classifier.signs.map((s) => JSON.stringify(s.intent)));
   const firstFree = INTENT_CHOICES.find((c) => !used.has(JSON.stringify(c.intent))) ?? INTENT_CHOICES[0];
-  const sign = { id: `s${Date.now().toString(36)}`, name: `Sign ${n}`, intent: firstFree.intent, samples: [] };
+  const sign = { id: newId("s"), name: `Sign ${n}`, intent: firstFree.intent, variants: [{ id: newId("v"), samples: [] }] };
   classifier.signs.push(sign);
   selectedId = sign.id;
   save(); renderSigns();
@@ -310,7 +319,41 @@ $("newSign").onclick = () => {
 };
 $("edName").oninput = () => { const s = current(); if (s) { s.name = $("edName").value || "Unnamed"; save(); renderSigns(); } };
 $("edIntent").onchange = () => { const s = current(); if (s) { s.intent = INTENT_CHOICES[Number($("edIntent").value)].intent; save(); renderSigns(); } };
-$("edClear").onclick = () => { const s = current(); if (s && confirm(`Clear all samples for "${s.name}"?`)) { s.samples = []; save(); renderSigns(); } };
+$("edAddVariant").onclick = () => { const s = current(); if (s) addVariant(s); };
+
+function renderVariants(sign) {
+  const box = $("edVariants");
+  box.innerHTML = "";
+  sign.variants.forEach((v, i) => {
+    const row = document.createElement("div");
+    row.className = "variant";
+    row.innerHTML = `<span class="vname">${shapeName(i)}</span><span class="kbd count">${v.samples.length} samples</span><span class="spacer"></span>`;
+    const rec = Object.assign(document.createElement("button"), { className: "rec small", textContent: v.samples.length ? "● Record more" : "● Record" });
+    rec.disabled = !!recording;
+    rec.onclick = () => startRecording(sign, v);
+    row.append(rec);
+    if (v.samples.length) {
+      const clr = Object.assign(document.createElement("button"), { className: "small", textContent: "Clear" });
+      clr.onclick = () => { if (confirm(`Clear the samples of ${shapeName(i)} of "${sign.name}"?`)) { v.samples = []; save(); renderSigns(); } };
+      row.append(clr);
+    }
+    if (sign.variants.length > 1) {
+      const del = Object.assign(document.createElement("button"), { className: "small", textContent: "✕", title: "Remove this shape" });
+      del.onclick = () => { if (!v.samples.length || confirm(`Remove ${shapeName(i)} of "${sign.name}"?`)) { sign.variants = sign.variants.filter((x) => x !== v); save(); renderSigns(); } };
+      row.append(del);
+    }
+    box.append(row);
+  });
+}
+
+/** A synonym: a new hand shape for the same sign. Records it right away. */
+function addVariant(sign) {
+  const empty = sign.variants.find((v) => !v.samples.length);
+  const v = empty ?? { id: newId("v"), samples: [] };
+  if (!empty) sign.variants.push(v);
+  save(); renderSigns();
+  startRecording(sign, v);
+}
 $("edDelete").onclick = () => {
   const s = current();
   if (s && confirm(`Delete the sign "${s.name}"?`)) { classifier.signs = classifier.signs.filter((x) => x !== s); selectedId = null; save(); renderSigns(); }
@@ -332,36 +375,36 @@ $("importFile").onchange = async () => {
 };
 
 // ---- recording ----
-let recording = null; // { sign, phase: "countdown"|"capture", until, captured }
-$("edRecord").onclick = () => {
-  const s = current();
-  if (!s) return;
-  if (!recognizer || !video.srcObject) { setStatus("Start the camera first (button at the top).", true); return; }
-  recording = { sign: s, phase: "countdown", until: performance.now() + 3000, captured: 0 };
-  $("edRecord").disabled = true;
-};
+let recording = null; // { sign, variant, label, phase: "countdown"|"capture", until, captured }
+function startRecording(sign, variant) {
+  if (recording) return;
+  if (!recognizer || !video.srcObject) { setStatus("Start the camera first (button at the top), then record.", true); return; }
+  const i = sign.variants.indexOf(variant);
+  const label = i === 0 ? `"${sign.name}"` : `"${sign.name}" ${shapeName(i).toLowerCase()}`;
+  recording = { sign, variant, label, phase: "countdown", until: performance.now() + 3000, captured: 0 };
+  renderSigns();
+}
 function recordingTick(now, feature) {
   const r = recording;
   const banner = $("banner");
   if (r.phase === "countdown") {
     const left = Math.ceil((r.until - now) / 1000);
     banner.className = "banner show";
-    banner.textContent = `Get ready: show "${r.sign.name}" in ${left}…`;
+    banner.textContent = `Get ready: show ${r.label} in ${left}…`;
     if (now >= r.until) { r.phase = "capture"; r.until = now + 3000; r.lastAt = 0; }
     return;
   }
   // Capture about 15 frames a second, only frames that have a hand.
-  if (feature && now - r.lastAt > 66) { r.sign.samples.push(feature); r.captured++; r.lastAt = now; }
+  if (feature && now - r.lastAt > 66) { r.variant.samples.push(feature); r.captured++; r.lastAt = now; }
   banner.className = "banner show rec";
-  banner.textContent = `● Recording "${r.sign.name}": ${r.captured} samples`;
+  banner.textContent = `● Recording ${r.label}: ${r.captured} samples`;
   $("stage").classList.add("recording");
   if (now >= r.until) {
     recording = null;
     banner.className = "banner";
     $("stage").classList.remove("recording");
-    $("edRecord").disabled = false;
     save(); renderSigns();
-    info(`recorded ${r.captured} samples for "${r.sign.name}"${r.captured < 10 ? " (few: was your hand in view?)" : ""}`);
+    info(`recorded ${r.captured} samples for ${r.label}${r.captured < 10 ? " (few: was your hand in view?)" : ""}`);
   }
 }
 
@@ -527,7 +570,7 @@ function loop() {
     if (trained().length) {
       const c = classifier.classify(feature);
       if (feature) {
-        if (c.sign) { key = c.sign.id; name = c.sign.name; intent = c.sign.intent; }
+        if (c.sign) { key = c.sign.id; name = c.sign.name + (c.variant > 0 ? ` (${shapeName(c.variant).toLowerCase()})` : ""); intent = c.sign.intent; }
         else { key = "?"; name = "unknown sign"; }
         detail = c.best ? `closest: ${c.best.name} (distance ${c.distance.toFixed(2)}, limit ${classifier.tolerance})` : "";
       }

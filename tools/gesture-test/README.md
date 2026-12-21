@@ -15,7 +15,7 @@ Open http://127.0.0.1:5174/gesture-test/ and press **Start camera + sound**. It 
 
 ## Use
 
-1. **① Train**: *New sign* → name it → choose what it plays (chord I–VII, chord off, drone, stop all, Ableton scene 1–8, or *Nothing*). Press *Record*, wait for the 3-second countdown, then hold the sign for 3 seconds while moving it a little. Teach at least two signs. A *rest* sign (your normal playing hands) bound to *Nothing* cuts false triggers.
+1. **① Train**: *New sign* → name it → choose what it plays (chord I–VII, chord off, drone, stop all, Ableton scene 1–8, or *Nothing*). Press *Record*, wait for the 3-second countdown, then hold the sign for 3 seconds while moving it a little. Teach at least two signs. **+ synonym** (on each sign's row, or *+ Add synonym* in its editor) records another hand shape that means the same thing, e.g. the sign with your other hand or with a stick in it; each shape can be re-recorded, cleared or removed on its own. A *rest* sign (your normal playing hands) bound to *Nothing* cuts false triggers.
 2. **② Play**: hold a sign for a moment (the bar under its name fills) and it plays. It fires once; show a different sign to change. Dropping your hand keeps the chord ringing.
 3. The **MIDI out** log shows every message (hex + decoded), coloured by channel.
 
