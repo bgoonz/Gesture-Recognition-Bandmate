@@ -46,7 +46,7 @@ export function Header() {
         {METERS.map((m) => <option key={m}>{m}</option>)}
       </select>
       <button
-        className={`timing${settings.quant === "none" ? " now" : ""}`}
+        className={`timing${settings.quant === "none" ? " instant" : ""}`}
         title="When a sign's change happens: right away, or in time on the next bar. Rhythms come in on the next 16th, in step with the bar. Chord loops always wait for the bar."
         onClick={() => bandmate.updateSettings({ quant: settings.quant === "none" ? "bar" : "none" })}
       >

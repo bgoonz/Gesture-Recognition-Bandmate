@@ -208,4 +208,4 @@ button.kazoo.error .dot { background: var(--bad); }
 #settings .advanced > summary { cursor: pointer; font-weight: 600; }
 
 /* Right away / next bar switch in the top bar */
-button.timing.now { border-color: var(--warn); color: var(--warn); }
+button.timing.instant { border-color: var(--warn); color: var(--warn); }
