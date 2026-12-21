@@ -2,13 +2,17 @@
 // sheet, the Play table and the AI tools.
 import { NAMED_PROGRESSIONS, type Progression } from "../music/progression";
 import type { Part } from "../rhythm/part";
-import { ROMAN } from "../music/theory";
+import { ROMAN, TONICS, type Mode } from "../music/theory";
 
 export const PATTERN_IDS = ["shaker", "congas", "bassGroove", "arp"] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
 
 export type Intent =
   | { type: "SET_CHORD"; degree: number }
+  /** A chord by name (D, Bm…): stays the same whatever the key. root is a pitch class 0..11. */
+  | { type: "PLAY_CHORD"; root: number; quality: Mode }
+  /** Drone on one note (a pitch class 0..11); the same sign again stops it. */
+  | { type: "DRONE_NOTE"; note: number }
   | { type: "CHORD_OFF" }
   | { type: "DRONE_TOGGLE" }
   | { type: "STOP_ALL" }
@@ -28,16 +32,59 @@ export function romanProgression(p: Progression, numeral = (degree: number): str
   return p.map((s) => numeral(s.degree) + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
 }
 
-export const INTENT_CHOICES: { label: string; intent: Intent }[] = [
-  ...ROMAN.map((r, i) => ({ label: `Chord ${r}`, intent: { type: "SET_CHORD", degree: i } as Intent })),
-  { label: "Chord off", intent: { type: "CHORD_OFF" } },
-  { label: "Drone on/off", intent: { type: "DRONE_TOGGLE" } },
-  { label: "Stop all (panic)", intent: { type: "STOP_ALL" } },
-  ...PATTERN_IDS.map((p) => ({ label: `Rhythm on/off: ${PATTERN_LABELS[p]}`, intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })),
-  ...Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Chord loop on/off: ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })),
-  { label: "Stop all rhythms", intent: { type: "RHYTHM_STOP" } },
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Song section / scene ${n} (DAW)`, intent: { type: "SET_SCENE", scene: n } as Intent })),
-];
+export interface IntentChoice {
+  label: string;
+  intent: Intent;
+}
+export interface ChoiceGroup {
+  label: string;
+  choices: IntentChoice[];
+}
+
+const minorName = (pc: number) => `${TONICS[pc]}m`;
+
+/**
+ * What a sign can play, in the three menus of the Train tab. Chords: by name, major and minor
+ * (the same whatever the key), plus "in the key" chords that follow the key setting.
+ * Tones: a drone on one note. Other: everything else.
+ */
+export const CHOICE_MENUS = {
+  chord: [
+    { label: "Major", choices: TONICS.map((t, pc) => ({ label: t, intent: { type: "PLAY_CHORD", root: pc, quality: "major" } as Intent })) },
+    { label: "Minor", choices: TONICS.map((_, pc) => ({ label: minorName(pc), intent: { type: "PLAY_CHORD", root: pc, quality: "minor" } as Intent })) },
+    { label: "In the key (follows the key setting)", choices: ROMAN.map((r, i) => ({ label: `Chord ${r}`, intent: { type: "SET_CHORD", degree: i } as Intent })) },
+  ],
+  tone: [
+    { label: "Drone on one note", choices: TONICS.map((t, pc) => ({ label: `${t} drone`, intent: { type: "DRONE_NOTE", note: pc } as Intent })) },
+    { label: "Follows the key", choices: [{ label: "Key drone (note + fifth) on/off", intent: { type: "DRONE_TOGGLE" } as Intent }] },
+  ],
+  loop: [{ label: "Chord loops (on/off)", choices: Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Loop ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })) }],
+  rhythm: [{ label: "Rhythms (on/off)", choices: PATTERN_IDS.map((p) => ({ label: PATTERN_LABELS[p], intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })) }],
+  stop: [
+    {
+      label: "Stop",
+      choices: [
+        { label: "Chord off", intent: { type: "CHORD_OFF" } as Intent },
+        { label: "Stop all rhythms", intent: { type: "RHYTHM_STOP" } as Intent },
+        { label: "Stop all (panic)", intent: { type: "STOP_ALL" } as Intent },
+      ],
+    },
+  ],
+  scene: [{ label: "Song sections (Logic scenes)", choices: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Scene ${n}`, intent: { type: "SET_SCENE", scene: n } as Intent })) }],
+} satisfies Record<string, ChoiceGroup[]>;
+
+export type ChoiceMenu = keyof typeof CHOICE_MENUS;
+
+/** Every choice, in one list (the menus flattened). */
+export const INTENT_CHOICES: IntentChoice[] = Object.values(CHOICE_MENUS).flatMap((groups) => groups.flatMap((g) => g.choices));
+
+/** Which menu an action belongs to. */
+export function menuOf(intent: Intent): ChoiceMenu | null {
+  for (const [menu, groups] of Object.entries(CHOICE_MENUS) as [ChoiceMenu, ChoiceGroup[]][]) {
+    if (groups.some((g) => g.choices.some((c) => sameIntent(c.intent, intent)))) return menu;
+  }
+  return null;
+}
 
 /** The four macro knobs (CC 20 to 23 on the control channel). Height and tilt can each drive one. */
 export const KNOBS = ["Intensity", "Brightness", "Space", "Movement"] as const;
@@ -46,13 +93,17 @@ export const sameIntent = (a: Intent, b: Intent) => JSON.stringify(a) === JSON.s
 export const intentIndex = (intent: Intent) => INTENT_CHOICES.findIndex((c) => sameIntent(c.intent, intent));
 
 /** Chord signs also steer the knobs with height and tilt while held. */
-export const isContinuous = (intent: Intent | undefined) => intent?.type === "SET_CHORD";
+export const isContinuous = (intent: Intent | undefined) => intent?.type === "SET_CHORD" || intent?.type === "PLAY_CHORD";
 
 export function describeIntent(intent: Intent | undefined): string {
   if (!intent) return "nothing";
   switch (intent.type) {
     case "SET_CHORD":
       return `chord ${ROMAN[intent.degree]}`;
+    case "PLAY_CHORD":
+      return `chord ${intent.quality === "major" ? TONICS[intent.root] : minorName(intent.root)}`;
+    case "DRONE_NOTE":
+      return `drone on ${TONICS[intent.note]}`;
     case "CHORD_OFF":
       return "chord off";
     case "DRONE_TOGGLE":

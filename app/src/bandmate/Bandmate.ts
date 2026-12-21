@@ -90,7 +90,11 @@ export class Bandmate {
   macroVals = [64, 64, 50, 40];
   droneOn = false;
   /** What was playing when the Stop sign paused it, to carry on with; null when not paused. */
-  private paused: { chord: number | null; drone: boolean; rhythms: PatternId[]; progression: Progression | null } | null = null;
+  private paused: { chord: Intent | null; drone: boolean; droneNote: number | null; rhythms: PatternId[]; progression: Progression | null } | null = null;
+  /** The chord sign or key that is sounding (to carry on with after the Stop sign). */
+  private chordIntent: Intent | null = null;
+  /** The note of a DRONE_NOTE drone, or null for the key drone. */
+  private droneNote: number | null = null;
   private midiOut: MIDIOutput | null = null;
   private clockInput: MIDIInput | null = null;
   private nextText = "";
@@ -484,16 +488,20 @@ export class Bandmate {
     if (was) {
       this.paused = null;
       if (was.progression) this.progression.start(was.progression);
-      else if (was.chord !== null) this.engine.setChord(was.chord);
+      else if (was.chord?.type === "SET_CHORD") this.engine.setChord(was.chord.degree);
+      else if (was.chord?.type === "PLAY_CHORD") this.engine.setNamedChord(was.chord.root, was.chord.quality);
+      this.chordIntent = was.progression ? null : was.chord;
       if (was.drone && !this.droneOn) {
-        this.engine.droneOn();
+        if (was.droneNote !== null) this.engine.droneNote(was.droneNote);
+        else this.engine.droneOn();
         this.droneOn = true;
+        this.droneNote = was.droneNote;
       }
       was.rhythms.forEach((id) => this.player.start(id));
       this.showCaption("Stop sign", this.settings.quant === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
-    const playing = { chord: this.engine.chordDegree, drone: this.droneOn, rhythms: this.player.list(), progression: this.progression.current ?? null };
+    const playing = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), progression: this.progression.current ?? null };
     if (playing.chord === null && !playing.drone && !playing.rhythms.length && !playing.progression) {
       this.showCaption("Stop sign", "Nothing is playing", 2000);
       return;
@@ -515,11 +523,28 @@ export class Bandmate {
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
       case "SET_CHORD":
+        this.chordIntent = intent;
         if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop(intent.degree)) break;
         this.progression.release(); // a chord asked for by hand or by name takes over
         if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
         this.engine.setChord(intent.degree);
         break;
+      case "PLAY_CHORD": {
+        this.chordIntent = intent;
+        this.progression.release();
+        const chord = this.engine.setNamedChord(intent.root, intent.quality);
+        if (q) this.nextText = `next: ${chord.name}`;
+        break;
+      }
+      case "DRONE_NOTE": {
+        const same = this.droneOn && this.droneNote === intent.note;
+        if (q) this.nextText = `next: drone ${same ? "off" : `on ${describeIntent(intent).slice(9)}`}`;
+        if (same) this.engine.droneOff();
+        else this.engine.droneNote(intent.note);
+        this.droneOn = !same;
+        this.droneNote = same ? null : intent.note;
+        break;
+      }
       case "CHORD_OFF":
         this.progression.release();
         if (q) this.nextText = "next: chord off";
@@ -530,6 +555,7 @@ export class Bandmate {
         if (this.droneOn) this.engine.droneOff();
         else this.engine.droneOn();
         this.droneOn = !this.droneOn;
+        this.droneNote = null;
         break;
       case "SET_SCENE":
         this.engine.launchScene(intent.scene);
