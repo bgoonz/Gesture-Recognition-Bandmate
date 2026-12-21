@@ -92,6 +92,27 @@ Why this shape:
 - **Musical context in, not out.** The app sends the current key, tempo, chord and section with each request, so the AI writes parts that fit the song.
 - **Fits the MIDI contract.** `part` maps to a channel. Nothing in Logic changes.
 
+## Pattern library (planned, not yet implemented)
+
+**Status:** agreed as a plan with Bryan on Dec 21, 2026. Not being built yet.
+
+Kazoo keeps a library of phrases that were liked, and tries those before asking the AI. This saves tokens and gives more reliable results, since a library hit is something already heard and approved.
+
+**How a request flows:**
+
+1. **"*Kazoo*, give me a funky bass line"** → the app searches the library **locally and deterministically** (match on the pattern's name and tags against the words of the request, plus the current part, key and tempo). No AI call.
+2. **Match found** → it plays the saved pattern on the next bar, transposed to the current key or chord where the pattern allows. This takes milliseconds and costs nothing.
+3. **No match** → the request goes to the AI as before, which writes a new pattern.
+4. **Don't like the match?** Say the **"from scratch" key phrase** (for example "*Kazoo*, from scratch"). The AI writes a new pattern for the same request, with the rejected match as a "not this" example.
+5. **Want something new straight away?** Put the key phrase at the **start of the request** ("*Kazoo*, from scratch, funky bass line"). That skips the library and goes straight to the AI.
+6. **"*Kazoo*, keep this"** (or a button in the UI) saves the pattern that's playing to the library, with tags taken from the request and the musical context. Only kept patterns count as favorites.
+
+**Why a local lookup first, not two parallel requests:** a library check needs no AI, so it's effectively instant. Firing an AI request in parallel would pay for a call every time, even when a favorite exists. Running them one after the other costs nothing extra on a hit, and only a miss waits for the AI, which is no slower than today.
+
+**Relation to the pattern cache (guard 3 below):** the cache replays an *identical* request automatically. The library is curated: it holds only patterns someone chose to keep, and it matches *similar* requests by tags.
+
+**Open details for when it's built:** the exact key phrases ("from scratch", "keep this", maybe "forget this"), the matching rule (tag overlap vs a small local text-similarity score), how to choose among several matches (most recently kept, or rotate), and a screen to browse, rename, re-tag and delete favorites.
+
 ## AI endpoint and cost controls
 
 With a small, fast model, a two-hour gig with 200 creative requests costs under 10 cents. Cost is kept low mostly by not calling the AI, not by picking a cheap model.
@@ -135,6 +156,7 @@ The AI’s pattern plays through the same `BandmateMidiEngine` the gestures use,
 4. **Local speech-to-text and router.** Moonshine after the name, then the free commands: stop, drop out, come back in, louder, quieter, next section.
 5. **AI call.** Creative asks go to Claude Haiku 5.5 with the song state. Add the cache, rate limit, session cap and account spend limit at the same time.
 6. **Rehearsal test.** One full rehearsal, logging every trigger, transcript, AI request and cost.
+7. **Pattern library (planned, later).** "Keep this", local favorite matching before any AI call, and the "from scratch" key phrase. See [Pattern library](#pattern-library-planned-not-yet-implemented).
 
 ## Open questions
 

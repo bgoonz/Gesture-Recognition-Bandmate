@@ -54,6 +54,7 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 | B8 | **Looper**: record a phrase and keep it repeating | common in live-looping tools | Build layers solo | **Later** |
 | B9 | **AI-directed mode**: the bandmate suggests or chooses the next chord/section | project vision (README) | The long-term "bandmate" idea | **Skip**: the AI only follows commands (B11) |
 | B11 | **Talk to the AI bandmate**: speak an instruction ("half-time", "go to the bridge", "darker"), an LLM via OpenRouter turns it into calls to preset functions (set_chord, start_rhythm, launch_scene, set_macro...) | Bryan's idea; LLM tool calling | Hands-free control in plain words | **Wanted** (Bryan, Dec 21) |
+| B12 | **Pattern library of liked phrases**: when Kazoo is asked for a phrase, it first picks a saved favorite deterministically (local match on name and tags, no AI call). Saying the "from scratch" key phrase, either after a match you don't like or at the start of the request, makes the AI write a new pattern instead. A "keep this" command (or button) saves the current pattern with tags. | Bryan's idea | Reuses phrases you already liked: more reliable, instant, and no tokens spent on a hit | **Planned, not yet implemented** (Bryan, Dec 21). Details in [kazoo-voice-plan.md](kazoo-voice-plan.md#pattern-library-planned-not-yet-implemented) |
 | B10 | Scenes / song sections, panic, tempo, arpeggiator | Logic template (Live Loops) | | **Already planned** |
 
 ### C. Feedback and UI
@@ -125,5 +126,5 @@ Guiding rule: lowest possible cognitive load for the performer.
 - Built-in browser synth fallback (D4)
 - On failure: say what went wrong on screen, fade out the held chord, and keep trying to reconnect (D5)
 
-**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6).
+**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6), Kazoo pattern library with "from scratch" and "keep this" (B12).
 **Skipped:** default signs, arm sign, face/head controls, melody voice, scale lock, AI autopilot, setlists.
