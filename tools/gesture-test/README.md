@@ -1,10 +1,10 @@
 # Bandmate (first version)
 
-Webcam → hand signs you teach → chords, drones, rhythms and knobs → MIDI. It plays through an in-browser synth, and the same MIDI can drive a DAW (now Logic Pro on the drummer's Mac, through an IAC Driver bus named `Bandmate`; the contract lives in `../ableton-bridge/abletonMidi.js` until it is renamed). The feature list it implements is the "First-version feature set" in [docs/feature-ideas.md](../../docs/feature-ideas.md).
+Webcam → hand signs you teach → chords, drones, rhythms and knobs → MIDI. It plays through an in-browser synth, and the same MIDI can drive a DAW (now Logic Pro on the drummer's Mac, through an IAC Driver bus named `Bandmate`; the contract lives in `../midi-bridge/midiEngine.js`). The feature list it implements is the "First-version feature set" in [docs/feature-ideas.md](../../docs/feature-ideas.md).
 
 ## Run
 
-Serve the `tools` folder (the page imports the MIDI engine from `../ableton-bridge/`), then open it in **Chrome or Edge**:
+Serve the `tools` folder (the page imports the MIDI engine from `../midi-bridge/`), then open it in **Chrome or Edge**:
 
 ```powershell
 cd tools
@@ -42,7 +42,7 @@ camera → MediaPipe GestureRecognizer (21 landmarks per hand)
                         clear-winner margin, "just playing" class
        → gestures.js    GestureGate (hold, fire once, must leave before re-firing), MotionMeter
        → intents        intents.js (what a sign can do), also called by ai.js (Kazoo's tools)
-       → AbletonMidiEngine (../ableton-bridge/abletonMidi.js, the MIDI contract)
+       → BandmateMidiEngine (../midi-bridge/midiEngine.js, the MIDI contract)
          + rhythm.js PatternPlayer (ch 5, 6, 10) + knobs (ch 16 CC 20-23)
        → fan-out output ─ synthOutput.js (Tone.js voices per channel, macros)
                         ├ Web MIDI port ("Bandmate" → the DAW)

@@ -1,7 +1,7 @@
-// InternalClock: a stand-in for MidiClock (../ableton-bridge/abletonMidi.js) when there is
-// no Ableton sending MIDI clock. Same `running` + `schedule(fn, quantize)` shape, so
-// AbletonMidiEngine quantizes chord changes to the beat or bar the same way. When Live is
-// connected, swap in MidiClock and the engine follows Live (and the drummer) instead.
+// InternalClock: a stand-in for MidiClock (../midi-bridge/midiEngine.js) when there is
+// no DAW sending MIDI clock. Same `running` + `schedule(fn, quantize)` shape, so
+// BandmateMidiEngine quantizes chord changes to the beat or bar the same way. When Logic is
+// connected, swap in MidiClock and the engine follows Logic (and the drummer) instead.
 
 export class InternalClock {
   constructor({ bpm = 90, beatsPerBar = 4, onBeat } = {}) {

@@ -1,11 +1,11 @@
 // Rhythm patterns a sign can start (B6). Each pattern loops in 16th-note steps on its own
-// MIDI channel from the Ableton contract (5 = bass groove, 6 = riff/arp, 10 = percussion).
+// MIDI channel from the Bandmate MIDI contract (5 = bass groove, 6 = riff/arp, 10 = percussion).
 // Bass and arp follow the current chord, so they change when you sign a new chord.
 // Patterns start and stop on the next bar, timed from the clock (internal now, Live's later).
 // Pure JS, no DOM. The same player can later play patterns written by the AI bandmate.
 
-import { CONTRACT } from "../ableton-bridge/abletonMidi.js";
-import { bassNote } from "../ableton-bridge/theory.js";
+import { CONTRACT } from "../midi-bridge/midiEngine.js";
+import { bassNote } from "../midi-bridge/theory.js";
 
 const NOTE_ON = 0x90, NOTE_OFF = 0x80;
 

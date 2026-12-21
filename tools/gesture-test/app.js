@@ -3,11 +3,11 @@
 //   classifier.js  per-hand features + nearest-neighbour matching with automatic limits
 //   gestures.js    hold/fire-once gate, motion meter, intent labels
 //   intents.js     what a sign can do
-//   ../ableton-bridge/abletonMidi.js   intents -> MIDI (the Ableton contract)
+//   ../midi-bridge/midiEngine.js   intents -> MIDI (the Bandmate MIDI contract)
 //   synthOutput.js the in-browser synth, a fake MIDI port
 import { GestureRecognizer, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
-import { AbletonMidiEngine, CONTRACT } from "../ableton-bridge/abletonMidi.js";
-import { TONICS, noteName, diatonicChord } from "../ableton-bridge/theory.js";
+import { BandmateMidiEngine, CONTRACT } from "../midi-bridge/midiEngine.js";
+import { TONICS, noteName, diatonicChord } from "../midi-bridge/theory.js";
 import { BrowserSynthOutput } from "./synthOutput.js";
 import { InternalClock } from "./internalClock.js";
 import { GestureGate, MotionMeter, describeIntent } from "./gestures.js";
@@ -80,7 +80,7 @@ const clock = new InternalClock({ bpm: settings.bpm, onBeat });
 // Every quantized change goes through clock.schedule; wrap it so the "next" display clears when it lands.
 const rawSchedule = clock.schedule.bind(clock);
 clock.schedule = (fn, q) => rawSchedule(() => { fn(); nextText = ""; renderNow(); }, q);
-const engine = new AbletonMidiEngine({ output: fanOut, clock, log: () => {} });
+const engine = new BandmateMidiEngine({ output: fanOut, clock, log: () => {} });
 engine.quantize = settings.quant;
 engine.sevenths = settings.sevenths;
 engine.setKey(settings.tonic, settings.mode);

@@ -25,4 +25,3 @@ Then open http://127.0.0.1:5173 in Chrome/Edge and allow MIDI access. (`npm star
 - `theory.js`: key + Roman numeral → chord, smooth voice leading, bass note.
 - `index.html`: the test UI.
 
-`tools/ableton-bridge/` only holds re-export shims for code that still imports the old path. Delete it once nothing imports it.

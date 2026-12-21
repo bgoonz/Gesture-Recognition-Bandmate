@@ -1,9 +1,9 @@
-// BrowserSynthOutput: a pretend MIDI output port that plays the Ableton contract in the
+// BrowserSynthOutput: a pretend MIDI output port that plays the Bandmate MIDI contract in the
 // browser with Tone.js. It has the same `send(bytes)` method as a Web MIDI MIDIOutput, so
-// AbletonMidiEngine drives it unchanged: what you hear here is exactly the MIDI that Live
+// BandmateMidiEngine drives it unchanged: what you hear here is exactly the MIDI that Logic
 // would get. Swap it for the real "Bandmate" port (or send to both) and nothing else moves.
 //
-// Channels follow CONTRACT in ../ableton-bridge/abletonMidi.js:
+// Channels follow CONTRACT in ../midi-bridge/midiEngine.js:
 //   1 pad, 2 keys, 3 bass, 4 drone, 5 rhythm bass, 6 riff/arp, 10 percussion,
 //   16 control (scenes, stop all, macro CCs 20-23: intensity, brightness, space, movement)
 
