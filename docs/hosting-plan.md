@@ -43,7 +43,7 @@ Cost: $0. A custom domain is \~$10 to $15 a year if wanted.
 
 ### Deployment settings (Cloudflare Pages)
 
-The Pages project is connected to the GitHub repo `bgoonz/Gesture-Recognition-Bandmate`. A push to `main` rebuilds and publishes the site; other branches get preview URLs. For now production follows `main` rather than tagged releases.
+Live at **https://gesture-bandmate.pages.dev** since Dec 21, 2026. The Pages project `gesture-bandmate` is connected to the GitHub repo `bgoonz/Gesture-Recognition-Bandmate`. A push to `main` rebuilds and publishes the site; other branches get preview URLs. For now production follows `main` rather than tagged releases.
 
 | Setting | Value |
 | --- | --- |

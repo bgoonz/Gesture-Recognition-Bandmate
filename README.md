@@ -2,6 +2,8 @@
 
 A drummer teaches a webcam a few hand signs; the bandmate then plays chords, drones, rhythms and knobs over MIDI (to Logic Pro on the drummer's Mac) and through an in-browser synth.
 
+Live site: https://gesture-bandmate.pages.dev (Chrome or Edge). Every push to `main` updates it; see [docs/hosting-plan.md](docs/hosting-plan.md).
+
 ## The app: `app/`
 
 React + TypeScript. Start here.
