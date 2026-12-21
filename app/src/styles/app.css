@@ -116,6 +116,9 @@ tr.rest td { color: var(--muted); }
 .variant { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .variant .vname { font-weight: 600; min-width: 92px; }
 .variant .spacer { flex: 1; }
+.variant .check { flex-basis: 100%; margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
+.variant .check.ok { color: var(--good); }
+.variant .check.warn { color: var(--warn); }
 .empty { color: var(--muted); padding: 8px 0; }
 [hidden] { display: none !important; }
 

@@ -16,8 +16,9 @@ import { SETTINGS_KEY, sanitizeSettings, type ChordSigns, type Settings } from "
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
-import { phasesFor, RecordingSession, type RecordingStep, type RecordingView } from "../core/signs/recording";
-import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
+import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
+import { movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
+import { HAND_CONNECTIONS, isMovement, newId, REST_ID, sampleCount, type Sign, type Variant } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
 import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
@@ -39,6 +40,7 @@ import { useLiveStore, type LiveState } from "../state/live";
 import { useAppStore, type AppState, type KazooLogEntry, type LogEntry, type Mode } from "../state/store";
 import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
+import { MotionSigns } from "./motionSigns";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
@@ -46,6 +48,7 @@ const LOG_PUBLISH_MS = 250;
 /** How long half a spoken command waits for the rest, from the last word heard. */
 const REST_MS = 4000;
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
+const blankVariant = (movement: boolean): Variant => (movement ? { id: newId("v"), samples: [], takes: [] } : { id: newId("v"), samples: [] });
 
 export class Bandmate {
   settings: Settings = sanitizeSettings(loadJson<Settings>(SETTINGS_KEY));
@@ -78,6 +81,8 @@ export class Bandmate {
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
   readonly motion = new MotionMeter();
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
+  /** Signs that are movements. */
+  readonly moves = new MotionSigns(this.settings.strict);
   private readonly vision: VisionService = new HandTracker();
   readonly tapTempo = new TapTempo();
   readonly assistant: Assistant;
@@ -89,7 +94,7 @@ export class Bandmate {
   private nextText = "";
   private knobAnchor: { sign: string; pose: Pose; vals: number[] } | null = null;
   private lastKnobSent = [0, 0, 0, 0];
-  private recording: RecordingSession | null = null;
+  private recording: Recorder | null = null;
   private video: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private started = false;
@@ -236,6 +241,7 @@ export class Bandmate {
     const main = V.mainVocabulary(lib);
     this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: loadJson<Part[]>(PARTS_KEY) ?? [] });
     this.classifier.setSigns(main.signs);
+    this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
       this.info("Some signs have names but no recordings yet: record them in Train.");
     }
@@ -297,6 +303,7 @@ export class Bandmate {
     this.publishLog(); // catch up on what was held back while hidden
     this.lastFrameAt = performance.now(); // no frames came while hidden: don't mistake that for a frozen camera
     this.gate.reset(); // a sign "held" across the gap must not fire from stale state
+    this.moves.reset();
     this.releaseKnobs();
   };
 
@@ -345,6 +352,7 @@ export class Bandmate {
     this.player.setMeter(s.meter);
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
+    this.moves.strictness = s.strict;
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
@@ -699,6 +707,7 @@ export class Bandmate {
     const active = V.findVocabulary(library, activeId) ?? V.mainVocabulary(library);
     this.set({ library, activeId: active.id });
     this.classifier.setSigns(active.signs);
+    this.moves.setSigns(active.signs);
     this.unsaved = library;
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.saveLibrary(), 250);
@@ -720,11 +729,12 @@ export class Bandmate {
     this.set({ selectedSignId: id });
   }
 
-  newSign() {
+  /** A new sign, shown by holding a shape or (`movement`) by a movement. */
+  newSign(movement = false) {
     const user = this.signs.filter((s) => s.id !== REST_ID);
     const used = new Set(user.map((s) => JSON.stringify(s.intent)));
     const free = INTENT_CHOICES.find((c) => !used.has(JSON.stringify(c.intent))) ?? INTENT_CHOICES[0];
-    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [{ id: newId("v"), samples: [] }] };
+    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [blankVariant(movement)] };
     this.commitSigns([...this.signs, sign]);
     this.set({ selectedSignId: sign.id });
     return sign.id;
@@ -750,20 +760,31 @@ export class Bandmate {
   }
 
   clearVariant(signId: string, variantId: string) {
-    this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: s.variants.map((v) => (v.id === variantId ? { ...v, samples: [] } : v)) } : s)));
+    this.replaceVariant(signId, variantId, (v) => ({ ...v, samples: [], ...(v.takes ? { takes: [] } : {}) }));
+  }
+
+  private replaceVariant(signId: string, variantId: string, fn: (v: Variant) => Variant) {
+    this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: s.variants.map((v) => (v.id === variantId ? fn(v) : v)) } : s)));
+  }
+
+  /** How well a movement works: recognized, set off by drumming, starts on another sign, looks like another. */
+  checkMovement(signId: string, variantId: string) {
+    const sign = this.signs.find((s) => s.id === signId);
+    const i = sign?.variants.findIndex((v) => v.id === variantId) ?? -1;
+    return sign && i >= 0 ? this.moves.check(sign, i, this.classifier) : null;
   }
 
   removeVariant(signId: string, variantId: string) {
     this.commitSigns(this.signs.map((s) => (s.id === signId && s.variants.length > 1 ? { ...s, variants: s.variants.filter((v) => v.id !== variantId) } : s)));
   }
 
-  /** A synonym: another hand shape for the same sign. Recording starts right away. */
-  addSynonym(signId: string) {
+  /** A synonym: another hand shape (or movement) for the same sign. Recording starts right away. */
+  addSynonym(signId: string, movement = false) {
     const sign = this.signs.find((s) => s.id === signId);
     if (!sign) return;
-    let v = sign.variants.find((x) => !x.samples.length);
+    let v = sign.variants.find((x) => !sampleCount({ ...sign, variants: [x] }) && isMovement(x) === movement);
     if (!v) {
-      v = { id: newId("v"), samples: [] };
+      v = blankVariant(movement);
       this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: [...s.variants, v!] } : s)));
     }
     this.set({ selectedSignId: signId });
@@ -775,6 +796,7 @@ export class Bandmate {
     this.commitLibrary(this.state.library, id);
     this.set({ selectedSignId: null });
     this.gate.reset();
+    this.moves.reset();
     this.info(`Using the vocabulary "${this.vocabulary.name}".`);
   }
 
@@ -841,7 +863,9 @@ export class Bandmate {
     if (!sign || !variant) return;
     if (this.state.mode !== "train") this.setMode("train");
     const knobs = { height: KNOBS[this.settings.heightKnob], tilt: KNOBS[this.settings.tiltKnob] };
-    this.recording = new RecordingSession(sign, variant, phasesFor(sign, knobs), performance.now());
+    this.recording = isMovement(variant)
+      ? new MovementRecordingSession(sign, variant, movementSteps(sign.name), performance.now())
+      : new RecordingSession(sign, variant, phasesFor(sign, knobs), performance.now());
   }
 
   skipRecordingStep() {
@@ -859,11 +883,13 @@ export class Bandmate {
     if (!r) return;
     this.recording = null;
     this.set({ recording: null });
-    if (keep && r.buffer.length) {
-      r.variant.samples.push(...r.buffer);
-      this.commitSigns();
-      this.info(`Recorded ${r.buffer.length} samples for "${r.sign.name}"${r.buffer.length < 15 ? " (few: was your hand in view?)" : ""}.`);
-    } else if (!keep) this.info(`Recording of "${r.sign.name}" cancelled.`);
+    const got = keep ? r.result() : null;
+    if (got) {
+      this.replaceVariant(r.sign.id, r.variant.id, () => got.variant);
+      this.info(got.message);
+      if (isMovement(got.variant)) this.checkMovement(r.sign.id, r.variant.id)?.advice.forEach((a) => this.info(a));
+    } else if (keep) this.info(`Nothing was recorded for "${r.sign.name}": was your hand in view?`);
+    else this.info(`Recording of "${r.sign.name}" cancelled.`);
   }
 
   // ================= mode, keys, log, chat =================
@@ -871,6 +897,7 @@ export class Bandmate {
   setMode(mode: Mode) {
     if (mode === "play" && this.recording) this.finishRecording(false);
     this.gate.reset();
+    this.moves.reset();
     this.set({ mode });
   }
 
@@ -1293,13 +1320,21 @@ export class Bandmate {
       if (this.recording.done) this.finishRecording(true);
     }
 
+    // Movements first: a hand still finishing one isn't read as a held sign.
+    const moved = this.moves.update(hands, now, !this.recording);
+    const still = moved.busy.size ? hands.filter((h) => !moved.busy.has(h)) : hands;
+    const stillSpeeds = moved.busy.size ? speeds.filter((_, i) => !moved.busy.has(hands[i])) : speeds;
+
     let key: string | null = null;
     let name = hands.length ? "" : "no hand";
     let detail = "";
     let steering: Hand | null = null;
     if (hands.length && !this.trained().length) name = "hand (no signs taught yet)";
-    else if (hands.length) {
-      const r = this.recognize(hands, speeds);
+    else if (moved.fired) {
+      name = `${moved.fired.sign.name} (movement)`;
+      detail = describeIntent(moved.fired.sign.intent);
+    } else if (still.length) {
+      const r = this.recognize(still, stillSpeeds);
       if (r.best) {
         const { c, h } = r.best;
         key = c.sign!.id;
@@ -1308,7 +1343,8 @@ export class Bandmate {
         detail = describeIntent(c.sign!.intent);
       } else name = r.anyRest ? "just playing" : r.anyMoving ? "moving" : "?";
       if (mode === "train" && r.closest?.best) detail = `closest: ${r.closest.best.name}, distance ${r.closest.distance.toFixed(2)} / limit ${r.closest.limit.toFixed(2)}`;
-    }
+      if (mode === "train") detail = [detail, this.moves.closestText()].filter(Boolean).join(" · ");
+    } else if (hands.length) name = "moving";
 
     const g = this.gate.update(this.recording ? null : key, now);
     const progress = key ? g.progress : 0;
@@ -1321,7 +1357,12 @@ export class Bandmate {
     if (g.fired) {
       const sign = this.signs.find((s) => s.id === g.fired);
       this.set({ fireCount: this.state.fireCount + 1 });
+      this.moves.heldFired(now);
       if (mode === "play" && sign) this.runIntent(sign.intent, sign.name);
+    }
+    if (moved.fired) {
+      this.set({ fireCount: this.state.fireCount + 1 });
+      if (mode === "play") this.runIntent(moved.fired.sign.intent, moved.fired.sign.name);
     }
 
     // Knobs: only while the sign that is playing is held.
