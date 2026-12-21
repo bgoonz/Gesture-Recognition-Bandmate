@@ -69,25 +69,35 @@ export class BandmateMidiEngine {
   /** SET_CHORD: degree 0..6 in the current key, on pad + keys + bass. */
   setChord(degree: number): Chord {
     const chord = this.chordFor(degree);
-    this.later((at) => {
-      const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
-      this.lastVoicing = voicing;
-      this.currentChord = chord;
-      this.degree = degree;
-      this.swap("pad", voicing, this.velocity, at);
-      this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
-      this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
-    });
+    this.later((at) => this.soundChord(degree, chord, at));
     return chord;
+  }
+
+  /** A chord (or null: chords off) that is already timed, from a progression. */
+  playChordAt(degree: number | null, at: number) {
+    if (degree === null) this.releaseChord(at);
+    else this.soundChord(degree, this.chordFor(degree), at);
+  }
+
+  private soundChord(degree: number, chord: Chord, at?: number) {
+    const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
+    this.lastVoicing = voicing;
+    this.currentChord = chord;
+    this.degree = degree;
+    this.swap("pad", voicing, this.velocity, at);
+    this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
+    this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
   }
 
   /** Release pad, keys and bass; the drone keeps going. */
   chordOff() {
-    this.later((at) => {
-      (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r, at));
-      this.currentChord = null;
-      this.degree = null;
-    });
+    this.later((at) => this.releaseChord(at));
+  }
+
+  private releaseChord(at?: number) {
+    (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r, at));
+    this.currentChord = null;
+    this.degree = null;
   }
 
   /** Root + fifth + octave of the key. */

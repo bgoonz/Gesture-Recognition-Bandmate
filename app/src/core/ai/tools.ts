@@ -1,6 +1,7 @@
 // Kazoo's preset functions. The AI can only act through these, so it only follows commands.
 import { KNOBS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
+import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
 import { TONICS } from "../music/theory";
 
 export const AI_MODELS: [id: string, label: string][] = [
@@ -33,7 +34,16 @@ const fn = (name: string, description: string, properties: object = {}, required
 });
 
 export const TOOLS: ToolDef[] = [
-  fn("set_chord", "Play a chord of the current key, by scale degree (1 = I ... 7 = VII).", { degree: { type: "integer", minimum: 1, maximum: 7 } }, ["degree"]),
+  fn("set_chord", "Hold ONE chord of the current key, by scale degree (1 = I ... 7 = VII). Ends a progression. Never call it several times in a row: use play_progression for more than one chord.", { degree: { type: "integer", minimum: 1, maximum: 7 } }, ["degree"]),
+  fn("play_progression", "Loop a chord progression, changing chord on bar lines in the current time signature, from the next bar until stopped. It layers with the rhythms; bass and arpeggio follow it. Give either chords or a name; with neither, the app picks a common one.",
+    {
+      chords: {
+        type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
+        items: { type: "object", properties: { degree: { type: "integer", minimum: 1, maximum: 7 }, bars: { type: "integer", minimum: 1, maximum: MAX_BARS_PER_CHORD } }, required: ["degree"], additionalProperties: false },
+      },
+      name: { type: "string", enum: PROGRESSION_NAMES },
+    }),
+  fn("stop_progression", "Stop the chord progression and its chords on the next bar. Rhythms keep playing."),
   fn("chord_off", "Stop the held chord (pad, keys, bass)."),
   fn("drone", "Turn the drone (root + fifth of the key) on or off.", { on: { type: "boolean" } }, ["on"]),
   fn("rhythm", "Start or stop a rhythm pattern: shaker, congas, bassGroove (bass line following the chord), arp (arpeggio of the chord), or all (only for stopping).",
@@ -52,6 +62,8 @@ export const TOOLS: ToolDef[] = [
 
 export const SYSTEM_PROMPT = `You are Kazoo, the AI bandmate inside a gesture-controlled music app for a live drummer.
 You only follow commands. Never choose music on your own, never add parts nobody asked for.
+If asked for a chord progression without the chords, choose one that fits the key and the words ("sad", "bluesy"); that is following a command.
+Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
 Things you cannot do: teach or record hand signs (that's the Train tab), write new melodies or sounds, change the DAW's own tempo, or anything outside this app.

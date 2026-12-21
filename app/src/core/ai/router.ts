@@ -1,4 +1,5 @@
 // Common spoken/typed commands handled locally: no network, no cost, no delay.
+import { findProgression } from "./progressionWords";
 import type { ToolCall } from "./tools";
 
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
@@ -13,14 +14,27 @@ const METER_WORDS: [RegExp, string][] = [
   [/\b(?:in |to )?(?:4 4|44|four four|common time)(?: time)?\b/, "4/4"],
 ];
 
+/** Words that ask for nothing by themselves. */
+const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|and|on|over|under|top|of|chords?|makes|sense|everything|music)\b/g;
+const onlyFiller = (t: string) => !t.replace(FILLER, " ").trim();
+
 /** The tool calls for a command, or null when it needs the AI. */
 export function localRoute(raw: string): ToolCall[] | null {
-  let t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  // Before time signatures: "one three four" is three chords, not 3/4.
+  const progression = findProgression(t);
+  if (!progression) return routeMeter(t);
+  if (onlyFiller(progression.rest)) return [progression.call];
+  const rest = routeMeter(progression.rest); // "congas in 6/8 with a one four five"
+  return rest ? [...rest, progression.call] : null;
+}
+
+function routeMeter(t: string): ToolCall[] | null {
   const meter = METER_WORDS.find(([re]) => re.test(t));
   if (meter) {
-    t = t.replace(meter[0], " ").replace(/\b(play|put|switch|go|make it|change)( (it|them|those|the music|everything))?\s*$/, " ").replace(/\s+/g, " ");
+    t = t.replace(meter[0], " ").replace(/\s+/g, " ");
     const meterCall = one("set_meter", { meter: meter[1] });
-    if (!t.trim() || /^ (play|put|switch|go|make it|change|it|them|those|everything)( \w+)? $/.test(t)) return meterCall;
+    if (onlyFiller(t)) return meterCall;
     const rest = routeWords(t) ?? routeWords(` play${t}`); // "congas in 6/8" means play them
     return rest ? [...meterCall, ...rest] : null; // something else in there: let the AI do all of it
   }

@@ -26,6 +26,7 @@ import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously } from "../services/speech";
+import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
 import { WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
@@ -58,6 +59,7 @@ export class Bandmate {
   readonly scheduler: Scheduler;
   readonly engine: BandmateMidiEngine;
   readonly player: PatternPlayer;
+  readonly progression: ProgressionPlayer;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
   readonly motion = new MotionMeter();
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
@@ -143,6 +145,13 @@ export class Bandmate {
       onChange: () => this.renderNow(),
     });
     this.scheduler.addSource(() => this.internalClock.tick());
+    this.progression = new ProgressionPlayer({
+      clock: this.clock,
+      bars: this.bars,
+      play: (degree, at) => this.engine.playChordAt(degree, at),
+      onChange: () => this.renderNow(),
+    });
+    this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
     this.internalClock.onBeat = (b) => !this.clock.following && this.onBeat(b, false);
     this.midiClock.onBeat = (b) => this.clock.following && this.onBeat(b, true);
@@ -416,10 +425,12 @@ export class Bandmate {
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
       case "SET_CHORD":
+        this.progression.release(); // a chord asked for by hand or by name takes over
         if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
         this.engine.setChord(intent.degree);
         break;
       case "CHORD_OFF":
+        this.progression.release();
         if (q) this.nextText = "next: chord off";
         this.engine.chordOff();
         break;
@@ -440,6 +451,7 @@ export class Bandmate {
         break;
       case "STOP_ALL":
         this.assistant.cancel();
+        this.progression.release();
         this.player.stopAll();
         this.engine.stopAll();
         this.droneOn = false;
@@ -450,12 +462,29 @@ export class Bandmate {
     this.renderNow();
   }
 
+  /** Loop a chord progression from the next bar. Rhythms and the drone carry on. */
+  playProgression(p: Progression, source: string) {
+    if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → chords ${this.describeProgression(p)}` });
+    this.progression.start(p);
+  }
+
+  stopProgression(source: string) {
+    if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → stop the chord progression` });
+    this.progression.stopAtBar();
+  }
+
+  /** "I V vi IV" in the current key; a chord held for several bars shows as "I×4". */
+  describeProgression(p: Progression) {
+    return p.map((s) => this.engine.chordFor(s.degree).numeral + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
+  }
+
   panic() {
     this.runIntent({ type: "STOP_ALL" }, "Panic");
   }
 
   /** Let the music die away instead of ringing on while we can't see the performer. */
   private fadeOut() {
+    this.progression.release();
     if (this.engine.currentChord) this.engine.chordOff();
     if (this.droneOn) {
       this.engine.droneOff();
@@ -472,10 +501,14 @@ export class Bandmate {
     if (this.droneOn) parts.push("drone");
     for (const id of this.player.list()) parts.push(PATTERN_LABELS[id].toLowerCase());
     const pending = this.player.pendingChanges().map((p) => `${PATTERN_LABELS[p.id].toLowerCase()} ${p.starting ? "starts" : "stops"}`);
+    const progression = this.progression.current;
+    if (progression) parts.push(`loop ${this.describeProgression(progression)}`);
+    if (this.progression.pending) pending.push(`chords ${this.progression.pending === "starts" ? "start" : "stop"}`);
     const meterNext = this.player.meterChange;
     if (meterNext) pending.push(`${meterNext} next bar`);
     else if (this.player.currentMeter !== "4/4") parts.push(this.player.currentMeter);
-    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, ...pending].filter(Boolean).join(" · ") } });
+    const upcoming = this.progression.upcoming;
+    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, upcoming === null ? "" : `next: ${this.engine.chordFor(upcoming).name}`, ...pending].filter(Boolean).join(" · ") } });
     this.confirmIfLive(pending.length === 0);
   }
 
@@ -775,7 +808,8 @@ export class Bandmate {
     return {
       settings: { ...this.settings },
       macros: [...this.macroVals],
-      chord: this.engine.chordDegree,
+      chord: this.progression.current ? null : this.engine.chordDegree, // a progression moves the chord by itself
+      progression: this.progression.current,
       drone: this.droneOn,
       rhythms: this.player.list(),
     };
@@ -790,7 +824,10 @@ export class Bandmate {
     const keep = { midiOut: this.settings.midiOut, clockIn: this.settings.clockIn, kazoo: this.settings.kazoo };
     this.updateSettings({ ...s.settings, ...keep });
     s.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
-    if (s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
+    if (s.progression) {
+      if (!sameProgression(s.progression, this.progression.current)) this.playProgression(s.progression, "Kazoo undo");
+    } else if (this.progression.current && s.chord === null) this.stopProgression("Kazoo undo");
+    else if (this.progression.current || s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
     if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
     for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
     this.expectConfirmation();
@@ -831,7 +868,9 @@ export class Bandmate {
     if (!this.confirmPending || !settled) return;
     this.confirmPending = false;
     const playing = this.player.list().map((id) => PATTERN_LABELS[id].toLowerCase());
-    const what = playing.length ? `${playing.join(" and ")} now playing in ${this.player.currentMeter}` : `rhythms stopped (${this.player.currentMeter})`;
+    const loop = this.progression.current;
+    if (loop) playing.push(`chords ${this.describeProgression(loop)}`);
+    const what = playing.length ? `${playing.join(" and ")} now playing in ${this.player.currentMeter}` : `stopped (${this.player.currentMeter})`;
     this.showCaption(this.lastHeard, `✓ ${what[0].toUpperCase()}${what.slice(1)}`, 6000);
     this.log({ kind: "ai", text: `✦ Kazoo: ✓ ${what}` });
     this.kazooLog("confirm", `✓ ${what}`);
@@ -1094,6 +1133,7 @@ interface Snapshot {
   settings: Settings;
   macros: number[];
   chord: number | null;
+  progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
 }

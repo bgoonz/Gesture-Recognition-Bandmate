@@ -1,6 +1,7 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
 import type { SettingName } from "../core/ai/tools";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../core/intents/intents";
+import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type ProgressionName } from "../core/music/progression";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { isMeter } from "../core/music/meter";
 import type { Settings } from "../core/settings";
@@ -41,6 +42,22 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
       app.runIntent({ type: "SET_CHORD", degree }, "Kazoo");
       return `chord ${ROMAN[degree]} (${app.engine.chordFor(degree).name})`;
     }
+    case "play_progression": {
+      const { mode } = app.settings;
+      if (a.name !== undefined && !PROGRESSION_NAMES.includes(a.name as ProgressionName)) throw new Error(`no progression named ${a.name}`);
+      const p = a.chords !== undefined ? parseProgression(a.chords) : a.name ? NAMED_PROGRESSIONS[a.name as ProgressionName][mode] : pickProgression(mode, app.progression.current);
+      app.playProgression(p, "Kazoo");
+      app.expectConfirmation();
+      return `${app.describeProgression(p)} from the next bar`;
+    }
+    case "stop_progression":
+      if (!app.progression.current) {
+        app.runIntent({ type: "CHORD_OFF" }, "Kazoo");
+        return "chord off";
+      }
+      app.stopProgression("Kazoo");
+      app.expectConfirmation();
+      return "chords stop at the next bar";
     case "chord_off":
       app.runIntent({ type: "CHORD_OFF" }, "Kazoo");
       return "chord off";
@@ -109,6 +126,7 @@ export function aiState(app: Bandmate) {
   return {
     key: `${s.tonic} ${s.mode}`,
     chord: c ? `${c.numeral} (${c.name})` : "none",
+    progression: app.progression.current ? app.describeProgression(app.progression.current) : "none",
     drone: app.droneOn,
     rhythms: app.player.list(),
     knobs: Object.fromEntries(KNOBS.map((k, i) => [k, app.macroVals[i]])),

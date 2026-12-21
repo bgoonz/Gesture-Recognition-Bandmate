@@ -45,6 +45,8 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "bring in the congas", "add the shaker", "start the bass" | Starts that rhythm on the next bar |
 | "stop the congas", "drop the arp", "no more shaker" | Stops it on the next bar |
 | "go to the four chord", "chord five", "play the one" | Plays that chord of the key |
+| "play a one four five", "1 5 6 4, two bars each", "twelve bar blues", "play a chord progression" | Loops those chords from the next bar, in the current time signature, on top of the rhythms already playing. With no details, Kazoo picks a common progression; ask again for a different one |
+| "stop the progression" | Ends the loop and its chords on the next bar; rhythms keep going. Showing a chord sign also takes over from the loop |
 | "chord off", "drone on", "stop the drone" | What it says |
 | "louder", "bigger", "build it up" / "quieter", "bring it down" | Nudges Intensity up or down |
 | "brighter" / "darker" | Nudges Brightness |
