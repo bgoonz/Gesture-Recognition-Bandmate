@@ -1,0 +1,4 @@
+# Secrets, such as the OpenRouter key saved by scripts/set-openrouter-key.ps1
+.env
+.env.*
+!.env.example
