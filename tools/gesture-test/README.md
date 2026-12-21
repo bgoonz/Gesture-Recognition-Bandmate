@@ -19,7 +19,7 @@ Open http://127.0.0.1:5174/gesture-test/ and press **Start camera + sound**. It 
 2. **② Play**: hold a sign for a moment (the bar under its name fills) and it plays. It fires once; show a different sign to change. Dropping your hand keeps the chord ringing.
 3. The **MIDI out** log shows every message (hex + decoded), coloured by channel.
 
-Until you train any signs, Play mode uses built-in finger counting: 1–5 fingers (both hands add up to 7) = chords I–VII, fist = chord off, thumbs up = drone, 🤟 = stop all.
+There are no built-in signs: every sign is one you teach. Until you teach one, Play mode has nothing to play (the test buttons and keys 1–7 still make sound).
 
 Signs are saved in the browser (localStorage). *Save to file* / *Load file* move them between machines, e.g. to the drummer's laptop.
 
@@ -29,7 +29,7 @@ Signs are saved in the browser (localStorage). *Save to file* / *Load file* move
 
 ```
 camera → MediaPipe GestureRecognizer (21 landmarks/hand)
-       → classifier.js  k-NN on normalized landmarks (taught signs)   | gestures.js finger counting (starter)
+       → classifier.js  k-NN on normalized landmarks (your taught signs and their synonyms)
        → gestures.js    GestureGate: hold time, fire once, cooldown
        → intent         { type: "SET_CHORD", degree: 3 } ...
        → AbletonMidiEngine (../ableton-bridge/abletonMidi.js, the MIDI contract)

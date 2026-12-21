@@ -141,7 +141,7 @@
         <span><button id="exportSigns">Save to file</button> <button id="importSigns">Load file</button><input type="file" id="importFile" accept=".json,application/json" hidden /></span>
       </div>
       <table><thead><tr><th>Sign</th><th>Plays</th><th>Shapes</th><th></th></tr></thead><tbody id="signList"></tbody></table>
-      <div class="empty" id="noSigns">No signs yet. Until you teach some, Play mode uses finger counting (1–5 fingers = chords I–V).</div>
+      <div class="empty" id="noSigns">No signs yet. Click <b>+ New sign</b> to teach your first one.</div>
       <div class="editor" id="editor" hidden>
         <div class="row"><label>Name</label><input type="text" id="edName" /></div>
         <div class="row"><label>Plays</label><select id="edIntent"></select></div>
@@ -177,7 +177,7 @@ import { AbletonMidiEngine, CONTRACT } from "../ableton-bridge/abletonMidi.js";
 import { TONICS, noteName, diatonicChord } from "../ableton-bridge/theory.js";
 import { BrowserSynthOutput } from "./synthOutput.js";
 import { InternalClock } from "./internalClock.js";
-import { frameSign, GestureGate, DEFAULT_BINDINGS, describeSign, describeIntent } from "./gestures.js";
+import { GestureGate, describeIntent } from "./gestures.js";
 import { frameFeature, SignClassifier, INTENT_CHOICES, sampleCount } from "./classifier.js";
 
 const $ = (id) => document.getElementById(id);
@@ -429,11 +429,8 @@ function renderBindings() {
   const tb = $("bindings");
   tb.innerHTML = "";
   const t = trained();
-  $("playTitle").textContent = t.length ? `Play: your ${t.length} sign${t.length === 1 ? "" : "s"}` : "Play: starter signs (finger counting)";
-  const rows = t.length
-    ? t.map((s) => ({ key: s.id, name: s.name, intent: s.intent }))
-    : Object.entries(DEFAULT_BINDINGS).map(([k, intent]) => ({ key: k, name: describeSign(k), intent }));
-  for (const r of rows) {
+  $("playTitle").textContent = t.length ? `Play: your ${t.length} sign${t.length === 1 ? "" : "s"}` : "Play: no signs yet";
+  for (const r of t.map((s) => ({ key: s.id, name: s.name, intent: s.intent }))) {
     const tr = document.createElement("tr");
     tr.dataset.sign = r.key;
     tr.innerHTML = `<td>${esc(r.name)}</td><td>${esc(describeIntent(r.intent))}</td><td class="kbd">${esc(midiSummary(r.intent))}</td>`;
@@ -441,7 +438,7 @@ function renderBindings() {
   }
   if (!t.length) {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td colspan="3" class="kbd">Teach your own signs in ① Train; they replace these.</td>`;
+    tr.innerHTML = `<td colspan="3">Nothing to play yet. Go to <b>① Train</b> and teach a sign first.</td>`;
     tb.appendChild(tr);
   }
   const pads = $("pads");
@@ -565,8 +562,8 @@ function loop() {
 
     if (recording) recordingTick(now, feature);
 
-    // What sign is this frame? Taught signs if there are any, otherwise finger counting.
-    let key = null, name = "no hand", intent = null, detail = " ";
+    // What sign is this frame? Only signs the user taught: there are no built-in signs.
+    let key = null, name = feature ? "hand (no signs taught yet)" : "no hand", intent = null, detail = " ";
     if (trained().length) {
       const c = classifier.classify(feature);
       if (feature) {
@@ -574,9 +571,6 @@ function loop() {
         else { key = "?"; name = "unknown sign"; }
         detail = c.best ? `closest: ${c.best.name} (distance ${c.distance.toFixed(2)}, limit ${classifier.tolerance})` : "";
       }
-    } else {
-      const f = frameSign(result, aspect);
-      if (f) { key = f.sign; name = describeSign(f.sign); intent = DEFAULT_BINDINGS[f.sign] ?? null; detail = f.hands.map((h) => `${h.handedness}: ${h.count}`).join(", "); }
     }
     if (intent) detail += `  →  ${describeIntent(intent)}`;
 
