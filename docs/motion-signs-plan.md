@@ -1,6 +1,9 @@
 # Motion signs plan
 
-Status: plan only, nothing built. Written 2026-12-21 against the `kazoo` branch at `f2777ad`.
+Status: written 2026-12-21 against the `kazoo` branch at `f2777ad`. A first version of
+phases 2 to 4 is on the `motion-signs` branch (recognizer, training, playing), not yet tried
+with a camera at the kit. `npm run check-movements -- <vocabulary file>` runs phase 1's
+offline check on a saved vocabulary: its movement takes and its "Just playing" recording.
 
 **Goal.** Let a sign be a movement (a flick, a circle, a hand opening) as well as a held
 shape. The drummer teaches it by doing it, and playing with it takes no more thought than
