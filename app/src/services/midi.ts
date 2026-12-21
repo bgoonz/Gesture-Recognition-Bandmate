@@ -24,6 +24,12 @@ export class MidiPorts {
     }
   }
 
+  /** Stop listening for ports coming and going. */
+  dispose() {
+    if (this.access) this.access.onstatechange = null;
+    this.onChange = null;
+  }
+
   outputs(): PortInfo[] {
     return this.access ? [...this.access.outputs.values()].map((p) => ({ id: p.id, name: p.name ?? p.id })) : [];
   }

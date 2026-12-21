@@ -527,20 +527,20 @@ checklist and show a warning when `document.visibilityState` becomes `hidden`.
 
 ## Do now, in the React refactor
 
-- [ ] Keep `Bandmate` (or a renamed core) outside React; created once in `main.tsx`; add a
+- [x] Keep `Bandmate` (or a renamed core) outside React; created once in `main.tsx`; add a
       `dispose()` that clears every timer, listener, stream and worker.
-- [ ] Per-frame UI (skeleton, dwell bar, knob meters, beat lights, recording progress) through
+- [x] Per-frame UI (skeleton, dwell bar, knob meters, beat lights, recording progress) through
       canvas, refs or transient store subscriptions. No per-frame `setState`.
 - [ ] Narrow selectors everywhere, `useShallow` for objects; consider a separate fast store.
-- [ ] MIDI log: ring buffer, render only when visible, cap render rate.
-- [ ] Panic on `pagehide`/`beforeunload` and in `import.meta.hot.dispose`. No panic on blur.
-- [ ] Panic sends twice (now and after the lookahead window).
-- [ ] Engine sends quantized changes with timestamps through one scheduler (patterns,
+- [x] MIDI log: ring buffer, render only when visible, cap render rate (published 4 times a second, not at all while the window is hidden).
+- [x] Panic on `pagehide`/`beforeunload` and in `import.meta.hot.dispose`. No panic on blur.
+- [x] Panic sends twice (now and after the lookahead window).
+- [x] Engine sends quantized changes with timestamps through one scheduler (patterns,
       chords, drones), instead of `clock.schedule(fn)` firing late.
-- [ ] Visibility handling: hidden ≠ camera lost; HUD warning; scheduler ticks from a worker.
-- [ ] Don't route MIDI to the browser synth when the DAW is the voice; suspend its context.
-- [ ] Self-host piano samples; don't block start on them.
-- [ ] Define the vision worker protocol type now (even if inference stays on the main thread
+- [x] Visibility handling: hidden ≠ camera lost; HUD warning; scheduler ticks from a worker.
+- [x] Don't route MIDI to the browser synth when the DAW is the voice; suspend its context (when "Mute browser sound" is on and the port is open).
+- [x] Self-host piano samples; don't block start on them.
+- [x] Define the vision worker protocol type now (even if inference stays on the main thread
       for one more iteration), so components never call MediaPipe directly.
 
 ## Later

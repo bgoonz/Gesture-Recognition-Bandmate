@@ -7,6 +7,8 @@ import "./styles/app.css";
 
 const bandmate = new Bandmate();
 
+import.meta.hot?.dispose(() => bandmate.dispose());
+
 void bandmate.init().then(() => {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

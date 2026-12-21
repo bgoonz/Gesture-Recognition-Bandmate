@@ -20,7 +20,7 @@ import { phasesFor, RecordingSession, type RecordingStep, type RecordingView } f
 import { HAND_CONNECTIONS, newId, REST_ID, sampleCount, type Sign } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
-import { describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
+import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
 import { HandTracker } from "../services/handTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
@@ -68,6 +68,11 @@ export class Bandmate {
   private looping = false;
   private detecting = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  private frameRequest = 0;
+  private disposed = false;
+  private unsaved: V.Library | null = null;
+  private stopWatchingCameras: (() => void) | null = null;
   private lastVideoTime = -1;
   private lastFrameAt = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -179,17 +184,47 @@ export class Bandmate {
     this.renderNow();
     this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
     // Watchdog: a frozen camera (no new frames) counts as lost. A hidden window is not frozen.
-    setInterval(() => {
+    this.watchdog = setInterval(() => {
       if (cameraStalled({ cameraOk: this.cameraOk, hidden: document.hidden, now: performance.now(), lastFrameAt: this.lastFrameAt })) {
         this.cameraLost("The camera stopped sending pictures.");
       }
     }, 1000);
     document.addEventListener("visibilitychange", this.onVisibility);
+    addEventListener("pagehide", this.onPageHide);
     this.onVisibility();
-    onCameraPlugged(() => {
+    this.stopWatchingCameras = onCameraPlugged(() => {
       if (this.started && !this.cameraOk) void this.startCamera();
     });
   }
+
+  /**
+   * Stop everything and let go: notes off, timers, listeners, camera, hand tracking, audio.
+   * Called when the page is hot-reloaded; the instance is dead afterwards.
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.panic();
+    this.scheduler.dispose();
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    removeEventListener("pagehide", this.onPageHide);
+    this.stopWatchingCameras?.();
+    this.stopListening?.();
+    this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
+    this.midi.dispose();
+    clearInterval(this.watchdog);
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.logTimer);
+    clearTimeout(this.captionTimer);
+    cancelAnimationFrame(this.frameRequest);
+    this.saveLibrary();
+    this.vision.reset();
+    if (this.video) closeCamera(this.video);
+    this.synth.dispose();
+  }
+
+  /** The page is closing, reloading or going to the back/forward cache: leave Logic with no held notes. */
+  private readonly onPageHide = () => this.panic();
 
   /** Hidden behind the DAW: frames stop (so recognition pauses) but the scheduler keeps ticking from its worker. */
   private readonly onVisibility = () => {
@@ -471,8 +506,16 @@ export class Bandmate {
     const active = V.findVocabulary(library, activeId) ?? V.mainVocabulary(library);
     this.set({ library, activeId: active.id });
     this.classifier.setSigns(active.signs);
+    this.unsaved = library;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => kvSet(LIBRARY_KEY, library).catch((e) => this.setStatus(`Could not save signs: ${e.message}`, true)), 250);
+    this.saveTimer = setTimeout(() => this.saveLibrary(), 250);
+  }
+
+  private saveLibrary() {
+    clearTimeout(this.saveTimer);
+    const library = this.unsaved;
+    this.unsaved = null;
+    if (library) kvSet(LIBRARY_KEY, library).catch((e) => this.setStatus(`Could not save signs: ${e.message}`, true));
   }
 
   /** Save the active vocabulary's signs after a change. */
@@ -721,7 +764,7 @@ export class Bandmate {
   }
 
   private async loadModel() {
-    while (!this.vision.ready) {
+    while (!this.vision.ready && !this.disposed) {
       try {
         this.setStatus("Loading the hand model…");
         await this.vision.load();
@@ -737,9 +780,13 @@ export class Bandmate {
   private async startCamera(): Promise<boolean> {
     clearTimeout(this.retryTimer);
     const video = this.video;
-    if (!video) return false;
+    if (!video || this.disposed) return false;
     try {
       await openCamera(video, () => this.cameraLost("The camera was disconnected."));
+      if (this.disposed) {
+        closeCamera(video);
+        return false;
+      }
       if (this.canvas) {
         this.canvas.width = video.videoWidth;
         this.canvas.height = video.videoHeight;
@@ -750,7 +797,7 @@ export class Bandmate {
       this.setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
       if (!this.looping) {
         this.looping = true;
-        requestAnimationFrame(this.loop);
+        this.frameRequest = requestAnimationFrame(this.loop);
       }
       return true;
     } catch (e) {
@@ -779,7 +826,7 @@ export class Bandmate {
     } catch (e) {
       this.visionFailed(e);
     }
-    requestAnimationFrame(this.loop);
+    this.frameRequest = requestAnimationFrame(this.loop);
   };
 
   private visionFailed(e: unknown) {

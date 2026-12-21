@@ -49,3 +49,21 @@ test("loads, switches modes, and manages vocabularies in Settings", async ({ pag
 
   expect(problems).toEqual([]);
 });
+
+test("starts camera and sound with the fake webcam and runs without errors", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
+  page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator(".hidden-note")).toHaveCount(0);
+
+  // A key press plays a chord through the scheduler and shows up in the MIDI log.
+  await page.keyboard.press("1");
+  await expect(page.locator(".log")).toContainText("Note On", { timeout: 5000 });
+  await page.keyboard.press("Escape");
+
+  expect(problems).toEqual([]);
+});

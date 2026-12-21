@@ -47,6 +47,7 @@ export class BrowserSynth implements MidiSink {
   /** Must be called from a click: browsers only start audio after a user gesture. */
   async start() {
     if (this.ready) return;
+    if (Tone.getContext().rawContext.state === "closed") Tone.setContext(new Tone.Context()); // after a dispose (hot reload)
     await Tone.start();
     Tone.getContext().lookAhead = 0.02; // react fast to gestures
 
@@ -174,6 +175,12 @@ export class BrowserSynth implements MidiSink {
         sampler.dispose();
       },
     });
+  }
+
+  /** Close the audio context: every voice and effect stops. */
+  dispose() {
+    this.ready = false;
+    Tone.getContext().dispose();
   }
 
   setMuted(m: boolean) {
