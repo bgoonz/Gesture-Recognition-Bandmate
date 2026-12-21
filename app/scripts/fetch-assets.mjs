@@ -1,6 +1,8 @@
 // Puts the hand-tracking files in public/ so the app needs no internet at a gig:
 // the MediaPipe wasm runtime (copied from node_modules) and the hand landmark model
-// (downloaded once from Google). If this fails, the app falls back to loading them from the CDN.
+// (downloaded once from Google), and the Salamander grand piano samples the browser synth plays
+// (downloaded once from tonejs.github.io). If a download fails, the app falls back to the CDN for
+// the hand files, and to its electric piano sound for the keys.
 import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,5 +29,25 @@ if (!(await exists(model))) {
     console.log("fetch-assets: downloaded the hand model");
   } catch (e) {
     console.warn(`fetch-assets: could not download the hand model (${e.message}); the app will load it from the internet instead.`);
+  }
+}
+
+// Same notes as PIANO_SAMPLES in src/services/browserSynth.ts ("#" is "s" in the file names).
+const PIANO_NOTES = ["A0", "C1", "Ds1", "Fs1", "A1", "C2", "Ds2", "Fs2", "A2", "C3", "Ds3", "Fs3", "A3", "C4", "Ds4", "Fs4", "A4", "C5", "Ds5", "Fs5", "A5", "C6", "Ds6", "Fs6", "A6"];
+const pianoDir = join(root, "public/samples/salamander");
+await mkdir(pianoDir, { recursive: true });
+const missing = (await Promise.all(PIANO_NOTES.map(async (n) => ((await exists(join(pianoDir, `${n}.mp3`))) ? null : n)))).filter(Boolean);
+if (missing.length) {
+  try {
+    await Promise.all(
+      missing.map(async (n) => {
+        const res = await fetch(`https://tonejs.github.io/audio/salamander/${n}.mp3`);
+        if (!res.ok) throw new Error(`${n}: HTTP ${res.status}`);
+        await writeFile(join(pianoDir, `${n}.mp3`), Buffer.from(await res.arrayBuffer()));
+      }),
+    );
+    console.log(`fetch-assets: downloaded ${missing.length} piano samples`);
+  } catch (e) {
+    console.warn(`fetch-assets: could not download the piano samples (${e.message}); the keys will use the electric piano sound.`);
   }
 }

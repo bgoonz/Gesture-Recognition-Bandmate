@@ -5,7 +5,8 @@
 import * as Tone from "tone";
 import type { MidiSink } from "../core/midi/contract";
 
-const SALAMANDER = "https://tonejs.github.io/audio/salamander/";
+// Fetched into public/ by scripts/fetch-assets.mjs, so the piano works with no internet.
+const SALAMANDER = `${import.meta.env.BASE_URL}samples/salamander/`;
 const PIANO_SAMPLES: Record<string, string> = Object.fromEntries(
   ["A0", "C1", "D#1", "F#1", "A1", "C2", "D#2", "F#2", "A2", "C3", "D#3", "F#3", "A3", "C4", "D#4", "F#4", "A4", "C5", "D#5", "F#5", "A5", "C6", "D#6", "F#6", "A6"].map(
     (n) => [n, `${n.replace("#", "s")}.mp3`],
@@ -26,6 +27,8 @@ const freq = (n: number) => Tone.Frequency(n, "midi").toFrequency();
 export class BrowserSynth implements MidiSink {
   ready = false;
   keysKind = "";
+  private suspended = false;
+  private keys!: Tone.Sampler | Tone.PolySynth;
   private voices: Record<number, Voice> = {};
   private perc: Record<number, (t: number, v: number) => void> = {};
   private master!: Tone.Volume;
@@ -35,6 +38,7 @@ export class BrowserSynth implements MidiSink {
   private padFilter!: Tone.Filter;
   private padChorus!: Tone.Chorus;
   private keysTone!: Tone.Filter;
+  private keysOut!: Tone.Volume;
   private droneFilter!: Tone.AutoFilter;
   private click!: Tone.MembraneSynth;
 
@@ -68,22 +72,14 @@ export class BrowserSynth implements MidiSink {
     pad.maxPolyphony = 16;
     pad.chain(this.padFilter, new Tone.Filter({ type: "highpass", frequency: 150 }), this.padChorus, this.reverb);
 
-    // ch 2 keys: sampled grand piano, or an electric piano synth if the samples can't load.
-    const keysOut = new Tone.Volume(-12).connect(this.delay);
-    keysOut.connect(this.reverb);
+    // ch 2 keys: an electric piano right away; the sampled grand piano takes over once it has loaded.
+    this.keysOut = new Tone.Volume(-12).connect(this.delay);
+    this.keysOut.connect(this.reverb);
     this.keysTone = new Tone.Filter({ type: "lowpass", frequency: 6000 });
-    let keys: Tone.Sampler | Tone.PolySynth;
-    try {
-      keys = await new Promise<Tone.Sampler>((resolve, reject) => {
-        const s = new Tone.Sampler({ urls: PIANO_SAMPLES, baseUrl: SALAMANDER, release: 1.2, onload: () => resolve(s), onerror: reject });
-        setTimeout(() => reject(new Error("piano samples timed out")), 15000);
-      });
-      this.keysKind = "piano";
-    } catch {
-      keys = new Tone.PolySynth(Tone.FMSynth, { harmonicity: 3, modulationIndex: 6, envelope: { attack: 0.005, decay: 1.2, sustain: 0.2, release: 1.2 } });
-      this.keysKind = "electric piano (samples failed to load)";
-    }
-    keys.chain(this.keysTone, keysOut);
+    this.keys = new Tone.PolySynth(Tone.FMSynth, { harmonicity: 3, modulationIndex: 6, envelope: { attack: 0.005, decay: 1.2, sustain: 0.2, release: 1.2 } });
+    this.keys.chain(this.keysTone, this.keysOut);
+    this.keysKind = "electric piano (loading the piano samples)";
+    this.loadPiano();
 
     // ch 3 bass: round sub, kept dry.
     const bass = new Tone.PolySynth(Tone.MonoSynth, {
@@ -145,27 +141,69 @@ export class BrowserSynth implements MidiSink {
       54: (t, v) => tamb.triggerAttackRelease("C6", "32n", t, v),
     };
 
-    const voice = (synth: Tone.PolySynth | Tone.Sampler): Voice => ({
-      synth: { triggerAttack: (n, t, v) => synth.triggerAttack(freq(n), t, v), triggerRelease: (n, t) => synth.triggerRelease(freq(n), t) },
+    const voice = (synth: () => Tone.PolySynth | Tone.Sampler): Voice => ({
+      synth: { triggerAttack: (n, t, v) => synth().triggerAttack(freq(n), t, v), triggerRelease: (n, t) => synth().triggerRelease(freq(n), t) },
       held: new Set(),
     });
-    this.voices = { 0: voice(pad), 1: voice(keys), 2: voice(bass), 3: voice(drone), 4: voice(rbass), 5: voice(riff) };
+    this.voices = { 0: voice(() => pad), 1: voice(() => this.keys), 2: voice(() => bass), 3: voice(() => drone), 4: voice(() => rbass), 5: voice(() => riff) };
 
     this.click = new Tone.MembraneSynth({ volume: -18, octaves: 2, envelope: { attack: 0.001, decay: 0.08, sustain: 0 } }).connect(this.master);
     this.ready = true;
+    if (this.suspended) await this.setSuspended(true);
+  }
+
+  /** Swap the electric piano for the local grand piano samples, if they are there. */
+  private loadPiano() {
+    const sampler = new Tone.Sampler({
+      urls: PIANO_SAMPLES,
+      baseUrl: SALAMANDER,
+      release: 1.2,
+      onload: () => {
+        const old = this.keys;
+        this.voices[1].held.forEach((n) => this.voices[1].synth.triggerRelease(n, Tone.now()));
+        this.voices[1].held.clear();
+        sampler.chain(this.keysTone, this.keysOut);
+        this.keys = sampler;
+        old.dispose();
+        this.keysKind = "piano";
+        this.onEvent("Piano samples loaded.");
+      },
+      onerror: () => {
+        this.keysKind = "electric piano (piano samples missing: run npm run dev once with internet)";
+        this.onEvent(this.keysKind);
+        sampler.dispose();
+      },
+    });
   }
 
   setMuted(m: boolean) {
     if (this.master) this.master.mute = m;
   }
 
+  /**
+   * Switch the whole synth off while the DAW makes the sound: release its notes and suspend the
+   * audio context, so no voice, reverb or chorus renders on the machine that also runs the DAW.
+   */
+  async setSuspended(off: boolean) {
+    this.suspended = off;
+    if (!this.ready) return;
+    const ctx = Tone.getContext();
+    if (off) {
+      Object.values(this.voices).forEach((v) => {
+        v.held.forEach((n) => v.synth.triggerRelease(n, Tone.now()));
+        v.held.clear();
+      });
+      await (ctx.rawContext as AudioContext).suspend();
+    } else await ctx.resume();
+  }
+
   metronome(accent: boolean) {
-    if (this.ready) this.click.triggerAttackRelease(accent ? "C5" : "G4", "32n");
+    if (this.ready && !this.suspended) this.click.triggerAttackRelease(accent ? "C5" : "G4", "32n");
   }
 
   /** Web MIDI style: bytes, and an optional performance.now() timestamp. */
   send(bytes: number[], timestamp?: number) {
-    if (!this.ready) return;
+    if (!this.ready || this.suspended) return;
     const [status, d1 = 0, d2 = 0] = bytes;
     const type = status & 0xf0;
     const ch = status & 0x0f;

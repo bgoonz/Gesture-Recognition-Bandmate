@@ -213,9 +213,9 @@ export class Bandmate {
     this.started = true;
     this.set({ phase: "starting" });
     if (!this.synth.ready) {
-      this.setStatus("Starting sound (loading piano samples)…");
+      this.setStatus("Starting sound…");
       await this.synth.start();
-      this.synth.setMuted(this.settings.mute);
+      this.syncSynth();
       this.internalClock.start();
       this.scheduler.start();
       await this.setupMidi();
@@ -245,7 +245,7 @@ export class Bandmate {
     this.internalClock.setBpm(s.bpm);
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
-    if (!prev || prev.mute !== s.mute) this.synth.setMuted(s.mute && (!s.midiOut || !!this.midiOut));
+    if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
     this.set({ settings: s });
@@ -296,9 +296,16 @@ export class Bandmate {
       this.info(`MIDI port "${port.name}" connected.`);
       this.engine.resync(); // the port knows nothing of the notes we think are sounding
     }
-    this.synth.setMuted(this.settings.mute && !!port);
+    this.syncSynth();
     this.publishMidi();
     this.renderNow();
+  }
+
+  /** "Mute browser sound" with the DAW port open switches the synth off completely; with no port chosen it just mutes. */
+  private syncSynth() {
+    const { mute, midiOut } = this.settings;
+    this.synth.setMuted(mute && !midiOut);
+    void this.synth.setSuspended(mute && !!this.midiOut);
   }
 
   private readonly onClockMessage = (e: Event) => {

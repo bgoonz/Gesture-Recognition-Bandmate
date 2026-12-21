@@ -3,6 +3,7 @@ dist
 # Fetched by scripts/fetch-assets.mjs (MediaPipe wasm + hand model), so the app runs offline at a gig.
 public/mediapipe
 public/models
+public/samples
 *.local
 tsconfig.tsbuildinfo
 test-results

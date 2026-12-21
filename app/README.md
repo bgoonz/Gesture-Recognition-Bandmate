@@ -12,7 +12,7 @@ npm run build
 npm run e2e       # Playwright smoke test (once: npx playwright install chromium)
 ```
 
-Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm and hand model in `public/` so hand tracking works offline.
+Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound).
 
 ## Layout
 
