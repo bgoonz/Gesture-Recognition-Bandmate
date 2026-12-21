@@ -4,7 +4,7 @@ Bandmate is a bandmate you conduct with your hands. You hold up a hand sign whil
 
 This manual is for the person playing it. It doesn't assume you read code.
 
-> **Which version is this?** The screenshots and steps match the current working build (the page at `tools/gesture-test`, as of **21 December 2026**). The app is being rebuilt in React right now (`app/`), so some buttons will move and a few names will change (for example "sign sets" are becoming "vocabularies"). The manual is refreshed once a week, see [Keeping this manual up to date](MAINTAINING.md).
+> **Which version is this?** The screenshots and steps match the app in `app/` (the React version) as of **21 December 2026**. The older test page in `tools/gesture-test` still works but isn't covered here. The manual is refreshed once a week, see [Keeping this manual up to date](MAINTAINING.md).
 
 ![Bandmate in Play mode: the video with the chord display on the left, your signs and Kazoo on the right](images/06-play.png)
 
@@ -22,7 +22,7 @@ This manual is for the person playing it. It doesn't assume you read code.
 | | Chapter | What's in it |
 |---|---|---|
 | 1 | [Setting up](01-setup.md) | What you need, opening the app, where to put the camera |
-| 2 | [Teaching your signs](02-training.md) | Just playing, new signs, synonyms, testing a sign, sign sets (vocabularies), moving signs to another computer |
+| 2 | [Teaching your signs](02-training.md) | Just playing, new signs, synonyms, testing a sign, vocabularies, moving signs to another computer |
 | 3 | [Playing](03-playing.md) | Showing signs, chords and drones, the knobs, rhythms, the cheat sheet, keyboard keys |
 | 4 | [Kazoo, the AI bandmate](04-kazoo.md) | Talking or typing to change the music and the settings |
 | 5 | [Playing through Logic Pro](05-logic.md) | Getting real studio sounds from Logic on the Mac |

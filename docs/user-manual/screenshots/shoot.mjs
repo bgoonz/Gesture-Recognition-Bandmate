@@ -1,6 +1,6 @@
 // Retakes the user manual's screenshots (docs/user-manual/images) from the running app.
 // Uses Chrome's fake camera (a green test picture, no hands) and a demo sign set.
-//   1. In tools/: python serve.py 5175   (5174 is now used by the React dev server)
+//   1. In app/: npm run dev   (serves http://127.0.0.1:5174)
 //   2. Here: npm install, then npm run shots
 // Set CHROME to your Chrome path if it isn't the Windows default.
 import { chromium } from "playwright-core";
@@ -12,7 +12,7 @@ import { writeDemoSigns } from "./make-demo-signs.mjs";
 const outDir = fileURLToPath(new URL("../images", import.meta.url));
 const signsFile = join(tmpdir(), "bandmate-demo-signs.json");
 writeDemoSigns(signsFile);
-const URL_ = process.env.APP_URL ?? "http://127.0.0.1:5175/gesture-test/";
+const URL_ = process.env.APP_URL ?? "http://127.0.0.1:5174/";
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const vp = { width: 1440, height: 900 };
@@ -20,7 +20,7 @@ const vp = { width: 1440, height: 900 };
 async function launch(fakeCam = true) {
   const args = fakeCam ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] : ["--autoplay-policy=no-user-gesture-required"];
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args });
-  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, permissions: fakeCam ? ["camera"] : [] });
+  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, permissions: fakeCam ? ["camera", "midi", "midi-sysex"] : [] });
   const page = await ctx.newPage();
   page.on("dialog", (d) => d.accept());
   page.on("pageerror", (e) => console.log("pageerror", e.message));
@@ -29,8 +29,8 @@ async function launch(fakeCam = true) {
 // target: the page (whole viewport) or a locator (just that element, scrolled into view)
 const shot = (target, name) => target.screenshot({ path: `${outDir}/${name}.png` }).then(() => console.log("shot", name));
 const startApp = async (page) => {
-  await page.click("#start");
-  await page.waitForFunction(() => document.querySelector("#start").textContent === "Running", null, { timeout: 90000 });
+  await page.click("header button.primary");
+  await page.waitForFunction(() => document.querySelector("header button.primary")?.textContent === "Running", null, { timeout: 90000 });
   await wait(1500);
 };
 
@@ -44,18 +44,23 @@ const startApp = async (page) => {
   await shot(page, "02-first-start-train");
   // Recording "Just playing": the guide on the video
   await page.click("#signList tr.rest");
-  await page.click("#edVariants button.rec");
+  await page.click(".editor button.rec");
   await wait(1200);
   await shot(page, "03-recording-guide");
   await page.keyboard.press("Escape");
   await wait(300);
 
   // Load the demo vocabulary
-  await page.setInputFiles("#importFile", signsFile);
+  // (Load file adds it as a new vocabulary; make it the Main one, as a player would.)
+  await page.setInputFiles("input[type=file]", signsFile);
   await wait(800);
-  await page.click("#newSign");
-  await page.fill("#edName", "Thumbs up");
-  await page.selectOption("#edIntent", { label: "Rhythm on/off: Shaker" });
+  await page.click("button:has-text('⚙ Settings')");
+  await page.click(".vocab.active button:has-text('Make Main')");
+  await wait(300);
+  await page.click("#settings button:has-text('Close')");
+  await page.click("button:has-text('+ New sign')");
+  await page.fill(".editor input[type=text]", "Thumbs up");
+  await page.selectOption(".editor select", { label: "Rhythm on/off: Shaker" });
   await wait(400);
   await shot(page, "04-new-sign-editor");
   await page.click("#signList tr:has-text('Peace')");
@@ -63,27 +68,28 @@ const startApp = async (page) => {
   await shot(page, "05-sign-with-synonym");
 
   // Play
-  await page.click("#modePlay");
+  await page.click("button:has-text('② Play')");
   await page.keyboard.press("4");
   await wait(800);
-  await page.evaluate(() => (document.querySelector("#cheat").open = true));
+  await page.evaluate(() => (document.querySelector("details.cheat").open = true));
   await wait(400);
   await shot(page, "06-play");
-  await shot(page.locator("#stage"), "07-play-video-closeup");
-  await shot(page.locator("#cheat"), "08-cheat-sheet");
+  await shot(page.locator(".stage"), "07-play-video-closeup");
+  await shot(page.locator("details.cheat"), "08-cheat-sheet");
 
   // Kazoo
   for (const c of ["bring in the congas", "louder", "go to the five chord"]) {
-    await page.fill("#chatInput", c);
-    await page.press("#chatInput", "Enter");
+    await page.fill(".chat input", c);
+    await page.press(".chat input", "Enter");
     await wait(700);
   }
   await wait(1500);
-  await shot(page.locator("#chatCard"), "09-kazoo-chat");
+  await shot(page.locator(".card.chat"), "09-kazoo-chat");
   await shot(page.locator("#log").locator("xpath=.."), "10-midi-log");
 
   // Settings
-  await page.click("#openSettings");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.click("button:has-text('⚙ Settings')");
   await wait(500);
   await shot(page, "11-settings");
   await page.evaluate(() => (document.querySelector("#settings").scrollTop = 10000));
@@ -97,9 +103,9 @@ const startApp = async (page) => {
   const { browser, page } = await launch(false);
   await page.goto(URL_);
   await wait(1000);
-  await page.click("#start");
-  await page.waitForSelector("#alert.show", { timeout: 90000 });
+  await page.click("header button.primary");
+  await page.waitForSelector(".alert.show", { timeout: 90000 });
   await wait(800);
-  await shot(page.locator("#stage"), "13-alert-camera-blocked");
+  await shot(page.locator(".stage"), "13-alert-camera-blocked");
   await browser.close();
 }

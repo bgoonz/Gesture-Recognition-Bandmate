@@ -50,7 +50,7 @@ Bandmate also limits itself to one AI request every 2 seconds and 300 per sessio
 
 - Simple commands never leave your computer.
 - Anything sent to the AI goes as **text** to OpenRouter.
-- 🎤 Talk uses Chrome's built-in speech recognition, which sends the **audio to Google** to turn it into text. A fully local version is planned (below).
+- 🎤 Talk uses the browser's built-in speech recognition, which sends the **audio to Google** (Chrome) or **Microsoft** (Edge) to turn it into text. A fully local version is planned (below).
 
 ## Coming later
 

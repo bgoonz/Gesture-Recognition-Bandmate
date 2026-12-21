@@ -16,7 +16,7 @@ Bandmate is built to fail quietly. If it loses the camera or the hand model, it 
 | **No camera found** | Plug one in. It reconnects by itself. |
 | **The camera is busy in another app** | Close Zoom, Teams, OBS, Photo Booth… It reconnects by itself. |
 | **The camera was disconnected** / **stopped sending pictures** | Check the cable. Bandmate fades out and reconnects when it's back. |
-| **Couldn't load the hand-tracking model** | It downloads the first time, so check the internet. It retries every 5 seconds. The buttons and keys still make sound meanwhile. |
+| **Couldn't load the hand-tracking model** | It retries every 5 seconds. If it keeps failing, restart the app (`npm run dev`). The buttons and keys still make sound meanwhile. |
 
 ## Signs
 
@@ -60,4 +60,4 @@ Bandmate is built to fail quietly. If it loses the camera or the hand model, it 
 
 ## Signs went missing
 
-Signs live in this browser. Clearing browsing data, using a private window, or switching browsers or computers starts you empty. If you used **Save to file**, press **Load file** to bring them back. Make a fresh save before every gig.
+Signs live in this browser. Clearing browsing data, using a private window, or switching browsers or computers starts you empty. If you used **Save to file**, press **Load file** to bring them back (then **Make Main** in Settings). Make a fresh save before every gig.

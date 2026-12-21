@@ -19,8 +19,8 @@ Anything planned but not built goes only in a "Coming later" note, clearly marke
 The script in [`screenshots/`](screenshots/) opens the app in Chrome with a **fake camera** (the green test picture), loads a demo set of signs made in code (so nobody has to record any), clicks through the app, and saves the pictures into [`images/`](images/), replacing the old ones under the same names.
 
 ```powershell
-cd C:\MY-WEB-DEV\GestureRecognitionBandmate\tools
-python serve.py 5175
+cd C:\MY-WEB-DEV\GestureRecognitionBandmate\app
+npm run dev
 ```
 
 Then, in a second terminal:
@@ -31,7 +31,7 @@ npm install
 npm run shots
 ```
 
-It uses the Chrome installed on the computer (set `CHROME` to its path if it isn't in the usual Windows place) and `APP_URL` if the app is served elsewhere. When the React app in `app/` replaces the test page, point `APP_URL` at it and update the selectors in `shoot.mjs` to the new screens.
+It uses the Chrome installed on the computer (set `CHROME` to its path if it isn't in the usual Windows place) and `APP_URL` if the app isn't at http://127.0.0.1:5174. If a screen's layout changes, update its selectors in `shoot.mjs`.
 
 | Picture | Shows | Used in |
 |---|---|---|
@@ -45,7 +45,7 @@ It uses the Chrome installed on the computer (set `CHROME` to its path if it isn
 | `08-cheat-sheet` | The cheat sheet | Playing |
 | `09-kazoo-chat` | Kazoo answering three commands | Kazoo |
 | `10-midi-log` | The MIDI out log | Logic |
-| `11-settings`, `12-settings-bottom` | Settings | Settings, Logic |
+| `11-settings`, `12-settings-bottom` | Settings (vocabularies at the top) | Training, Settings, Logic |
 | `13-alert-camera-blocked` | A camera error | Troubleshooting |
 
 A screenshot with a real hand in it (a sign being recognized, the green check) can't be made with the fake camera. Take those by hand when they're worth it, and save them in `images/` with a name that says what they show.

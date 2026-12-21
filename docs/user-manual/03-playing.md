@@ -57,7 +57,9 @@ Four looping parts can play along with you. Each one follows the current chord.
 | **Bass groove** | A funky bass line on the chord's root, fifth and octave |
 | **Arpeggio** | The chord's notes, up and down, in 8th notes |
 
-A rhythm sign is an **on/off switch**: show it once to bring the part in, again to drop it. Parts start and stop **on the next bar**, so you never come in halfway through a bar. "Stop all rhythms" drops every part at once. The tempo is set in Settings (or by Logic, see chapter 5).
+A rhythm sign is an **on/off switch**: show it once to bring the part in, again to drop it. Parts start and stop **on the next bar**, so you never come in halfway through a bar. "Stop all rhythms" drops every part at once.
+
+**Tempo:** tap the **♩ 90 · tap** button at the top (or the **T** key) a few times in time, and Bandmate takes that tempo. When Logic is connected and playing, Logic's tempo wins and the button shows "DAW" (chapter 5).
 
 ## The cheat sheet
 
@@ -78,6 +80,7 @@ The buttons on the right (I to vii, chord off, drone, stop all, and the four rhy
 | **1** to **7** | Chord I to VII |
 | **0** | Chord off |
 | **D** | Drone on/off |
+| **T** | Tap the tempo |
 | **V** | Talk to Kazoo |
 | **Esc** | Stop everything |
 

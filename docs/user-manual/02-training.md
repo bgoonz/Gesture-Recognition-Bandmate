@@ -4,7 +4,7 @@
 
 Training is where you do the thinking, so that playing doesn't need any. Take your time here. Ten minutes of careful recording saves a lot of wrong chords on stage.
 
-Go to **① Train** (top left). The list on the right is your **vocabulary**: every sign Bandmate knows, what it plays, and how much it has been taught.
+Go to **① Train** (top left). The list on the right is your **vocabulary**: every sign Bandmate knows, what it plays, and how much it has been taught. The **Vocabulary** menu at the top of the card shows which one you're editing.
 
 ## Step 1: record "Just playing" first
 
@@ -62,18 +62,22 @@ If a sign is shaky, select it and press **● Record more**. More recording, wit
 
 ## Changing or removing a sign
 
-Click a row to open it. You can rename it, change what it plays, record more, clear one shape's samples, remove a synonym (✕), or **Delete sign**.
+Click a row to open it. You can rename it, change what it plays, record more, clear one shape's samples, remove a synonym (✕), or **Delete sign**. The 🗑 button at the end of each row deletes that sign (on Just playing it clears the recording). **Clear all** empties the whole vocabulary, so **Save to file** first if you might want it back.
 
-## Sign sets (vocabularies)
+## Vocabularies
 
-Your signs are saved automatically in this browser, as the **Main** set. You can keep other sets in ⚙ Settings → **Sign sets**: **New set (copy)** starts a copy of the current one, and **Using** switches between them.
+A **vocabulary** is your hand-sign language: a named set of signs. Your signs save automatically in this browser. Most players only ever need one.
 
-Our advice: **stick to one set** if you can. A sign that means chord IV in one set and the drone in another is exactly the kind of thing you'll get wrong mid-song. Make a second set only for a genuinely different situation (a different player, a different camera spot).
+![Settings: two vocabularies, with "My signs" marked Main and in use](images/11-settings.png)
 
-> In the new React version, sign sets are called **vocabularies**, one of them is marked **Main** and opens at start, and every sign gets its own delete button.
+- The **★ Main** vocabulary is the one Bandmate opens with, every time.
+- Switch with the **Vocabulary** menu in Train, or **Use** in ⚙ Settings → Vocabularies.
+- In Settings you can also **Rename**, **Make Main**, **Delete** (not the Main one: make another one Main first), start a **+ New** empty one, or **Copy current** to start from the one you're using.
+
+Our advice: **stick to one vocabulary** if you can. A sign that means chord IV in one and the drone in another is exactly the kind of thing you'll get wrong mid-song. Make a second one only for a genuinely different situation (a different player, a different camera spot).
 
 ## Moving your signs to another computer
 
-Press **Save to file** to download your signs (`bandmate-signs.json`). On the other computer, open Bandmate and press **Load file**. Do this before a gig as a backup, too: clearing the browser's data would also clear your signs.
+Press **Save to file** to download the vocabulary you're using. On the other computer, open Bandmate and press **Load file**: it's added as a new vocabulary and switched to. Use **Make Main** in Settings if it should open by default. Save to a file before a gig as a backup, too: clearing the browser's data would also clear your signs.
 
 Next: [Playing →](03-playing.md)

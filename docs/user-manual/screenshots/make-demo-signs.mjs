@@ -1,6 +1,8 @@
 // Builds a demo sign set (synthetic hand shapes, made in code) so screenshots show a trained
 // vocabulary without anyone recording signs. Writes a file the app's "Load file" accepts.
 import { writeFileSync } from "node:fs";
+// Same hand features as app/src/core/signs/features.ts; uses the plain-JS copy so Node can run it.
+// If tools/gesture-test is removed, port handFeature here.
 import { handFeature } from "../../../tools/gesture-test/classifier.js";
 
 // ext: [thumb, index, middle, ring, pinky], true = extended
@@ -36,5 +38,5 @@ export const signs = [
 signs[2].variants.push({ id: "s2v2", samples: samples([true, true, true, false, false]) });
 
 export function writeDemoSigns(file) {
-  writeFileSync(file, JSON.stringify({ version: 3, signs }));
+  writeFileSync(file, JSON.stringify({ kind: "bandmate-vocabulary", version: 3, name: "My signs", signs }));
 }

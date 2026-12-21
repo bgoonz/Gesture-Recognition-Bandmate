@@ -24,10 +24,10 @@ Plan about 30 to 45 minutes for this the first time. After that it's just "open 
 
 1. Open your **Bandmate** template in Logic.
 2. Open Bandmate in Chrome and press **Start camera + sound**.
-3. ⚙ Settings → **MIDI** → **Send MIDI to**: pick **IAC Driver Bandmate**.
+3. ⚙ Settings → **MIDI and Logic Pro** → **Send MIDI to**: pick **IAC Driver Bandmate**. Leave **Follow the DAW's clock from** on *auto*: it finds the `Bandmate Clock` cable by itself.
 4. Tick **Mute browser sound** in Settings, so you only hear Logic.
 
-![The bottom of Settings: the Kazoo key, and Send MIDI to, where you pick the Bandmate port](images/12-settings-bottom.png)
+![The bottom of Settings: MIDI and Logic Pro (Send MIDI to, and the clock), then the Kazoo key](images/12-settings-bottom.png)
 
 If the Bandmate port disappears in the middle of a song (Logic quits, the Mac sleeps), the browser sound takes over until it's back, so the music doesn't simply vanish.
 
@@ -56,6 +56,6 @@ The **MIDI out** panel on the right lists every message Bandmate sends, coloured
 
 ## Tempo
 
-In the current build, Bandmate keeps its **own** tempo: set the same BPM in Bandmate's Settings and in Logic. The new React version can follow **Logic's** tempo instead, through the `Bandmate Clock` cable, so you only set it in one place. Following *your* playing is possible later, see section 4 of [Logic integration](../logic-integration.md).
+To start with, **Logic sets the tempo**: set each song's BPM in Logic. While Logic is playing, Bandmate follows its bars through the `Bandmate Clock` cable, and the tempo button at the top shows "DAW". When Logic is stopped, Bandmate uses its own tempo (tap it in with T). Following *your* playing is possible later, see section 4 of [Logic integration](../logic-integration.md).
 
 Next: [Settings →](06-settings.md)
