@@ -123,3 +123,17 @@ describe("checkMovement", () => {
     expect(r.advice.join(" ")).toMatch(/Starts like "Fist"/);
   });
 });
+
+describe("saving movements", () => {
+  it("keeps takes through a vocabulary file, on the built-in signs too", async () => {
+    const { parseSigns, toFile, newVocabulary } = await import("../../vocab/vocabulary");
+    const stop: Sign = { id: "stop", name: "Stop", intent: { type: "PAUSE" }, variants: [{ id: "m", samples: [], takes: takes(CIRCLE, 2) }] };
+    const v = newVocabulary("t", [drumming(), stop, moving("swipe", SWIPE_OUT)]);
+    const { signs } = parseSigns(JSON.parse(JSON.stringify(toFile(v))));
+    expect(signs.map((s) => s.id)).toEqual([REST_ID, "stop", "swipe"]);
+    expect(signs.map((s) => s.variants[0].takes?.length)).toEqual([2, 2, 6]);
+    const c = new MotionClassifier();
+    c.setSigns(signs);
+    expect(c.models().map((m) => m.sign.id)).toEqual(["stop", "swipe"]);
+  });
+});

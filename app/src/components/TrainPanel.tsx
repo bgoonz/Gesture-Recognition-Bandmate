@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useBandmate } from "../bandmate/context";
 import { describeIntent, INTENT_CHOICES, intentIndex } from "../core/intents/intents";
-import { isMovement, REST_ID, sampleCount, type Sign, type Variant } from "../core/signs/types";
+import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, type Sign, type Variant } from "../core/signs/types";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
 export function TrainPanel() {
@@ -12,11 +12,11 @@ export function TrainPanel() {
   const candidate = useAppStore((s) => s.hud.candidate);
   const fileRef = useRef<HTMLInputElement>(null);
   const selected = vocab.signs.find((s) => s.id === selectedId) ?? null;
-  const userSigns = vocab.signs.filter((s) => s.id !== REST_ID);
+  const userSigns = vocab.signs.filter((s) => !isBuiltIn(s.id));
 
   const remove = (s: Sign) => {
-    if (s.id === REST_ID) {
-      if (sampleCount(s) && confirm(`Clear the ${sampleCount(s)} "just playing" samples?`)) bandmate.deleteSign(s.id);
+    if (isBuiltIn(s.id)) {
+      if (sampleCount(s) && confirm(`Clear the ${sampleCount(s)} "${s.name}" samples?`)) bandmate.deleteSign(s.id);
     } else if (confirm(`Delete the sign "${s.name}"${sampleCount(s) ? " and its recordings" : ""}?`)) bandmate.deleteSign(s.id);
   };
 
@@ -35,6 +35,7 @@ export function TrainPanel() {
       </div>
       <ol className="steps">
         <li><b>Just playing</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
+        <li><b>Stop</b> (second row): pick a hand shape for "stop". It pauses everything that's playing; make it again to carry on.</li>
         <li><b>+ New sign</b>: name it, choose what it plays, press <b>Record</b> and follow the prompts on the video.</li>
         <li><b>+ New movement</b>: the same, for a sign you make by moving your hand (a flick, a circle, opening your hand). You do it a few times, then a few times while drumming.</li>
         <li><b>+ synonym</b> teaches another hand shape that means the same thing.</li>
@@ -72,6 +73,7 @@ export function TrainPanel() {
         <tbody id="signList">
           {vocab.signs.map((s) => {
             const isRest = s.id === REST_ID;
+            const builtIn = isBuiltIn(s.id);
             const n = sampleCount(s);
             const shapes = s.variants.filter((v) => v.samples.length || v.takes?.length).length;
             const takes = s.variants.reduce((k, v) => k + (isMovement(v) ? v.takes!.length : 0), 0);
@@ -80,17 +82,17 @@ export function TrainPanel() {
             return (
               <tr key={s.id} data-id={s.id} className={cls} onClick={() => bandmate.selectSign(s.id)}>
                 <td>{s.name}</td>
-                <td>{isRest ? "never triggers" : describeIntent(s.intent)}</td>
+                <td>{isRest ? "never triggers" : s.id === STOP_ID ? "pauses everything" : describeIntent(s.intent)}</td>
                 <td className="kbd">
-                  {n ? (isRest ? `${held} samples` : [`${shapes} way${shapes === 1 ? "" : "s"}`, held && `${held} samples`, takes && `${takes} takes`].filter(Boolean).join(" · ")) : <span style={{ color: `var(--${isRest ? "warn" : "bad"})` }}>{isRest ? "record first!" : "record!"}</span>}
+                  {n ? (isRest ? `${held} samples` : [`${shapes} way${shapes === 1 ? "" : "s"}`, held && `${held} samples`, takes && `${takes} takes`].filter(Boolean).join(" · ")) : <span style={{ color: `var(--${builtIn ? "warn" : "bad"})` }}>{isRest ? "record first!" : "record!"}</span>}
                 </td>
                 <td className="actions" onClick={(e) => e.stopPropagation()}>
                   {!isRest && <button className="small" title="Teach another hand shape that means the same thing" onClick={() => bandmate.addSynonym(s.id)}>+ synonym</button>}
                   <button
                     className="small icon"
-                    title={isRest ? "Clear the just-playing samples" : `Delete "${s.name}"`}
-                    aria-label={isRest ? "Clear just playing" : `Delete ${s.name}`}
-                    disabled={isRest && !n}
+                    title={builtIn ? `Clear the "${s.name}" samples` : `Delete "${s.name}"`}
+                    aria-label={builtIn ? `Clear ${s.name}` : `Delete ${s.name}`}
+                    disabled={builtIn && !n}
                     onClick={() => remove(s)}
                   >
                     🗑
@@ -111,14 +113,15 @@ function SignEditor({ sign }: { sign: Sign }) {
   const bandmate = useBandmate();
   const recording = useAppStore((s) => !!s.recording);
   const isRest = sign.id === REST_ID;
+  const builtIn = isBuiltIn(sign.id);
   const shapeName = (i: number) => (isRest ? "Normal playing" : (i === 0 ? "Main" : `Synonym ${i}`) + (isMovement(sign.variants[i]) ? " (movement)" : " (shape)"));
   return (
     <div className="editor">
       <div className="row">
         <label>Name</label>
-        <input type="text" value={sign.name} disabled={isRest} onChange={(e) => bandmate.updateSign(sign.id, { name: e.target.value || "Unnamed" })} />
+        <input type="text" value={sign.name} disabled={builtIn} onChange={(e) => bandmate.updateSign(sign.id, { name: e.target.value || "Unnamed" })} />
       </div>
-      {!isRest && (
+      {!builtIn && (
         <div className="row">
           <label>Plays</label>
           <select value={intentIndex(sign.intent)} onChange={(e) => Number(e.target.value) >= 0 && bandmate.updateSign(sign.id, { intent: INTENT_CHOICES[Number(e.target.value)].intent })}>

@@ -12,6 +12,8 @@ export type Intent =
   | { type: "CHORD_OFF" }
   | { type: "DRONE_TOGGLE" }
   | { type: "STOP_ALL" }
+  /** The Stop sign: stop what's playing, keep it in mind; again, play it again from the next bar. */
+  | { type: "PAUSE" }
   | { type: "SET_SCENE"; scene: number }
   | { type: "RHYTHM_TOGGLE"; pattern: PatternId }
   | { type: "PART_TOGGLE"; part: Part }
@@ -57,6 +59,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return "drone on/off";
     case "STOP_ALL":
       return "stop all";
+    case "PAUSE":
+      return "pause / carry on";
     case "SET_SCENE":
       return `scene ${intent.scene} (DAW)`;
     case "RHYTHM_TOGGLE":
