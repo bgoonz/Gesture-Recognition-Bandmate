@@ -1,9 +1,9 @@
 // Builds a demo sign set (synthetic hand shapes, made in code) so screenshots show a trained
 // vocabulary without anyone recording signs. Writes a file the app's "Load file" accepts.
 import { writeFileSync } from "node:fs";
-// Same hand features as app/src/core/signs/features.ts; uses the plain-JS copy so Node can run it.
-// If tools/gesture-test is removed, port handFeature here.
-import { handFeature } from "../../../tools/gesture-test/classifier.js";
+// The app is TypeScript, so run shoot.mjs from the repo root with:
+//   node app/node_modules/vite-node/vite-node.mjs docs/user-manual/screenshots/shoot.mjs
+import { handFeature } from "../../../app/src/core/signs/features.ts";
 
 // ext: [thumb, index, middle, ring, pinky], true = extended
 function hand(ext, jitter = 0.006) {
