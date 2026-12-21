@@ -2,13 +2,20 @@
 // the MediaPipe wasm runtime (copied from node_modules) and the hand landmark model
 // (downloaded once from Google), and the Salamander grand piano samples the browser synth plays
 // (downloaded once from tonejs.github.io). If a download fails, the app falls back to the CDN for
-// the hand files, and to its electric piano sound for the keys.
+// the hand files, and to its electric piano sound for the keys. On a build server (CI is set, as on
+// Cloudflare Pages) a failed download fails the build instead, so the last good site stays online.
 import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+const strict = !!process.env.CI;
+const failed = (what, error, fallback) => {
+  if (strict) throw new Error(`fetch-assets: could not download ${what}`, { cause: error });
+  console.warn(`fetch-assets: could not download ${what} (${error.message}); ${fallback}`);
+};
 
 const exists = (p) => stat(p).then(() => true, () => false);
 
@@ -28,7 +35,7 @@ if (!(await exists(model))) {
     await writeFile(model, Buffer.from(await res.arrayBuffer()));
     console.log("fetch-assets: downloaded the hand model");
   } catch (e) {
-    console.warn(`fetch-assets: could not download the hand model (${e.message}); the app will load it from the internet instead.`);
+    failed("the hand model", e, "the app will load it from the internet instead.");
   }
 }
 
@@ -48,6 +55,6 @@ if (missing.length) {
     );
     console.log(`fetch-assets: downloaded ${missing.length} piano samples`);
   } catch (e) {
-    console.warn(`fetch-assets: could not download the piano samples (${e.message}); the keys will use the electric piano sound.`);
+    failed("the piano samples", e, "the keys will use the electric piano sound.");
   }
 }

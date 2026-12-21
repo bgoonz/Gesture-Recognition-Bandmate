@@ -41,6 +41,25 @@ Things to get right:
 
 Cost: $0. A custom domain is \~$10 to $15 a year if wanted.
 
+### Deployment settings (Cloudflare Pages)
+
+The Pages project is connected to the GitHub repo `bgoonz/Gesture-Recognition-Bandmate`. A push to `main` rebuilds and publishes the site; other branches get preview URLs. For now production follows `main` rather than tagged releases.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | None |
+| Root directory | `app` |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Environment variables | none |
+
+- **Node version** comes from `app/.node-version`.
+- **Hand-tracking and piano files** are not in git. `npm run build` first runs `app/scripts/fetch-assets.mjs`, which puts them in the build. On a build server (`CI=true`, which Pages sets) a failed download fails the build, so the previous good site stays online; retry the deployment from the dashboard.
+- **Limits:** Pages refuses any file over 25 MiB. The largest today is the MediaPipe wasm at about 13 MiB.
+- **Page addresses:** Pages serves `index.html` for unknown paths as long as there is no `404.html`, so don't add one.
+- **Per-browser data:** signs, settings and the OpenRouter key are saved per web address, so the live site starts empty. Move signs across with "Save to file" and "Load file" on the Train screen.
+
 ## Stage 2: accounts, sync and sharing
 
 Trigger: when you want the same trained signs on two machines, multiple users, or a library of shared presets / Logic templates.
