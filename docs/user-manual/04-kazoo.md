@@ -28,7 +28,9 @@ What Kazoo heard and its one-line answer show at the bottom of the video for a f
 
 ![The video with "bring in the congas" and Kazoo's answer, "congas starts at the next bar"](images/09-kazoo-heard.png)
 
-**In a loud room:** hold **K** and just say what you want, without the name. This works even with listening off; the microphone is only used while you hold the key (and about 3 seconds after).
+**If you pause mid-sentence** ("Kazoo, can you play…"), Kazoo waits about four seconds for the rest. If nothing comes, it asks instead of guessing. "Never mind" drops it.
+
+**In a loud room:** hold **K** and just say what you want, without the name. Everything you say until you let go counts as one request, so you can pause to think. This works even with listening off; the microphone is only used while you hold the key (and about 3 seconds after).
 
 **By typing:** in Train, the **Ask Kazoo** box takes the same requests, with a few suggestions to click.
 
@@ -66,7 +68,7 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "give me a funky bass line", "write a sparse conga part" | Writes a new part (bass, riff or percussion) with the AI. It follows your chords |
 | "keep this" | Keeps that part. Ask for it again in similar words and it plays at once, with no AI. "From scratch, …" asks for a new one |
 | "what's playing?", "what can I say?" | Answers on the video |
-| "congas in 6/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4 and 6/8 version) |
+| "congas in 6/8", "play a rhythm in 5/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4, 6/8 and 5/8 version). "A rhythm" on its own means the congas |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
 | "sign one is called position one", "rename sign two to chorus" | Renames a sign you've recorded. The old name keeps working |

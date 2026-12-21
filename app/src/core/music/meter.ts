@@ -1,10 +1,13 @@
 // Time signatures. Positions everywhere are in quarter-note beats (the DAW's MIDI clock is
 // 24 per quarter), so a bar of 6/8 is 3 beats long, like 3/4, but the patterns group its
-// six eighths as 3 + 3.
-export const METERS = ["4/4", "3/4", "6/8"] as const;
+// six eighths as 3 + 3. A bar of 5/8 is 2.5 beats, grouped 3 + 2.
+export const METERS = ["4/4", "3/4", "6/8", "5/8"] as const;
 export type Meter = (typeof METERS)[number];
 
-export const METER_BEATS: Record<Meter, number> = { "4/4": 4, "3/4": 3, "6/8": 3 };
+export const METER_BEATS: Record<Meter, number> = { "4/4": 4, "3/4": 3, "6/8": 3, "5/8": 2.5 };
+
+/** Where the beats you would tap fall in a bar: dotted quarters in 6/8, long then short in 5/8. */
+const PULSES: Record<Meter, readonly number[]> = { "4/4": [0, 1, 2, 3], "3/4": [0, 1, 2], "6/8": [0, 1.5], "5/8": [0, 1.5] };
 
 export const isMeter = (v: unknown): v is Meter => (METERS as readonly unknown[]).includes(v);
 
@@ -15,11 +18,13 @@ export const isMeter = (v: unknown): v is Meter => (METERS as readonly unknown[]
  */
 export class BarGrid {
   beatsPerBar: number;
+  private pulses: readonly number[];
   private origin = 0;
   private epoch = -1;
 
   constructor(meter: Meter = "4/4") {
     this.beatsPerBar = METER_BEATS[meter];
+    this.pulses = PULSES[meter];
   }
 
   private sync(epoch: number) {
@@ -36,17 +41,30 @@ export class BarGrid {
     return this.origin + Math.ceil((pos - this.origin + 0.02) / bar) * bar;
   }
 
-  /** 0 on the downbeat, 1, 2, … within the bar. */
-  beatInBar(beat: number, epoch: number) {
+  private barOf(pos: number) {
+    return this.origin + Math.floor((pos - this.origin) / this.beatsPerBar) * this.beatsPerBar;
+  }
+
+  /** The first tapped beat strictly after `pos`. */
+  nextPulse(pos: number, epoch: number) {
     this.sync(epoch);
-    const b = this.beatsPerBar;
-    return (((beat - this.origin) % b) + b) % b;
+    const bar = this.barOf(pos);
+    return bar + (this.pulses.find((p) => bar + p >= pos + 0.02) ?? this.beatsPerBar);
+  }
+
+  /** The tapped beat that `pos` is in: its number in the bar (0 = the downbeat) and where it began. */
+  pulseAt(pos: number, epoch: number) {
+    this.sync(epoch);
+    const bar = this.barOf(pos);
+    const index = this.pulses.findLastIndex((p) => bar + p <= pos);
+    return { index, at: bar + this.pulses[index] };
   }
 
   /** Switch meter with a bar line at `at` (beats). */
   set(meter: Meter, at: number, epoch: number) {
     this.sync(epoch);
     this.beatsPerBar = METER_BEATS[meter];
+    this.pulses = PULSES[meter];
     this.origin = at;
   }
 }

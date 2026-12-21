@@ -12,7 +12,6 @@ export class MidiClock implements Clock {
   epoch = 0;
   ticks = -1;
   lastTickTime: number | null = null;
-  onBeat: ((beat: number) => void) | null = null;
   onTransport: ((state: "start" | "continue" | "stop") => void) | null = null;
   private lastSeen: number | null = null;
   private intervals: number[] = [];
@@ -61,7 +60,6 @@ export class MidiClock implements Clock {
       this.lastTickTime = timeStamp;
       if (!this.running) return;
       this.ticks++;
-      if (this.ticks >= 0 && this.ticks % 24 === 0) this.onBeat?.(this.ticks / 24);
     } else if (status === 0xfa) {
       this.ticks = -1; // the next tick is the downbeat
       this.running = true;

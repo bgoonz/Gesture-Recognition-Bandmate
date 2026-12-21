@@ -11,7 +11,7 @@ import { toPattern, type Part, type PartKind } from "./part";
 import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
 export interface Step {
-  s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8)
+  s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8, 0..9 in 5/8)
   v: number; // velocity
   len?: number; // in steps
   n?: number; // fixed note (percussion: General MIDI drum note)
@@ -36,6 +36,7 @@ export const PATTERNS: Record<PatternId, Pattern> = {
       "4/4": Array.from({ length: 16 }, (_, s) => ({ s, n: 70, v: [100, 45, 70, 45][s % 4] })),
       "3/4": Array.from({ length: 12 }, (_, s) => ({ s, n: 70, v: s % 4 === 0 ? 100 : s % 2 === 0 ? 70 : 45 })),
       "6/8": Array.from({ length: 12 }, (_, s) => ({ s, n: 70, v: s % 6 === 0 ? 100 : s % 2 === 0 ? 70 : 45 })),
+      "5/8": Array.from({ length: 10 }, (_, s) => ({ s, n: 70, v: s === 0 || s === 6 ? 100 : s % 2 === 0 ? 70 : 45 })),
     },
   },
   congas: {
@@ -57,6 +58,11 @@ export const PATTERNS: Record<PatternId, Pattern> = {
         { s: 0, n: 64, v: 100 }, { s: 2, n: 63, v: 70 }, { s: 4, n: 62, v: 85 }, { s: 6, n: 64, v: 95 },
         { s: 8, n: 63, v: 75 }, { s: 10, n: 62, v: 90 }, { s: 11, n: 63, v: 60 },
       ],
+      // Long then short: low congas on eighths 1 and 4.
+      "5/8": [
+        { s: 0, n: 64, v: 100 }, { s: 2, n: 63, v: 70 }, { s: 4, n: 62, v: 88 },
+        { s: 6, n: 64, v: 95 }, { s: 8, n: 62, v: 85 }, { s: 9, n: 63, v: 60 },
+      ],
     },
   },
   bassGroove: {
@@ -69,6 +75,7 @@ export const PATTERNS: Record<PatternId, Pattern> = {
       ],
       "3/4": [{ s: 0, o: 0, v: 105, len: 4 }, { s: 4, o: 7, v: 85, len: 2 }, { s: 8, o: 12, v: 85, len: 2 }],
       "6/8": [{ s: 0, o: 0, v: 105, len: 3 }, { s: 4, o: 7, v: 80, len: 2 }, { s: 6, o: 0, v: 95, len: 3 }, { s: 10, o: 12, v: 80, len: 2 }],
+      "5/8": [{ s: 0, o: 0, v: 105, len: 3 }, { s: 4, o: 7, v: 80, len: 2 }, { s: 6, o: 0, v: 95, len: 2 }, { s: 8, o: 12, v: 80, len: 2 }],
     },
   },
   arp: {
@@ -78,6 +85,7 @@ export const PATTERNS: Record<PatternId, Pattern> = {
       "4/4": [0, 1, 2, 3, 2, 1, 0, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 4 === 0 ? 90 : 70, len: 2 })),
       "3/4": [0, 1, 2, 3, 2, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 2 === 0 ? 90 : 70, len: 2 })),
       "6/8": [0, 1, 2, 3, 2, 1].map((tone, k) => ({ s: k * 2, tone, v: k % 3 === 0 ? 90 : 70, len: 2 })),
+      "5/8": [0, 1, 2, 3, 1].map((tone, k) => ({ s: k * 2, tone, v: k === 0 || k === 3 ? 90 : 70, len: 2 })),
     },
   },
 };

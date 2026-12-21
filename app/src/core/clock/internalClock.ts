@@ -7,8 +7,6 @@ export class InternalClock implements Clock {
   running = false;
   epoch = 0;
   startTime = 0;
-  onBeat: ((beat: number) => void) | null = null;
-  private lastBeat = -1;
   private readonly now: () => number;
 
   constructor({ bpm = 90, beatsPerBar = 4, now = perfNow } = {}) {
@@ -33,7 +31,6 @@ export class InternalClock implements Clock {
     this.running = true;
     this.epoch++;
     this.startTime = this.now();
-    this.lastBeat = -1;
   }
 
   stop() {
@@ -46,16 +43,6 @@ export class InternalClock implements Clock {
     const pos = this.position();
     this.bpm = bpm;
     if (this.running) this.startTime = this.now() - pos * this.beatMs;
-  }
-
-  /** Announces beats. Called from the scheduler's tick; public for tests. */
-  tick() {
-    if (!this.running) return;
-    const b = Math.floor(this.position());
-    if (b !== this.lastBeat) {
-      this.lastBeat = b;
-      this.onBeat?.(b);
-    }
   }
 }
 

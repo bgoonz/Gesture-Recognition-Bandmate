@@ -43,6 +43,8 @@ import { executeTool, aiState } from "./aiTools";
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
 const LOG_PUBLISH_MS = 250;
+/** How long half a spoken command waits for the rest, from the last word heard. */
+const REST_MS = 4000;
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
 
 export class Bandmate {
@@ -115,6 +117,7 @@ export class Bandmate {
   /** K is held (or was a moment ago). */
   private talking = false;
   private talkTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastBeat = { epoch: -1, at: 0 };
   private awakeTimer: ReturnType<typeof setTimeout> | undefined;
   private voiceTextTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -165,7 +168,7 @@ export class Bandmate {
       home: () => ({ rootPc: this.engine.chordFor(0).rootPc, voicing: [], scale: (n) => chordScale(this.engine.key.mode, 0, n) }),
       onChange: () => this.renderNow(),
     });
-    this.scheduler.addSource(() => this.internalClock.tick());
+    this.scheduler.addSource(() => this.watchBeat());
     this.progression = new ProgressionPlayer({
       clock: this.clock,
       bars: this.bars,
@@ -176,8 +179,6 @@ export class Bandmate {
     this.scheduler.addSource(() => this.arranger.tick());
     this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
-    this.internalClock.onBeat = (b) => !this.clock.following && this.onBeat(b, false);
-    this.midiClock.onBeat = (b) => this.clock.following && this.onBeat(b, true);
     this.midiClock.onTransport = (state) => {
       this.info(state === "stop" ? "DAW transport stopped: back on the app's own clock." : "DAW transport playing: following its clock.");
       this.publishMidi();
@@ -438,8 +439,21 @@ export class Bandmate {
     });
   }
 
-  private onBeat(b: number, following: boolean) {
-    const beat = Math.round(this.bars.beatInBar(b, this.clock.epoch));
+  /** Notices each new beat of the bar, whichever clock is running. */
+  private watchBeat() {
+    const { clock } = this;
+    if (!clock.running) return;
+    const { epoch } = clock;
+    const position = clock.position();
+    if (position < 0) return;
+    const { index, at } = this.bars.pulseAt(position, epoch);
+    // The DAW's clock is measured, so its position can slip back a hair: never announce a beat twice.
+    if (epoch === this.lastBeat.epoch && at <= this.lastBeat.at) return;
+    this.lastBeat = { epoch, at };
+    this.onBeat(index, clock.following);
+  }
+
+  private onBeat(beat: number, following: boolean) {
     this.setLive({ beat });
     if (this.confirmPending) this.renderNow(); // the bar Kazoo's change waited for has arrived
     if (following && beat === 0) this.publishMidi(); // keep the shown tempo fresh
@@ -1035,7 +1049,7 @@ export class Bandmate {
     this.talking = true;
     clearTimeout(this.talkTimer);
     clearTimeout(this.awakeTimer);
-    this.wake.open(Infinity);
+    this.wake.hold();
     this.syncListening();
     this.setVoice("awake");
   }
@@ -1044,11 +1058,14 @@ export class Bandmate {
     if (!this.talking) return;
     // The recognizer settles a moment after the last word.
     const grace = 3000;
-    this.wake.open(this.wake.awake ? performance.now() + grace : 0);
+    const command = this.wake.release(performance.now() + grace);
+    if (command) this.runSpoken(command);
     clearTimeout(this.talkTimer);
     this.talkTimer = setTimeout(() => {
       this.talking = false;
       this.syncListening();
+      const late = this.wake.flush();
+      if (late) this.runSpoken(late);
       if (this.state.voice === "awake") this.setVoice(this.stopListening ? "listening" : "off");
     }, grace);
   }
@@ -1100,6 +1117,7 @@ export class Bandmate {
     const ev = this.wake.feed(text, isFinal, performance.now());
     if (isFinal && words) this.kazooLog("heard", words);
     if (!ev) {
+      if (this.wake.waiting) this.waitForRest(); // still talking
       if (this.state.voice === "thinking") return;
       // Show what the microphone is picking up, so it's clear Kazoo can hear; it fades after a moment.
       const voice = this.state.voice === "awake" ? "awake" : "listening";
@@ -1111,12 +1129,37 @@ export class Bandmate {
     if (ev.kind === "wake") {
       this.kazooLog("wake", "heard its name; listening for the command");
       this.setVoice("awake");
-      this.awakeTimer = setTimeout(() => this.state.voice === "awake" && this.setVoice(this.stopListening ? "listening" : "off"), this.wake.windowMs);
+      this.awakeTimer = setTimeout(() => this.stopWaiting(), this.wake.windowMs);
       return;
     }
-    this.setVoice("thinking", ev.text);
-    this.kazooLog("command", ev.text);
-    this.ask(ev.text);
+    if (ev.kind === "more") {
+      this.kazooLog("wake", ev.text ? `waiting for the rest of "${ev.text}"` : "never mind: dropped it");
+      if (!ev.text) return this.stopWaiting();
+      this.setVoice("awake", `${ev.text}…`);
+      this.waitForRest();
+      return;
+    }
+    this.runSpoken(ev.text);
+  }
+
+  private runSpoken(command: string) {
+    this.setVoice("thinking", command);
+    this.kazooLog("command", command);
+    this.ask(command);
+  }
+
+  /** Half a command was heard: if nothing follows, go with that. While K is held, letting go ends it. */
+  private waitForRest() {
+    clearTimeout(this.awakeTimer);
+    if (this.talking) return;
+    this.awakeTimer = setTimeout(() => {
+      const command = this.wake.flush();
+      if (command) this.runSpoken(command);
+    }, REST_MS);
+  }
+
+  private stopWaiting() {
+    if (this.state.voice === "awake") this.setVoice(this.stopListening ? "listening" : "off");
   }
 
   toggleListening() {

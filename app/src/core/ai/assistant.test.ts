@@ -41,6 +41,13 @@ describe("Assistant", () => {
     expect(ran).toEqual(['change_setting:{"setting":"tilt_knob","value":"Space"}']);
   });
 
+  it("asks instead of guessing when the sentence breaks off", async () => {
+    let calls = 0;
+    const a = new Assistant({ complete: async () => (calls++, { role: "assistant", content: "" }), hasKey: () => true, model: () => "m", execute: () => "", state: () => ({}), onEvent: () => {} });
+    expect(await a.ask("can you play")).toMatch(/only heard "can you play"/);
+    expect(calls).toBe(0);
+  });
+
   it("asks for a key when the AI is needed and none is set", async () => {
     const a = new Assistant({ complete: async () => ({ role: "assistant", content: "" }), hasKey: () => false, model: () => "m", execute: () => "", state: () => ({}), onEvent: () => {} });
     expect(await a.ask("something unusual")).toMatch(/OpenRouter key/);

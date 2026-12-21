@@ -26,6 +26,11 @@ describe("time signatures", () => {
     expect(localRoute("congas in six eight")).toEqual(both);
   });
 
+  it("a rhythm in 5/8, however it's written", () => {
+    const both = [{ name: "set_meter", args: { meter: "5/8" } }, { name: "rhythm", args: { pattern: "congas", on: true } }];
+    for (const t of ["can you play a rhythm in five eight", "play a rhythm in 5/8", "congas in 5/8", "can you play a 5/8 rhythm"]) expect(localRoute(t)).toEqual(both);
+  });
+
   it("a meter on its own", () => {
     expect(localRoute("switch to 3/4")).toEqual([{ name: "set_meter", args: { meter: "3/4" } }]);
     expect(localRoute("6/8")).toEqual([{ name: "set_meter", args: { meter: "6/8" } }]);

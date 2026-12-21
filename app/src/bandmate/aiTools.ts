@@ -3,7 +3,7 @@ import type { SettingName, SignAction } from "../core/ai/tools";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
-import { isMeter } from "../core/music/meter";
+import { isMeter, METERS } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
 import { parsePart, type PartKind } from "../core/rhythm/part";
 import { newId, REST_ID, type Sign } from "../core/signs/types";
@@ -249,7 +249,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return `key ${app.settings.tonic} ${app.settings.mode}`;
     }
     case "set_meter": {
-      if (!isMeter(a.meter)) throw new Error(`time signature must be 4/4, 3/4 or 6/8`);
+      if (!isMeter(a.meter)) throw new Error(`time signature must be one of ${METERS.join(", ")}`);
       if (a.meter === app.settings.meter) return `already in ${a.meter}`;
       app.updateSettings({ meter: a.meter });
       app.expectConfirmation();

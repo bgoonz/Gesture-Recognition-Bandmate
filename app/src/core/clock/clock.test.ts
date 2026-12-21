@@ -19,15 +19,6 @@ describe("clocks", () => {
     expect(mc.timeAt(4)).toBeCloseTo(3000, 5);
   });
 
-  it("announces a beat on every 24th tick, starting with the first", () => {
-    const mc = new MidiClock({ now: () => 0 });
-    const beats: number[] = [];
-    mc.onBeat = (b) => beats.push(b);
-    mc.handle([0xfa], 0);
-    for (let i = 0; i < 49; i++) mc.handle([0xf8], i * 20);
-    expect(beats).toEqual([0, 1, 2]);
-  });
-
   it("Song Position sets where the next tick lands", () => {
     const mc = new MidiClock({ now: () => 0 });
     mc.handle([0xfb], 0);

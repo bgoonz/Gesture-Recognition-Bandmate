@@ -75,7 +75,9 @@ export class Scheduler implements Schedule {
     const { clock } = this.o;
     if (!clock.running || quantize === "none") return fn();
     const pos = clock.position(this.now());
-    const beat = quantize === "beat" ? Math.ceil(pos + 0.02) : this.bars ? this.bars.nextBar(pos, clock.epoch) : Math.ceil((pos + 0.02) / clock.beatsPerBar) * clock.beatsPerBar;
+    const beat = this.bars
+      ? quantize === "beat" ? this.bars.nextPulse(pos, clock.epoch) : this.bars.nextBar(pos, clock.epoch)
+      : quantize === "beat" ? Math.ceil(pos + 0.02) : Math.ceil((pos + 0.02) / clock.beatsPerBar) * clock.beatsPerBar;
     this.jobs.push({ beat, fn });
   }
 

@@ -4,18 +4,28 @@
 // Two ways to talk:
 //   "Kazoo, bring in the congas"   wake word and command in one breath
 //   "Kazoo." … "bring in the congas"   the command follows within a few seconds
+// A command that breaks off ("Kazoo, can you play" …) waits for its other half.
+// While push to talk is held, everything said is one command, which ends when the key is let go.
 // "Kazoo, stop" runs as soon as it is heard, without waiting for the recognizer to settle.
+
+import { unfinished } from "./unfinished";
 
 /** "Kazoo", "hey Kazoo", and the ways recognizers tend to spell it. */
 export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kazoo+(?:'?s)?|ka[\s-]?zoo+|kazu+|[ck]a[sz]oo|kuzoo|kezoo|gazoo|car\s?zoo)\b[\s,.!?:;-]*/i;
 const STOP = /^(stop|stop it|stop all|stop everything|panic|kill it)\b/i;
 
-export type WakeEvent = { kind: "wake" } | { kind: "command"; text: string };
+const NEVER_MIND = /^(?:never ?mind|forget it|cancel)\b/i;
+
+/** more: part of a command, waiting for the rest; `text` is all of it so far. */
+export type WakeEvent = { kind: "wake" } | { kind: "command" | "more"; text: string };
 
 export class WakeParser {
-  /** How long after a lone "Kazoo" the next sentence counts as the command. */
+  /** How long after a lone "Kazoo", or half a command, the next sentence still counts. */
   windowMs: number;
   private awakeUntil = 0;
+  private held = ""; // the command so far, waiting for the rest
+  private talking = false; // push to talk is down
+  private settled = true; // no utterance is in progress
   private announced = false; // a "wake" was reported for the current utterance
   private stopped = false; // "Kazoo, stop" already ran from an unfinished transcript
 
@@ -23,18 +33,44 @@ export class WakeParser {
     this.windowMs = windowMs;
   }
 
-  /** Take what is said until `until` as a command, without the name (push to talk). */
-  open(until: number) {
+  /** Push to talk: until release(), everything said is one command and needs no name. */
+  hold() {
+    this.talking = true;
+    this.held = "";
+    this.settled = true;
+    this.awakeUntil = Infinity;
+  }
+
+  /** The key was let go. Returns the command, or null if the recognizer is still working on it (until `until`). */
+  release(until: number): string | null {
+    this.talking = false;
+    if (this.held && this.settled) return this.flush();
     this.awakeUntil = until;
+    return null;
+  }
+
+  /** Nothing more came: whatever was held is the command. */
+  flush(): string | null {
+    const text = this.held;
+    this.held = "";
+    this.awakeUntil = 0;
+    return text || null;
   }
 
   get awake() {
     return this.awakeUntil > 0;
   }
 
+  /** Half a command is waiting for the rest. */
+  get waiting() {
+    return !!this.held;
+  }
+
   /** Feed the current utterance's transcript; isFinal when the recognizer has settled it. */
   feed(text: string, isFinal: boolean, now: number): WakeEvent | null {
-    if (this.awakeUntil && now > this.awakeUntil) this.awakeUntil = 0;
+    // Half a command doesn't time out here: the caller decides when to flush it.
+    if (this.awakeUntil && !this.held && now > this.awakeUntil) this.awakeUntil = 0;
+    this.settled = isFinal;
     const m = WAKE_WORD.exec(text);
     const after = m ? text.slice(m.index + m[0].length).trim() : "";
 
@@ -43,6 +79,7 @@ export class WakeParser {
       if (STOP.test(after) && !this.stopped) {
         this.stopped = true;
         this.announced = true;
+        this.held = "";
         return { kind: "command", text: "stop" };
       }
       if (!this.announced && !this.stopped) {
@@ -59,17 +96,25 @@ export class WakeParser {
     this.announced = false;
     if (m) {
       if (wasStopped) return null;
-      if (after) {
-        this.awakeUntil = 0;
-        return { kind: "command", text: after };
-      }
-      this.awakeUntil = now + this.windowMs;
+      if (!this.talking) this.held = ""; // the name again: a fresh start
+      if (after) return this.take(after, now);
+      if (!this.talking) this.awakeUntil = now + this.windowMs;
       return announced ? null : { kind: "wake" };
     }
-    if (this.awakeUntil && text.trim()) {
-      this.awakeUntil = 0;
-      return { kind: "command", text: text.trim() };
+    return this.awakeUntil && text.trim() ? this.take(text.trim(), now) : null;
+  }
+
+  /** Add a finished sentence to the command, and decide whether that is all of it. */
+  private take(text: string, now: number): WakeEvent {
+    const dropped = this.held && NEVER_MIND.test(text);
+    const whole = STOP.test(text) ? text : dropped ? "" : `${this.held} ${text}`.trim();
+    if (!STOP.test(text) && (this.talking || dropped || unfinished(whole))) {
+      this.held = whole;
+      if (!this.talking) this.awakeUntil = dropped ? 0 : now + this.windowMs;
+      return { kind: "more", text: whole };
     }
-    return null;
+    this.held = "";
+    if (!this.talking) this.awakeUntil = 0;
+    return { kind: "command", text: whole };
   }
 }

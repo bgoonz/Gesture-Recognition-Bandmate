@@ -65,7 +65,7 @@ export const TOOLS: ToolDef[] = [
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo: bpm, or change in BPM, or times (0.5 = half time). When the DAW sends its clock, the DAW's tempo wins.",
     { bpm: { type: "integer", minimum: 40, maximum: 220 }, change: { type: "integer" }, times: { type: "number" } }),
-  fn("play_part", `Write a new bass line, riff or percussion part and loop it from the next bar, only when asked for one. It layers with everything and replaces the last part of its kind. The grid is 16th notes: in 4/4 steps 1, 5, 9, 13 are the beats (16 steps); in 3/4 beats are 1, 5, 9 and in 6/8 the two big beats are 1 and 7 (12 steps). Bass and riff use tone: 1 = root of whatever chord is playing, 3 = its third, 5 = fifth, 7 = seventh, 8 = octave (up to 15), always in key, so never write per-chord versions. Leave space, vary velocity (60-115), land strong notes on beats and syncopate between them. Example, sparse funk bass: notes [{step:1,tone:1,length:2,velocity:110},{step:4,tone:1,velocity:75},{step:7,tone:8,velocity:95},{step:11,tone:5,length:2},{step:15,tone:7,velocity:80}].`,
+  fn("play_part", `Write a new bass line, riff or percussion part and loop it from the next bar, only when asked for one. It layers with everything and replaces the last part of its kind. The grid is 16th notes: in 4/4 steps 1, 5, 9, 13 are the beats (16 steps); in 3/4 beats are 1, 5, 9 and in 6/8 the two big beats are 1 and 7 (12 steps); in 5/8 the two big beats are 1 and 7, long then short (10 steps). Bass and riff use tone: 1 = root of whatever chord is playing, 3 = its third, 5 = fifth, 7 = seventh, 8 = octave (up to 15), always in key, so never write per-chord versions. Leave space, vary velocity (60-115), land strong notes on beats and syncopate between them. Example, sparse funk bass: notes [{step:1,tone:1,length:2,velocity:110},{step:4,tone:1,velocity:75},{step:7,tone:8,velocity:95},{step:11,tone:5,length:2},{step:15,tone:7,velocity:80}].`,
     {
       kind: { type: "string", enum: PART_KINDS },
       name: { type: "string", description: "2 to 4 plain words, e.g. sparse funk bass" },
@@ -115,6 +115,7 @@ export const TOOLS: ToolDef[] = [
 
 export const SYSTEM_PROMPT = `You are Kazoo, the AI bandmate inside a gesture-controlled music app for a live drummer.
 You only follow commands. Never choose music on your own, never add parts nobody asked for.
+If a request is cut off or doesn't say what to play or change, call no tools and ask what they want in one short question.
 If asked for a chord progression without the chords, choose one that fits the key and the words ("sad", "bluesy"); that is following a command.
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.

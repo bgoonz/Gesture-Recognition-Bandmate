@@ -3,6 +3,7 @@
 import type { Sign } from "../signs/types";
 import { nearestCommand } from "./repair";
 import { localRoute } from "./router";
+import { unfinished } from "./unfinished";
 import { SYSTEM_PROMPT, TOOLS, type ToolCall, type ToolDef } from "./tools";
 
 export interface ChatMessage {
@@ -51,6 +52,10 @@ export class Assistant {
   async ask(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
     const routed = localRoute(text, this.d.signs?.()) ?? this.d.recall?.(text) ?? null;
+    if (!routed && unfinished(text)) {
+      this.d.onEvent({ kind: "route", text: "the sentence breaks off, so nothing was changed" });
+      return this.say(`I only heard "${text}". What should I do?`);
+    }
     this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
     if (!this.d.hasKey()) {

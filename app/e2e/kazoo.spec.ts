@@ -48,6 +48,19 @@ test("layers a looping chord progression over congas in 6/8, and undoes it", asy
   expect(problems).toEqual([]);
 });
 
+test("waits for the rest of a sentence, plays 5/8, and asks when nothing follows", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  await say("okay kazoo");
+  await say("can you play");
+  await expect(page.getByText("can you play…").first()).toBeVisible();
+  await say("a rhythm in five eight");
+  await expect(caption).toContainText("Congas now playing in 5/8", { timeout: 10_000 });
+  await say("Kazoo, can you make it");
+  await expect(caption).toContainText('I only heard "can you make it"', { timeout: 8000 });
+});
+
 test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ page }) => {
   const say = await fakeSpeech(page);
   await start(page);
@@ -105,7 +118,8 @@ test("the microphone is only used after a yes; typing and holding K work without
 
   await page.locator("h1").click();
   await page.keyboard.down("k");
-  await say("go to the five chord");
+  await say("go to the");
+  await say("five chord"); // a pause doesn't cut the command off
   await page.keyboard.up("k");
   await expect(page.locator(".chord")).toHaveText("A");
   await expect(page.getByRole("button", { name: /Kazoo listening: Kazoo: off/ })).toBeVisible({ timeout: 6000 }); // and the mic is off again

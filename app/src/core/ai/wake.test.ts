@@ -53,3 +53,44 @@ describe("WakeParser with real recognizer output", () => {
     for (const w of ["Kazoo's", "ka-zoo", "gazoo", "cazoo"]) expect(new WakeParser().feed(`${w} louder`, true, 0)).toEqual({ kind: "command", text: "louder" });
   });
 });
+
+describe("WakeParser with a command said in pieces", () => {
+  it("joins what comes after a pause, as in the log: 'can you play' … 'a rhythm in five eight'", () => {
+    const p = new WakeParser();
+    p.feed("okay kazoo", true, 0);
+    expect(p.feed("can you play", true, 3000)).toEqual({ kind: "more", text: "can you play" });
+    expect(p.waiting).toBe(true);
+    expect(p.feed("a rhythm in five eight", true, 7000)).toEqual({ kind: "command", text: "can you play a rhythm in five eight" });
+    expect(p.awake).toBe(false);
+  });
+
+  it("goes with what it has when nothing follows", () => {
+    const p = new WakeParser();
+    p.feed("Kazoo, congas in", true, 0);
+    expect(p.flush()).toBe("congas in");
+    expect(p.feed("some chatter", true, 100)).toBeNull();
+  });
+
+  it("stop, never mind and a new 'Kazoo' all drop the first half", () => {
+    const p = new WakeParser();
+    p.feed("Kazoo, can you play", true, 0);
+    expect(p.feed("stop", true, 100)).toEqual({ kind: "command", text: "stop" });
+    p.feed("Kazoo, can you play", true, 0);
+    expect(p.feed("never mind", true, 100)).toEqual({ kind: "more", text: "" });
+    expect(p.awake).toBe(false);
+    p.feed("Kazoo, can you play", true, 0);
+    expect(p.feed("Kazoo, louder", true, 100)).toEqual({ kind: "command", text: "louder" });
+  });
+
+  it("push to talk is one command, however many pauses, until the key is let go", () => {
+    const p = new WakeParser();
+    p.hold();
+    p.feed("bring in the congas", true, 0);
+    p.feed("in six eight", true, 9000);
+    expect(p.release(12000)).toBe("bring in the congas in six eight");
+    p.hold();
+    p.feed("lou", false, 20000);
+    expect(p.release(23000)).toBeNull(); // still settling
+    expect(p.feed("louder", true, 21000)).toEqual({ kind: "command", text: "louder" });
+  });
+});

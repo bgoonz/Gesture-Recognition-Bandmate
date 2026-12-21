@@ -17,7 +17,8 @@ const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{
 
 // Speech recognition writes "6/8", "6 8", "six eight" or "68".
 const METER_WORDS: [RegExp, string][] = [
-  [/\b(?:in |to )?(?:6 8|68|six eight)(?: time)?\b/, "6/8"],
+  [/\b(?:in |to )?(?:6 8|68|six (?:eight|eighths?))(?: time)?\b/, "6/8"],
+  [/\b(?:in |to )?(?:5 8|58|five (?:eight|eighths?))(?: time)?\b/, "5/8"],
   [/\b(?:in |to )?(?:3 4|34|three four|waltz)(?: time)?\b/, "3/4"],
   [/\b(?:in |to )?(?:4 4|44|four four|common time)(?: time)?\b/, "4/4"],
 ];
@@ -85,6 +86,7 @@ const PHRASES: [RegExp, ToolCall[]][] = [
   [/^(?:come |bring it |everybody )?back in$|^come back$|^bring it back$/, one("come_back")],
   [/^(?:what can i say|what can you do|help|help me)$/, one("help")],
   [/^(?:what s|what is) (?:playing|on|going on)$/, one("status")],
+  [/^(?:play|start|bring in|add|give me|put on) (?:me )?(?:a|some) (?:rhythm|beat|groove)$/, one("rhythm", { pattern: "congas", on: true })],
   [/^(?:stop listening|listening off|go to sleep)$/, one("stop_listening")],
   [/^(?:bring|put) (?:it|everything) all in$|^(?:play|start|bring in) (?:everything|all the rhythms|all rhythms)$/, one("rhythm", { pattern: "all", on: true })],
   [/^(?:let me add (?:my )?chords|add my chords|add (?:the )?chords i (?:show|sign|play))(?: to (?:the loop|that|it))?$/, one("chord_signs", { do: "add" })],
