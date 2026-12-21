@@ -1,6 +1,7 @@
 // Kazoo: local router first, then an LLM that may only call the preset tools.
 // The network call is injected (services/openrouter.ts), so this runs in tests without one.
 import type { Sign } from "../signs/types";
+import { nearestCommand } from "./repair";
 import { localRoute } from "./router";
 import { SYSTEM_PROMPT, TOOLS, type ToolDef } from "./tools";
 
@@ -50,7 +51,10 @@ export class Assistant {
     const routed = localRoute(text, this.d.signs?.());
     this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
-    if (!this.d.hasKey()) return this.say("For that I need the AI: add an OpenRouter key in Settings → AI bandmate.");
+    if (!this.d.hasKey()) {
+      const near = nearestCommand(text);
+      return this.say(near ? `Didn't catch that. Did you mean "${near}"?` : "I don't know that one yet. Try \"what can I say\", or add an OpenRouter key in Settings for free-form asks.");
+    }
     if (this.calls >= this.maxCalls) return this.say(`AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`);
     const gap = this.minGapMs - (this.now - this.lastCall);
     if (gap > 0) await (this.d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(gap);

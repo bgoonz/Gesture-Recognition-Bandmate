@@ -1,7 +1,5 @@
 // Chord progressions: a list of scale degrees that loops, changing chord on bar lines.
-import type { Clock } from "../clock/clock";
-import { LOOKAHEAD_MS } from "../scheduler/scheduler";
-import type { BarGrid } from "./meter";
+import { BarLines, type BarSource } from "../scheduler/barLines";
 import type { Mode } from "./theory";
 
 export interface ProgressionStep {
@@ -61,22 +59,16 @@ export class ProgressionPlayer {
   private stopping = false;
   private index = 0;
   private barsLeft = 0;
-  private bar: number | null = null; // the bar line handled last, in beats
-  private epoch = -1;
+  private readonly lines: BarLines;
 
   constructor(
-    private readonly o: {
-      clock: Clock;
-      bars: BarGrid;
+    private readonly o: BarSource & {
       /** Sound a chord (null = chords off); `at` is the time to stamp it with. */
       play: (degree: number | null, at: number) => void;
       onChange?: () => void;
-      now?: () => number;
     },
-  ) {}
-
-  private get now() {
-    return this.o.now?.() ?? performance.now();
+  ) {
+    this.lines = new BarLines(o);
   }
 
   /** What is playing, or about to. Null once a stop has been asked for. */
@@ -100,7 +92,7 @@ export class ProgressionPlayer {
   start(p: Progression) {
     this.queued = p;
     this.stopping = false;
-    if (!this.steps) this.bar = null;
+    if (!this.steps) this.lines.reset();
     this.o.onChange?.();
   }
 
@@ -116,25 +108,41 @@ export class ProgressionPlayer {
   release() {
     this.steps = this.queued = null;
     this.stopping = false;
-    this.bar = null;
+  }
+
+  /** Add a chord to the end of the loop. */
+  append(step: ProgressionStep) {
+    const p = this.current;
+    if (!p) return this.start([step]);
+    if (p.length >= MAX_STEPS) return;
+    this.edit([...p, step]);
+  }
+
+  /** Take the last chord out of the loop. */
+  removeLast() {
+    const p = this.current;
+    if (!p || p.length < 2) return;
+    this.edit(p.slice(0, -1));
+  }
+
+  /** Put another chord in the slot that is playing. */
+  replaceCurrent(degree: number) {
+    if (this.queued || !this.steps) return;
+    this.edit(this.steps.map((s, i) => (i === this.index ? { ...s, degree } : s)));
+  }
+
+  private edit(p: Progression) {
+    if (this.queued) this.queued = p;
+    else {
+      this.steps = p;
+      this.index = Math.min(this.index, p.length - 1);
+    }
+    this.o.onChange?.();
   }
 
   tick() {
-    const { clock, bars } = this.o;
-    if ((!this.steps && !this.queued) || !clock.running) return;
-    if (clock.epoch !== this.epoch) {
-      this.epoch = clock.epoch;
-      this.bar = null; // the timeline jumped: carry on from the next bar line
-    }
-    const pos = clock.position(this.now);
-    // Read the bar length on every tick: a new time signature may have begun on the last bar line.
-    // (nextBar is strictly after pos, so remember the bar line to count from: one bar before it.)
-    this.bar ??= bars.nextBar(pos, clock.epoch) - bars.beatsPerBar;
-    const horizon = this.now + LOOKAHEAD_MS;
-    for (let next = this.bar + bars.beatsPerBar; clock.timeAt(next) <= horizon; next += bars.beatsPerBar) {
-      this.bar = next;
-      if (!this.onBar(clock.timeAt(next))) return;
-    }
+    if (!this.steps && !this.queued) return;
+    for (let at = this.lines.next(); at !== null; at = this.lines.next()) if (!this.onBar(at)) return;
   }
 
   /** One bar line. Returns false when the progression is over. */

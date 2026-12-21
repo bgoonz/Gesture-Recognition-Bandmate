@@ -2,6 +2,9 @@ import type { Quantize } from "./clock/clock";
 import { isMeter, type Meter } from "./music/meter";
 import type { Mode } from "./music/theory";
 
+export const CHORD_SIGNS = ["take over", "add", "swap"] as const;
+export type ChordSigns = (typeof CHORD_SIGNS)[number];
+
 export interface Settings {
   tonic: string;
   mode: Mode;
@@ -26,6 +29,8 @@ export interface Settings {
   tiltKnob: number;
   knobGain: number;
   aiModel: string;
+  /** What a chord sign does while a chord loop plays. */
+  chordSigns: ChordSigns;
   /** Always listen for "Kazoo, …" once started. */
   kazoo: boolean;
 }
@@ -37,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
   dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
+  chordSigns: "take over",
   kazoo: true,
 };
 
@@ -52,6 +58,7 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
     ...s,
     mode: s.mode === "minor" ? "minor" : "major",
     quant: (["none", "beat", "bar"] as const).includes(s.quant) ? s.quant : "none",
+    chordSigns: CHORD_SIGNS.includes(s.chordSigns) ? s.chordSigns : "take over",
     bpm: clamp(s.bpm, 40, 220, 90),
     meter: isMeter(s.meter) ? s.meter : "4/4",
     dwell: clamp(s.dwell, 0, 1500, 200),

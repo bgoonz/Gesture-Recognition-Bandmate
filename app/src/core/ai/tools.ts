@@ -2,6 +2,7 @@
 import { KNOBS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
+import { CHORD_SIGNS } from "../settings";
 import { TONICS } from "../music/theory";
 
 export const AI_MODELS: [id: string, label: string][] = [
@@ -19,6 +20,7 @@ export const SETTING_NAMES = {
   chord_changes_land: "When chord changes happen: 'right away', 'next beat' or 'next bar'",
   seventh_chords: "true/false: play 7th chords",
   metronome: "true/false: metronome click",
+  chord_signs_during_loop: "What showing a chord sign does while a chord loop plays: 'take over' (ends the loop, default), 'add' (adds the chord to the end of the loop) or 'swap' (replaces the chord playing now)",
   mute_browser_sound: "true/false: mute the in-browser synth (when the DAW makes the sound)",
 } as const;
 export type SettingName = keyof typeof SETTING_NAMES;
@@ -36,6 +38,7 @@ const fn = (name: string, description: string, properties: object = {}, required
 export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing"] as const;
 export type SignAction = (typeof SIGN_ACTIONS)[number];
 
+const BARS = { type: "integer", minimum: 1, maximum: 32 };
 const CHORDS = {
   type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
   items: { type: "object", properties: { degree: { type: "integer", minimum: 1, maximum: 7 }, bars: { type: "integer", minimum: 1, maximum: MAX_BARS_PER_CHORD } }, required: ["degree"], additionalProperties: false },
@@ -51,14 +54,27 @@ export const TOOLS: ToolDef[] = [
   fn("stop_progression", "Stop the chord progression and its chords on the next bar. Rhythms keep playing."),
   fn("chord_off", "Stop the held chord (pad, keys, bass)."),
   fn("drone", "Turn the drone (root + fifth of the key) on or off.", { on: { type: "boolean" } }, ["on"]),
-  fn("rhythm", "Start or stop a rhythm pattern: shaker, congas, bassGroove (bass line following the chord), arp (arpeggio of the chord), or all (only for stopping).",
+  fn("rhythm", "Start or stop a rhythm pattern: shaker, congas, bassGroove (bass line following the chord), arp (arpeggio of the chord), or all.",
     { pattern: { type: "string", enum: [...PATTERN_IDS, "all"] }, on: { type: "boolean" } }, ["pattern", "on"]),
-  fn("set_knob", "Set or nudge a sound knob (macro). Give value 0-127 to set it, or change -127..127 to nudge it.",
-    { knob: { type: "string", enum: KNOBS }, value: { type: "integer", minimum: 0, maximum: 127 }, change: { type: "integer", minimum: -127, maximum: 127 } }, ["knob"]),
+  fn("set_knob", "Set or nudge a sound knob (macro). Give percent to set it, or change -127..127 to nudge it (25 is a normal nudge).",
+    { knob: { type: "string", enum: KNOBS }, percent: { type: "integer", minimum: 0, maximum: 100 }, change: { type: "integer", minimum: -127, maximum: 127 } }, ["knob"]),
   fn("launch_scene", "Launch song section (scene) 1 to 8 in the DAW. Only does something when a DAW is connected over MIDI.", { scene: { type: "integer", minimum: 1, maximum: 8 } }, ["scene"]),
-  fn("set_key", "Change the key.", { tonic: { type: "string", enum: TONICS }, mode: { type: "string", enum: ["major", "minor"] } }, ["tonic", "mode"]),
+  fn("set_key", "Change the key.", { tonic: { type: "string", enum: TONICS }, mode: { type: "string", enum: ["major", "minor"] } }, ["tonic"]),
+  fn("transpose", "Move the key up or down.", { semitones: { type: "integer", minimum: -11, maximum: 11 } }, ["semitones"]),
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
-  fn("set_tempo", "Set the app's own tempo in BPM (when the DAW sends its clock, the DAW's tempo wins).", { bpm: { type: "integer", minimum: 40, maximum: 220 } }, ["bpm"]),
+  fn("set_tempo", "Set the app's own tempo: bpm, or change in BPM, or times (0.5 = half time). When the DAW sends its clock, the DAW's tempo wins.",
+    { bpm: { type: "integer", minimum: 40, maximum: 220 }, change: { type: "integer" }, times: { type: "number" } }),
+  fn("rhythms_only", "Play just this one rhythm and stop the others at the next bar.", { pattern: { type: "string", enum: PATTERN_IDS } }, ["pattern"]),
+  fn("drop_out", "Everything stops at the next bar (a break). With bars, it all comes back in by itself after that many.", { bars: BARS }),
+  fn("come_back", "Bring back what was playing before the last drop out or fade out."),
+  fn("fade_out", "Fade everything out over some bars (default 4), then stop.", { bars: BARS }),
+  fn("ramp_knob", "Move a knob smoothly over some bars, e.g. to build up (Intensity to 127) or calm down.", { knob: { type: "string", enum: KNOBS }, value: { type: "integer", minimum: 0, maximum: 127 }, bars: BARS }, ["knob", "value"]),
+  fn("chord_signs", "What the drummer's chord signs do from now on while a loop plays: add = each signed chord joins the end of the loop (with no loop yet, the first one starts it), swap = replaces the chord playing now, take over = normal.", { do: { type: "string", enum: CHORD_SIGNS } }, ["do"]),
+  fn("remove_last_chord", "Take the last chord out of the loop."),
+  fn("use_vocabulary", "Switch to another of the user's saved sign vocabularies.", { name: { type: "string" } }, ["name"]),
+  fn("status", "Say what is playing."),
+  fn("help", "Show the user some things they can say."),
+  fn("stop_listening", "Turn off listening for Kazoo."),
   fn("stop_all", "Panic: stop every sound immediately."),
   fn("rename_sign", "Give one of the user's recorded hand signs a new name. Its old names keep working.", { sign: { type: "string", description: "the sign's current name" }, name: { type: "string" } }, ["sign", "name"]),
   fn("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; give pattern, degree, scene, chords or name when the action needs them.",

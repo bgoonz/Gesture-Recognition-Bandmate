@@ -6,7 +6,7 @@ import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { isMeter } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
 import { REST_ID, type Sign } from "../core/signs/types";
-import type { Settings } from "../core/settings";
+import type { ChordSigns, Settings } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
 const num = (v: unknown) => {
@@ -23,6 +23,14 @@ export function knobIndex(v: unknown): number {
   return i;
 }
 
+/** A number of bars from a tool's arguments, or undefined when it isn't given. */
+function barCount(v: unknown): number | undefined {
+  if (v === undefined) return undefined;
+  const n = Math.round(num(v));
+  if (n < 1 || n > 32) throw new Error("give 1 to 32 bars");
+  return n;
+}
+
 const SETTING_PATCH: Record<SettingName, (v: unknown) => Partial<Settings>> = {
   hold_ms: (v) => ({ dwell: num(v) }),
   strictness: (v) => ({ strict: num(v) }),
@@ -33,6 +41,7 @@ const SETTING_PATCH: Record<SettingName, (v: unknown) => Partial<Settings>> = {
   chord_changes_land: (v) => ({ quant: /bar/.test(String(v)) ? "bar" : /beat/.test(String(v)) ? "beat" : "none" }),
   seventh_chords: (v) => ({ sevenths: bool(v) }),
   metronome: (v) => ({ metro: bool(v) }),
+  chord_signs_during_loop: (v) => ({ chordSigns: String(v) as ChordSigns }),
   mute_browser_sound: (v) => ({ mute: bool(v) }),
 };
 
@@ -105,6 +114,52 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
 
 function runTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
   switch (name) {
+    case "rhythms_only": {
+      const id = a.pattern as PatternId;
+      if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
+      PATTERN_IDS.forEach((p) => (p === id ? app.player.start(p) : app.player.stop(p)));
+      app.expectConfirmation();
+      return `just the ${PATTERN_LABELS[id].toLowerCase()} from the next bar`;
+    }
+    case "drop_out":
+      return app.arranger.dropOut(barCount(a.bars));
+    case "come_back":
+      app.expectConfirmation();
+      return app.arranger.comeBack();
+    case "fade_out":
+      return app.arranger.fadeOut(barCount(a.bars) ?? 4);
+    case "ramp_knob": {
+      const k = knobIndex(a.knob);
+      if (k < 0) throw new Error("say which knob");
+      return app.arranger.rampKnob(k, Math.max(0, Math.min(127, num(a.value))), barCount(a.bars) ?? 4);
+    }
+    case "chord_signs":
+      return app.setChordSigns(a.do as ChordSigns);
+    case "remove_last_chord":
+      if (!app.progression.current) return "no chord loop is playing";
+      app.progression.removeLast();
+      return `chords ${app.describeProgression(app.progression.current)}`;
+    case "use_vocabulary": {
+      const wanted = String(a.name).toLowerCase();
+      const all = app.vocabularies();
+      const v = all.find((x) => x.name.toLowerCase() === wanted) ?? all.find((x) => x.name.toLowerCase().includes(wanted));
+      if (!v) throw new Error(`no vocabulary called ${a.name}; you have ${all.map((x) => x.name).join(", ")}`);
+      app.useVocabulary(v.id);
+      return `using the ${v.name} signs`;
+    }
+    case "status":
+      return app.nowPlaying();
+    case "help":
+      return `Try: ${app.suggestions().slice(0, 4).map((x) => `"${x}"`).join(", ")}`;
+    case "stop_listening":
+      app.updateSettings({ kazoo: false });
+      return "not listening any more; press V to turn me back on";
+    case "transpose": {
+      const i = (TONICS as readonly string[]).indexOf(app.settings.tonic);
+      const tonic = TONICS[(((i + Math.round(num(a.semitones))) % 12) + 12) % 12];
+      app.updateSettings({ tonic });
+      return `key ${tonic} ${app.settings.mode}`;
+    }
     case "set_chord": {
       const degree = Math.round(num(a.degree)) - 1;
       if (degree < 0 || degree > 6) throw new Error("degree must be 1 to 7");
@@ -139,7 +194,11 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
           app.runIntent({ type: "RHYTHM_STOP" }, "Kazoo");
           app.expectConfirmation();
         }
-        return on ? "say which rhythm to start" : "rhythms stop at the next bar";
+        if (on) {
+          PATTERN_IDS.forEach((p) => app.player.start(p));
+          app.expectConfirmation();
+        }
+        return `all rhythms ${on ? "start" : "stop"} at the next bar`;
       }
       const id = a.pattern as PatternId;
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
@@ -152,16 +211,16 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     case "set_knob": {
       const k = knobIndex(a.knob);
       if (k < 0) throw new Error("say which knob");
-      app.setMacro(k, a.value !== undefined ? num(a.value) : app.macroVals[k] + num(a.change ?? 0));
-      return `${KNOBS[k]} ${app.macroVals[k]}/127`;
+      app.setMacro(k, a.percent !== undefined ? (num(a.percent) / 100) * 127 : app.macroVals[k] + num(a.change ?? 0));
+      return `${KNOBS[k]} ${Math.round((app.macroVals[k] / 127) * 100)}%`;
     }
     case "launch_scene":
       app.runIntent({ type: "SET_SCENE", scene: Math.round(num(a.scene)) }, "Kazoo");
       return `scene ${a.scene}${app.dawConnected ? "" : " (only does something with a DAW connected)"}`;
     case "set_key": {
       if (!(TONICS as readonly string[]).includes(String(a.tonic))) throw new Error(`unknown key ${a.tonic}`);
-      app.updateSettings({ tonic: String(a.tonic), mode: (a.mode === "minor" ? "minor" : "major") as Mode });
-      return `key ${a.tonic} ${a.mode}`;
+      app.updateSettings({ tonic: String(a.tonic), mode: (a.mode ?? app.settings.mode) as Mode });
+      return `key ${app.settings.tonic} ${app.settings.mode}`;
     }
     case "set_meter": {
       if (!isMeter(a.meter)) throw new Error(`time signature must be 4/4, 3/4 or 6/8`);
@@ -171,7 +230,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return `${a.meter} from the next bar`;
     }
     case "set_tempo":
-      app.updateSettings({ bpm: num(a.bpm) });
+      app.updateSettings({ bpm: Math.round(a.bpm !== undefined ? num(a.bpm) : app.settings.bpm * num(a.times ?? 1) + num(a.change ?? 0)) });
       return `tempo ${app.settings.bpm}${app.clock.following ? " (the DAW's clock is in charge while it plays)" : ""}`;
     case "rename_sign": {
       const sign = signNamed(app, a.sign);
@@ -193,11 +252,23 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     case "change_setting": {
       const f = SETTING_PATCH[a.setting as SettingName];
       if (!f) throw new Error(`no setting ${a.setting}`);
+      const value = () => settingValues(app.settings)[a.setting as SettingName];
+      const was = value();
       app.updateSettings(f(a.value));
-      return `${a.setting} = ${a.value}`;
+      return `${String(a.setting).replace(/_/g, " ")}: ${was} → ${value()}`;
     }
   }
   throw new Error(`unknown tool ${name}`);
+}
+
+/** Every setting Kazoo can change, by the name Kazoo knows it. */
+function settingValues(s: Settings): Record<SettingName, string | number | boolean> {
+  return {
+    hold_ms: s.dwell, strictness: s.strict, motion_limit: s.motion,
+    height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
+    knob_sensitivity: s.knobGain, chord_changes_land: { none: "right away", beat: "next beat", bar: "next bar" }[s.quant],
+    seventh_chords: s.sevenths, metronome: s.metro, chord_signs_during_loop: s.chordSigns, mute_browser_sound: s.mute,
+  };
 }
 
 export function aiState(app: Bandmate) {
@@ -215,11 +286,8 @@ export function aiState(app: Bandmate) {
     followingDawClock: app.clock.following,
     dawConnected: app.dawConnected,
     vocabulary: app.vocabulary.name,
-    settings: {
-      hold_ms: s.dwell, strictness: s.strict, motion_limit: s.motion,
-      height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
-      knob_sensitivity: s.knobGain, chord_changes_land: s.quant, seventh_chords: s.sevenths, metronome: s.metro, mute_browser_sound: s.mute,
-    },
+    settings: settingValues(s),
+    vocabularies: app.vocabularies().map((v) => v.name),
     signs: app.signs.filter((x) => x.id !== REST_ID).map((x) => `${x.name}: ${describeIntent(x.intent)}`),
   };
 }

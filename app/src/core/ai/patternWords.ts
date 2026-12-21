@@ -4,4 +4,4 @@ import type { PatternId } from "../intents/intents";
 const PATTERN_WORDS: [string, PatternId | "all"][] = [["shaker", "shaker"], ["cong", "congas"], ["bass", "bassGroove"], ["arp", "arp"], ["rhythm", "all"]];
 
 /** The rhythm a sentence names ("all" for just "rhythm"), or undefined. */
-export const patternIn = (t: string) => PATTERN_WORDS.find(([w]) => t.includes(w))?.[1];
+export const patternIn = (t: string) => PATTERN_WORDS.find(([w]) => new RegExp(`\\b${w}`).test(t))?.[1];

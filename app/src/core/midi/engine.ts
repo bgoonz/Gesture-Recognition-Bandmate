@@ -47,6 +47,12 @@ export class BandmateMidiEngine {
     else fn();
   }
 
+  /** At a time already worked out, or quantized as usual. */
+  private timed(at: number | undefined, fn: (at?: number) => void) {
+    if (at !== undefined) fn(at);
+    else this.later(fn);
+  }
+
   private notesOff(role: HeldRole, at?: number) {
     const ch = channelOf(role);
     const offs = this.held[role].map((n) => [NOTE_OFF | ch, n, 0]);
@@ -101,13 +107,13 @@ export class BandmateMidiEngine {
   }
 
   /** Root + fifth + octave of the key. */
-  droneOn() {
+  droneOn(at?: number) {
     const base = 36 + this.chordFor(0).rootPc;
-    this.later((at) => this.swap("drone", [base, base + 7, base + 12], 80, at));
+    this.timed(at, (t) => this.swap("drone", [base, base + 7, base + 12], 80, t));
   }
 
-  droneOff() {
-    this.later((at) => this.notesOff("drone", at));
+  droneOff(at?: number) {
+    this.timed(at, (t) => this.notesOff("drone", t));
   }
 
   /** A Learned Live Loops scene (1-based). Logic's own quantize keeps it in time. */

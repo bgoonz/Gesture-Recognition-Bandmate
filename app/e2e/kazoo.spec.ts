@@ -62,3 +62,27 @@ test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ pa
   await say("Kazoo, undo");
   await expect(row).toContainText("chord loop on/off: II V I");
 });
+
+test("chord signs join the loop, the band drops out and comes back, and settings show old and new", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  const caption = page.locator(".caption");
+  const sub = page.locator(".now .sub, .hud .sub, .sub").first();
+
+  await say("Kazoo, tempo 200");
+  await say("Kazoo, play a two five one and bring in the congas");
+  await expect(caption).toContainText("now playing in 4/4", { timeout: 10_000 });
+  await say("Kazoo, add my chords");
+  await page.keyboard.press("4"); // the same path as a chord sign
+  await expect(caption).toContainText("Loop: ii V I IV");
+  await say("Kazoo, drop out for two bars");
+  await expect(sub).toContainText("silent", { timeout: 5_000 });
+  await expect(sub).toContainText("loop ii V I IV", { timeout: 8_000 });
+  await expect(sub).toContainText("congas");
+  await say("Kazoo, seventh chords on");
+  await expect(caption).toContainText("seventh chords: false → true");
+  await say("Kazoo, blah congas blah");
+  await expect(caption).toContainText('Did you mean "bring in the congas"?');
+});

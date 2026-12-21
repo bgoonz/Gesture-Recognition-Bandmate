@@ -12,7 +12,7 @@ import { cameraStalled } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
-import { SETTINGS_KEY, sanitizeSettings, type Settings } from "../core/settings";
+import { SETTINGS_KEY, sanitizeSettings, type ChordSigns, type Settings } from "../core/settings";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
@@ -34,6 +34,7 @@ import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
 import { useAppStore, type AppState, type KazooLogEntry, type LogEntry, type Mode } from "../state/store";
+import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -63,6 +64,9 @@ export class Bandmate {
   readonly engine: BandmateMidiEngine;
   readonly player: PatternPlayer;
   readonly progression: ProgressionPlayer;
+  readonly arranger: Arranger;
+  /** "Add my chords" with no loop playing: the next chord sign starts one. */
+  private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
   readonly motion = new MotionMeter();
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
@@ -154,6 +158,8 @@ export class Bandmate {
       play: (degree, at) => this.engine.playChordAt(degree, at),
       onChange: () => this.renderNow(),
     });
+    this.arranger = new Arranger(this);
+    this.scheduler.addSource(() => this.arranger.tick());
     this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
     this.internalClock.onBeat = (b) => !this.clock.following && this.onBeat(b, false);
@@ -429,6 +435,7 @@ export class Bandmate {
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
       case "SET_CHORD":
+        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop(intent.degree)) break;
         this.progression.release(); // a chord asked for by hand or by name takes over
         if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
         this.engine.setChord(intent.degree);
@@ -460,6 +467,8 @@ export class Bandmate {
       case "STOP_ALL":
         this.assistant.cancel();
         this.progression.release();
+        this.arranger.clear();
+        this.loopFromNextChord = false;
         this.player.stopAll();
         this.engine.stopAll();
         this.droneOn = false;
@@ -468,6 +477,52 @@ export class Bandmate {
         break;
     }
     this.renderNow();
+  }
+
+  /** With a loop playing, a chord sign can join it or change it (setting chordSigns). True if it did. */
+  private chordJoinsLoop(degree: number): boolean {
+    const how = this.settings.chordSigns;
+    const loop = this.progression.current;
+    if (!loop && !this.loopFromNextChord) return false;
+    if (loop && how === "take over") return false;
+    this.loopFromNextChord = false;
+    if (loop && how === "swap") {
+      this.progression.replaceCurrent(degree);
+      this.engine.setChord(degree);
+    } else this.progression.append({ degree, bars: 1 });
+    this.showCaption("", `Loop: ${this.describeProgression(this.progression.current!)}`, 4000);
+    return true;
+  }
+
+  setChordSigns(how: ChordSigns): string {
+    this.updateSettings({ chordSigns: how });
+    this.loopFromNextChord = how === "add" && !this.progression.current;
+    if (how === "add") return this.progression.current ? "each chord you sign joins the loop" : "sign your chords: each one joins the loop";
+    return how === "swap" ? "a chord you sign replaces the one playing" : "chord signs take over from the loop again";
+  }
+
+  /** One line on what is sounding. */
+  nowPlaying(): string {
+    const { chord, sub } = this.state.now;
+    return sub === "silent" ? "nothing is playing" : `${chord === "—" ? "" : `${chord}, `}${sub}`;
+  }
+
+  vocabularies() {
+    return this.state.library.vocabularies;
+  }
+
+  /** Things to say that fit what is happening now. */
+  suggestions(): string[] {
+    const sign = this.signs.find((s) => s.id !== REST_ID);
+    const out: string[] = [];
+    if (!this.player.list().length) out.push("bring in the congas");
+    else out.push("switch to 6/8", "drop out for four bars");
+    if (this.progression.current) out.push("add my chords", "stop the progression");
+    else out.push("play a one four five", "play a chord progression");
+    if (sign && this.lastAdded) out.push(`put that on ${sign.name}`);
+    out.push("louder", "a bit faster", "key of E minor", "seventh chords on");
+    if (this.undoStack.length) out.push("undo");
+    return out;
   }
 
   /** Loop a chord progression from the next bar. Rhythms and the drone carry on. */
@@ -511,6 +566,7 @@ export class Bandmate {
     const pending = this.player.pendingChanges().map((p) => `${PATTERN_LABELS[p.id].toLowerCase()} ${p.starting ? "starts" : "stops"}`);
     const progression = this.progression.current;
     if (progression) parts.push(`loop ${this.describeProgression(progression)}`);
+    if (this.arranger.pending) pending.push(this.arranger.pending);
     if (this.progression.pending) pending.push(`chords ${this.progression.pending === "starts" ? "start" : "stop"}`);
     const meterNext = this.player.meterChange;
     if (meterNext) pending.push(`${meterNext} next bar`);

@@ -98,3 +98,18 @@ describe("progressions", () => {
     expect(NAMED_PROGRESSIONS.blues.major.reduce((n, s) => n + s.bars, 0)).toBe(12);
   });
 });
+
+describe("editing the loop while it plays", () => {
+  it("appends, swaps and removes chords without losing its place", () => {
+    const { p, played, runTo } = setup();
+    p.start(steps(0, 3));
+    runTo(5000);
+    p.append({ degree: 4, bars: 1 });
+    runTo(13000); // 0 at 4 s, 3 at 8 s, the new 4 at 12 s
+    p.replaceCurrent(5);
+    runTo(29000); // 0, 3, 5 again
+    expect(played.map(([d]) => d)).toEqual([0, 3, 4, 0, 3, 5, 0]);
+    p.removeLast();
+    expect(p.current).toEqual(steps(0, 3));
+  });
+});

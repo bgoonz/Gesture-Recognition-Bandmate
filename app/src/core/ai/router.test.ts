@@ -61,7 +61,7 @@ describe("chord progressions", () => {
   it("stops, and leaves what it doesn't fully understand to the AI", () => {
     expect(localRoute("stop the chord progression")).toEqual([{ name: "stop_progression", args: {} }]);
     expect(localRoute("play a sad chord progression")).toBeNull();
-    expect(localRoute("play a one four five in E minor")).toBeNull();
+    expect(localRoute("play a one four five in E minor")?.map((c) => c.name)).toEqual(["set_key", "play_progression"]);
   });
   it("leaves tempo and single chords alone", () => {
     expect(localRoute("tempo 145")).toEqual([{ name: "set_tempo", args: { bpm: 145 } }]);

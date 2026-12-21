@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { nearestCommand } from "./repair";
+import { localRoute } from "./router";
+
+/** Compact form: "name arg arg; name arg". */
+const short = (t: string) => localRoute(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? v.map((x) => x.degree).join("") : String(v)))].join(" ")).join("; ") ?? "AI";
+
+// What people say, and what recognizers write. Add every real mishearing found in use.
+describe("sentences", () => {
+  it.each([
+    // several commands
+    ["bring in the congas and the shaker", "rhythm congas true; rhythm shaker true"],
+    ["bring in the congas and go to the four chord", "rhythm congas true; set_chord 4"],
+    ["stop the congas and the shaker", "rhythm congas false; rhythm shaker false"],
+    ["play the bass then louder", "rhythm bassGroove true; set_knob Intensity 25"],
+    ["play a one four five and bring in the shaker", "rhythm shaker true; play_progression 145"],
+    ["bring in the congas and make it sad", "AI"],
+    // rhythms
+    ["just the congas", "rhythms_only congas"],
+    ["stop everything but the shaker", "rhythms_only shaker"],
+    ["bring in everything", "rhythm all true"],
+    ["stop the rhythms", "rhythm all false"],
+    ["give me a funky bass line", "AI"],
+    // tempo
+    ["a bit faster", "set_tempo 6"],
+    ["slow it down", "set_tempo -6"],
+    ["tempo up ten", "set_tempo 10"],
+    ["set the tempo to 95", "set_tempo 95"],
+    ["half time", "set_tempo 0.5"],
+    // key
+    ["key of E minor", "set_key E minor"],
+    ["switch to B flat major", "set_key Bb major"],
+    ["put it in the key of G sharp", "set_key Ab"],
+    ["up a whole step", "transpose 2"],
+    // knobs
+    ["set brightness to 80", "set_knob Brightness 80"],
+    ["reverb all the way down", "set_knob Space 0"],
+    ["volume up", "set_knob Intensity 25"],
+    // settings
+    ["seventh chords on", "change_setting seventh_chords true"],
+    ["turn off the metronome", "change_setting metronome false"],
+    ["chords should change on the next bar", "change_setting chord_changes_land next bar"],
+    // over several bars
+    ["drop out", "drop_out"],
+    ["drop out for four bars", "drop_out 4"],
+    ["come back in", "come_back"],
+    ["fade out over eight bars", "fade_out 8"],
+    ["build over eight bars", "ramp_knob Intensity 127 8"],
+    // loop and signs
+    ["add my chords", "chord_signs add"],
+    ["stop adding", "chord_signs take over"],
+    ["take out the last chord", "remove_last_chord"],
+    // talking
+    ["what can I say", "help"],
+    ["what's playing", "status"],
+    ["stop", "stop_all"],
+    // misheard
+    ["bring in the base", "rhythm bassGroove true"],
+    ["bring in the shaper", "rhythm shaker true"],
+    ["go to the four cord", "set_chord 4"],
+    ["drown on", "drone true"],
+    // left to the AI
+    ["make tilt control space", "AI"],
+    ["it keeps firing by accident", "AI"],
+    ["something sad in four chords", "AI"],
+  ])("%s", (text, calls) => expect(short(text)).toBe(calls));
+
+  it("names the nearest command after a miss", () => {
+    expect(nearestCommand("do something with congas")).toBe("bring in the congas");
+    expect(nearestCommand("hello there")).toBeNull();
+  });
+});
