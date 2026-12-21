@@ -1,0 +1,60 @@
+# Gesture Recognition Bandmate: research docs
+
+A drummer holds up a hand sign (two fingers = the II chord, say) and a computer-vision
+"bandmate" starts droning that chord while he keeps playing. He can teach it new signs
+and what they mean, and the system should grow over time (drones, notes, chord changes,
+rhythms, maybe an AI-directed mode).
+
+This folder is the first research pass: what the pieces are, what open-source building
+blocks exist for each, what the trade-offs are, and what other people have already built.
+Nothing here is decided. It's meant to be talked through.
+
+## Read in this order
+
+| # | Doc | What it covers |
+|---|-----|----------------|
+| 01 | [Problem breakdown](01-problem-breakdown.md) | The pipeline split into pieces, and the drummer-specific constraints |
+| 02 | [Hand tracking options](02-hand-tracking.md) | MediaPipe, OpenPose, MMPose, Leap Motion, depth cameras |
+| 03 | ["Teach it a symbol"](03-teachable-gestures.md) | How to let the user train new signs: k-NN, small nets, Model Maker, rule-based, motion gestures |
+| 04 | [Music engine options](04-music-engines.md) | Tone.js, Strudel/Tidal, SuperCollider, Sonic Pi, Pure Data, MIDI → DAW/synth, FluidSynth |
+| 05 | [Deterministic vs AI-directed](05-deterministic-vs-ai.md) | Rules, generative models (Magenta), LLM-driven live coding, tempo following |
+| 06 | [Similar projects](06-similar-projects.md) | AirChords, gesture-synth, gesture.live, CamMIDI, Wekinator, etc. |
+| 07 | [Architecture options and MVP](07-architecture-and-mvp.md) | Two candidate stacks, an extensible "gesture → intent → action" design, an MVP scope |
+| 08 | [Open questions](08-open-questions.md) | Things to decide together |
+| — | [Sound options](sound-options.md) | Separate deep dive on sound quality: DAW/VST as the "voice", Ableton Tempo Follower, free plugin paths |
+
+Note: `sound-options.md` was written separately and leans harder toward "the app never
+makes sound itself, a DAW/VST host does". Docs 04 and 07 suggest starting with an in-browser
+Tone.js drone for the MVP and adding MIDI out to a DAW next. Both point to the same end
+state (gesture app = brain, real instrument = voice); the open question is whether the
+very first version needs the DAW.
+
+## Short version
+
+- **Hand tracking is close to solved for this use.** MediaPipe Hand Landmarker gives 21 3D
+  landmarks per hand in real time on an ordinary webcam, in Python, the browser, and mobile.
+  It beat OpenPose and MMPose on speed and accuracy in the comparisons found. Start there.
+- **"Teach it a symbol" is easiest on landmarks, not pixels.** Record a few seconds of a
+  hand sign, store the normalized landmark vectors, and classify live frames with k-nearest
+  neighbours (or a tiny neural net). This trains instantly, needs ~dozens of samples, and
+  works offline. Google's own research reports good custom-gesture accuracy from as few as
+  ~50 samples per gesture with a landmark-embedding approach.
+- **The hard parts are musical and ergonomic, not ML:** a drummer's hands are busy and
+  holding sticks, motion blur at strike speed, avoiding false triggers mid-groove, and
+  landing chord changes on the beat. Design answers: hold-to-confirm, an "arm" gesture,
+  quantize changes to the next beat/bar, and tempo sync.
+- **Two good stacks:**
+  - **Browser-first** (MediaPipe Tasks for Web + Tone.js, optional Strudel and Web MIDI).
+    Zero install for the friend, easy training UI, easy to share.
+  - **Python + MIDI** (MediaPipe Python + mido/python-rtmidi → loopMIDI → a DAW or Surge XT).
+    Best sound and pro-audio routing, more setup.
+- **Decision (2026-12-21): target Ableton Live** (the drummer already owns it). The app is
+  the brain, Ableton is the voice. MVP: a browser app for camera, teach mode and the
+  sign → action map, sending **MIDI to Ableton** (Web MIDI → loopMIDI on Windows / IAC on
+  Mac). Chords and drones are MIDI notes into an Ableton instrument track; scene/clip
+  launches use Ableton's MIDI Map Mode first, AbletonOSC later. Ableton's Tempo Follower and
+  Link handle tempo. Tone.js stays only as an optional no-Ableton preview. See
+  [07](07-architecture-and-mvp.md).
+- **Prior art exists and is worth reading before building:** AirChords (finger count → MIDI
+  chords) and gesture-synth / gesture.live (MediaPipe + Tone.js chords in the browser) are the
+  closest. None of them has a "teach a new sign" mode aimed at a drummer, which is the gap.
