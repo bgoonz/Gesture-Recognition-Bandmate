@@ -1,0 +1,100 @@
+# Kazoo controls the whole app
+
+Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](voice-control-architecture.md) and extends [kazoo-roadmap.md](kazoo-roadmap.md). It assumes `simple-settings` and `strudel` are on main; building in Kazoo's files starts only then.
+
+**Goal.** Bryan says one plain sentence and Kazoo changes any setting or runs any action, or says clearly that it can't. In Play that sentence is all Kazoo ever asks of the drummer.
+
+## 1. One control list
+
+Everything a person can change or trigger is described once, in `app/src/core/controls/`. Each entry has:
+
+- `id`, the on-screen `label`, and `says` (other words people use for it)
+- `kind`: on/off, number (min, max, step, default, unit), choice (options), or action (typed arguments)
+- `get` and `set` (or `run`), so reading, changing, the reply and undo all use the same code
+- `voice`: **always**, **Train only**, or **never** (with `where`: the place to do it by hand)
+- `ready()`: an optional check that returns a reason when the control can't work right now
+- `timing`: whether "right away" / "next bar" applies (music actions only)
+
+The Settings screen, saved-value checks, local voice rules, the AI's tool definitions, Kazoo's help and the manual's settings table are all built from this list. A test fails if a control on screen is missing from the list.
+
+## 2. What you can say, for every control
+
+These forms are generated from the list, so a new control gets all of them with no extra work. None of them needs the AI or the internet.
+
+| Kind | Change it | Ask about it |
+|---|---|---|
+| On/off | "metronome on", "turn off the metronome", "toggle the metronome" | "is the metronome on?" |
+| Number | "tempo 120", "set hold time to 300", "tempo up", "up 10", "a bit more", "a lot less", "all the way up", "half", "double", "back to normal" | "what's the tempo?", "how high can it go?" |
+| Choice | "raising my hand controls space", "time signature six eight" | "what is it on?", "what are the choices?" |
+| Action | "bring in the congas", "drop out for four bars", "go to Train", "clear the log" | "what's playing?" |
+
+Rules that apply to all of them:
+
+- **Questions are checked before commands, and a plain question never changes anything.** Today "is the metronome on?" turns it on.
+- **Several in one sentence**: "metronome on and tempo 100". If any part is invalid, nothing is applied.
+- **Follow-ups** refer to the last control touched, by voice or by hand: "a bit more", "more", "again", "put it back", "what was that?".
+- **Out of range**: use the nearest legal value and say so ("Tempo 220, the highest").
+- **Unknown value**: refuse and list the choices. Never guess.
+- **Already so**: "Metronome is already on."
+- **Two controls fit** ("sensitivity"): Kazoo asks "Signs fire, or knob sensitivity?" and the next few words answer it without the wake word. If no answer comes in 8 seconds, nothing happens.
+- **"Don't" and "not"** in a command are never read as the command itself.
+- **Undo** reverses only what that command changed. Changes made by hand since are kept.
+- **Stop** stays outside all of this. It never waits for the list or the AI.
+
+## 3. "Can you…?" gets a clear answer
+
+The answer comes from the list, never from the AI's opinion. The AI may only match loose wording to an entry. There are exactly four answers:
+
+| Situation | Kazoo says |
+|---|---|
+| In the list, allowed by voice | **"Yes."** plus one thing to say, such as *Yes. Say "tempo 120" or "faster".* |
+| Allowed, but not ready | **"Not right now"** plus the reason: *tempo is following Logic.* |
+| In the list, not allowed by voice | **"No"** plus where to do it: *No. Delete a sign in Train.* |
+| Not in the list | **"No"** plus the nearest thing it can do |
+
+"What can you do?" answers by area (music, settings, signs, the app), and "what can you do with tempo?" lists the forms above.
+
+Open choice for Bryan: when "can you" comes with a complete request ("can you set the tempo to 120?"), Kazoo either does it and answers "Yes. Tempo 90 → 120", or only answers. The plan assumes it does it; one line in the gate flips this.
+
+## 4. What voice may touch
+
+| Voice | Controls |
+|---|---|
+| Always | Tempo, key, time signature, when changes land, 7th chords, metronome, signs fire, hold time, motion limit, what raising and tilting control, knob sensitivity, chord signs during a loop, knobs and ramps, chords, loops, drone, rhythms, drums, written parts, drop out / come back / fade, scenes, kept parts (play, keep), "signs fire while I drum" and "my signs get missed", tap tempo, panic, listening off, undo, status, help, Train / Play, open and close Settings, show or clear a log |
+| Train only | Sound comes from (This computer / Logic), AI model, speech on this computer, switch sign set, rename a sign, change what a sign plays |
+| Never | AI key, the separate MIDI output, clock and mute controls (use "Sound comes from"), deleting anything (signs, sets, kept parts, Clear all), loading and saving files, starting the camera, recording a sign |
+
+"Train only" exists because one misheard word on those could silence a show. Recording and editing signs by voice wait for the sign redesign in "Add movements that modify signs"; sign controls go through one small adapter so that redesign can replace it.
+
+Also added: a "pause" and "carry on" action matching the Stop sign, so "stop" by voice (panic) and the Stop sign (pause) no longer share one word for two things.
+
+## 5. The AI only translates
+
+- One model call per request. The app words the reply itself: old → new for numbers, "Metronome on" for switches. Never "Done."
+- 2.5 second limit, then "Didn't get that". A late answer is dropped.
+- The model's extra thinking is off.
+- It is told the last few commands, including local ones.
+- Its arguments are checked against the list. Invalid JSON, unknown words and empty arguments are refused, not run.
+- It can always ask or decline; that text is shown as is.
+
+## 6. Known faults this fixes
+
+Questions that act; "turn the metronome down" turning it on; unknown on/off words becoming "off"; empty arguments silencing the band through `drop_out`; `chord_signs_during_loop = add` not starting a loop; undo reverting hand changes; Kazoo reassigning the built-in Stop sign; no AI time limit.
+
+## 7. Stages
+
+Each stage is one or more small commits on branch `kazoo-controls` (worktree `.worktrees/kazoo-controls`), with its tests, and ends with a three-line "try this" list for Bryan.
+
+1. **List and gate for settings and the top bar.** Screen, saved values and AI tools read it. Nothing looks different.
+2. **Generated local rules and questions**, including "can you", help by area, follow-ups and the two-controls question.
+3. **Actions in the list**: music actions, app actions, pause, the Train-only rule and "not right now" checks.
+4. **Stricter AI step and per-command undo.**
+5. **Sentence matrix.** A generated test says every form in section 2 to every control, plus about 200 hand-written sentences with mishearings and half-heard sentences. Browser tests feed partial speech too.
+6. **Model test**, Haiku 5.5 against DeepSeek V4.1 Flash, under $5. Needs Bryan's go-ahead and an OpenRouter key.
+7. **Later**: learned phrases, sign controls after the redesign, the manual's weekly update.
+
+## 8. How the work is run
+
+Fable 5.2 plans, writes each stage's brief and reviews the result. Opus 5.6 does all reading, building and testing on Bryan's PC, one stage at a time, because the laptop is the bottleneck. After a failure only the failing tests are re-run; the full suite runs once per stage. A finished stage is marked for the merge train, which lands on local main and pushes nothing.
+
+Not checked by any script: Bryan's real voice over real drums.
