@@ -62,7 +62,7 @@ export class BrowserSynth implements MidiSink {
     const comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.02, release: 0.25 });
     this.swell.connect(this.master);
     this.master.chain(comp, limiter);
-    this.reverb = new Tone.Reverb({ decay: 6, preDelay: 0.03, wet: 0.32 });
+    this.reverb = new Tone.Reverb({ decay: 3, preDelay: 0.03, wet: 0.32 });
     await this.reverb.generate();
     this.reverb.connect(this.swell);
     this.delay = new Tone.FeedbackDelay({ delayTime: "8n.", feedback: 0.28, wet: 0.14 }).connect(this.reverb);
@@ -72,7 +72,7 @@ export class BrowserSynth implements MidiSink {
     this.padChorus = new Tone.Chorus({ frequency: 0.3, delayTime: 4, depth: 0.6, wet: 0.5 }).start();
     const pad = new Tone.PolySynth(Tone.Synth, {
       volume: -16,
-      oscillator: { type: "fatsawtooth", count: 3, spread: 28 },
+      oscillator: { type: "fatsawtooth", count: 2, spread: 24 },
       envelope: { attack: 0.8, decay: 0.5, sustain: 0.85, release: 2.8 },
     });
     pad.maxPolyphony = 16;
