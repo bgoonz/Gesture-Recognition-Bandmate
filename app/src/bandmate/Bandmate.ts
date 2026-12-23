@@ -1112,12 +1112,13 @@ export class Bandmate {
     const variant = sign?.variants.find((v) => v.id === variantId);
     if (!sign || !variant) return;
     if (this.state.mode !== "train") this.setMode("train");
+    const { instrument } = this.settings;
     const knobs = { height: KNOBS[this.settings.heightKnob], tilt: KNOBS[this.settings.tiltKnob] };
-    const phases = phasesFor(sign, knobs);
+    const phases = phasesFor(sign, instrument, knobs);
     const now = performance.now();
     // A first recording finds out whether the sign moves; after that, "record more" knows.
-    if (sign.id !== REST_ID && !variant.samples.length && !variant.takes?.length) this.recording = new SignRecordingSession(sign, variant, phases, now);
-    else if (isMovement(variant)) this.recording = new MovementRecordingSession(sign, variant, movementSteps(sign.name), now);
+    if (sign.id !== REST_ID && !variant.samples.length && !variant.takes?.length) this.recording = new SignRecordingSession(sign, variant, phases, instrument, now);
+    else if (isMovement(variant)) this.recording = new MovementRecordingSession(sign, variant, movementSteps(sign.name, instrument), now);
     else this.recording = new RecordingSession(sign, variant, phases, now);
   }
 
@@ -1131,7 +1132,7 @@ export class Bandmate {
       return;
     }
     if (this.state.mode !== "train") this.setMode("train");
-    this.recording = new ModifierRecordingSession(sign, modifier, modifierSteps(sign.name, isMovement(sign.variants[0])), performance.now());
+    this.recording = new ModifierRecordingSession(sign, modifier, modifierSteps(sign.name, isMovement(sign.variants[0]), this.settings.instrument), performance.now());
   }
 
   skipRecordingStep() {

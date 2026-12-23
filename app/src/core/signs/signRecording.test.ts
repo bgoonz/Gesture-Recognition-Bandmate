@@ -8,7 +8,7 @@ const sign: Sign = { id: "s", name: "Mine", intent: { type: "SET_CHORD", degree:
 
 /** Do `path` for every capture, holding still before and after, until the recording is over. */
 function record(path: Path, tries = 40) {
-  const rec = new SignRecordingSession(sign, sign.variants[0], phasesFor(sign), 0);
+  const rec = new SignRecordingSession(sign, sign.variants[0], phasesFor(sign, "drums"), "drums", 0);
   const said = new Set<string>();
   let now = 0;
   const tick = (t: number, hands: Parameters<typeof rec.tick>[1]) => said.add(rec.tick((now = t), hands).sub);
@@ -40,7 +40,7 @@ describe("recording a new sign", () => {
   });
 
   it("asks again when it saw no hand, and gives nothing if skipped", () => {
-    const rec = new SignRecordingSession(sign, sign.variants[0], phasesFor(sign), 0);
+    const rec = new SignRecordingSession(sign, sign.variants[0], phasesFor(sign, "drums"), "drums", 0);
     let now = 0;
     let count = "";
     while (now < 6500) count = rec.tick((now += 33), []).count;

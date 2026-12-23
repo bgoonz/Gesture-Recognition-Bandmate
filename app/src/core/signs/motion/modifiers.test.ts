@@ -152,7 +152,7 @@ describe("teaching a modifier", () => {
   it("records the move and the ways of leaving, added to what was there", () => {
     const sign = held("I", ONE, 0);
     const m: Modifier = { id: "m", change: MINOR, takes: takes(TURN, start, 2), leaving: [], shared: true };
-    const steps = modifierSteps("I", false, { plain: 2, stick: 0, leave: 1 });
+    const steps = modifierSteps("I", false, "drums", { plain: 2, inHandTakes: 0, leave: 1 });
     const rec = new ModifierRecordingSession(sign, m, steps, 0);
     let now = 0;
     for (const p of [TURN, TURN, DROP]) {

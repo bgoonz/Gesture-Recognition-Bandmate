@@ -1,7 +1,8 @@
-// Guided recording: prompts walk through phases (steady, tilt, raise/lower, with a stick).
+// Guided recording: prompts walk through phases (steady, tilt, raise/lower, with the instrument in hand).
 // Each phase has a "get ready" countdown, then captures. Samples are kept only at the end.
 import { isContinuous } from "../intents/intents";
 import type { Hand } from "./features";
+import { INSTRUMENT_WORDS, type Instrument } from "./instruments";
 import type { MotionTake } from "./motion/frames";
 import { HandTracks } from "./motion/tracks";
 import { REST_ID, type Feature, type Modifier, type Sign, type Variant } from "./types";
@@ -47,9 +48,10 @@ export interface Recorder {
 /** Stretches of "just playing" shorter than this aren't kept as movement. */
 const MIN_STREAM_MS = 500;
 
-export function phasesFor(sign: Sign, knobs: { height?: string; tilt?: string } = {}): Phase[] {
+export function phasesFor(sign: Sign, instrument: Instrument, knobs: { height?: string; tilt?: string } = {}): Phase[] {
+  const { inHand, justPlaying } = INSTRUMENT_WORDS[instrument];
   if (sign.id === REST_ID) {
-    return [{ title: "Play normally", sub: "Drum, rest your hands, reach for the cymbals, hold your sticks. Don't make any of your signs.", ms: 30000, ready: 4000 }];
+    return [{ title: inHand ? "Play normally" : "Move normally", sub: `${justPlaying} Don't make any of your signs.`, ms: 30000, ready: 4000 }];
   }
   const phases: Phase[] = [{ title: `Hold "${sign.name}" steady`, sub: "Keep it in view, the way you'd show it while playing.", ms: 3000, ready: 3000 }];
   if (isContinuous(sign.intent)) {
@@ -58,7 +60,7 @@ export function phasesFor(sign: Sign, knobs: { height?: string; tilt?: string } 
   } else {
     phases.push({ title: "Now tilt it and move it around a little", sub: "Small changes, so it's recognized even when it's not perfect.", ms: 4000 });
   }
-  phases.push({ title: "Now hold it with a stick in your hand", sub: "If you'll show it while holding a stick. Otherwise press Skip.", ms: 4000, skippable: true });
+  if (inHand) phases.push({ title: `Now hold it ${inHand}`, sub: "If you'll show it like that while playing. Otherwise press Skip.", ms: 4000, skippable: true });
   return phases;
 }
 

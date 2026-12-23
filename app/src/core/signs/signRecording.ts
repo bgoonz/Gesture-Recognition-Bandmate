@@ -1,6 +1,7 @@
 // Recording a new sign: do it once, and the app sees whether it holds still or moves. The rest
 // of the recording then suits that kind, so the player never has to say which it is.
 import type { Hand } from "./features";
+import type { Instrument } from "./instruments";
 import { movementSteps, MovementRecordingSession, PLAIN_TAKES } from "./motion/recording";
 import { busiest, Captures, trimTake } from "./motion/takes";
 import { RecordingSession, type Phase, type Recorder, type RecordingView } from "./recording";
@@ -29,6 +30,7 @@ export class SignRecordingSession implements Recorder {
     readonly sign: Sign,
     readonly variant: Variant,
     private readonly phases: Phase[],
+    private readonly instrument: Instrument,
     now: number,
   ) {
     this.until = now + READY_MS;
@@ -85,7 +87,7 @@ export class SignRecordingSession implements Recorder {
     const take = trimTake(c);
     if (take) {
       this.intro.text = "This sign moves.";
-      this.rest = new MovementRecordingSession(this.sign, this.variant, movementSteps(this.sign.name, { plain: PLAIN_TAKES - 1 }), now, [take]);
+      this.rest = new MovementRecordingSession(this.sign, this.variant, movementSteps(this.sign.name, this.instrument, { plain: PLAIN_TAKES - 1 }), now, [take]);
       return;
     }
     this.intro.text = "This sign holds still.";
