@@ -30,6 +30,7 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Usability research](ux-research.md) | Review of the current screens, with prioritized recommendations for first run, training, the performance view and error handling |
 | — | [Musical communication in sign](asl-music-communication.md) | How Deaf musicians and signing ensembles communicate music (ASL, Soundpainting, Rhythm with Signs, band signals), and what Bandmate can borrow |
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
+| — | [Voice control architecture](voice-control-architecture.md) | How Kazoo should turn speech into changes to any control: one catalogue of controls, checked JSON commands, local rules before the AI, and which AI model to test |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
 | — | [Small-model jam partner](small-model-jam-partner.md) | Can a small AI model listen to the drums and play along? Magenta RealTime 3 and others, where they could run (Mac, PC, rented GPU), and a listening test to try first |
 
