@@ -74,3 +74,19 @@ test("starts camera and sound with the fake webcam and runs without errors", asy
 
   expect(problems).toEqual([]);
 });
+
+test("keeps a beat going when the camera goes away, but lets go of a held chord", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera + sound" }).click();
+  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  const playing = page.locator(".sub").first();
+  await page.getByRole("button", { name: "Congas" }).click();
+  await page.keyboard.press("1");
+  await expect(playing).toContainText("I in", { timeout: 10_000 });
+  await expect(playing).toContainText("congas");
+
+  await page.locator("video").evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0].dispatchEvent(new Event("ended")));
+  await expect(page.getByText("The camera was disconnected.").first()).toBeVisible();
+  await expect(playing).not.toContainText("I in", { timeout: 10_000 });
+  await expect(playing).toContainText("congas");
+});

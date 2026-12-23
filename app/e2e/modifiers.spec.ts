@@ -171,6 +171,13 @@ test("a modified stop brings back what it should leave playing", async ({ page }
     app.runIntent({ type: "SET_CHORD", degree: 3 }, "test");
     await wait(1600);
     out.joined = now();
+    // The camera goes away meanwhile: the beat comes back, a held chord doesn't.
+    app.runIntent({ type: "SET_CHORD", degree: 0, change: "minor" }, "test");
+    out.modified = now();
+    app.runIntent({ type: "STOP_FOR", what: { type: "PAUSE" }, bars: 1 }, "test");
+    app.releaseHeld();
+    await wait(1600);
+    out.noCamera = now();
     app.runIntent({ type: "STOP_FOR", what: { type: "PAUSE" }, bars: 1 }, "test");
     app.panic();
     await wait(1600);
@@ -184,6 +191,8 @@ test("a modified stop brings back what it should leave playing", async ({ page }
     waiting: { chord: null, rhythms: [] },
     back: { chord: "D", rhythms: ["congas"] },
     joined: { chord: "G", rhythms: ["congas"] },
+    modified: { chord: "Dm", rhythms: ["congas"] },
+    noCamera: { chord: null, rhythms: ["congas"] },
     panicked: { chord: null, rhythms: [] },
   });
 });
