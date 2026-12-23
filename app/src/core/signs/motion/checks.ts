@@ -16,7 +16,7 @@ export interface MovementCheck {
   startsLike: Sign | null;
   /** Another movement it can be mistaken for. */
   lookalike: Sign | null;
-  /** What to tell the drummer, most important first. */
+  /** What to tell the player, most important first. */
   advice: string[];
   ok: boolean;
 }
@@ -61,14 +61,14 @@ export function checkMovement(sign: Sign, variant: number, motion: MotionClassif
 
   const advice: string[] = [];
   if (startsLike) advice.push(`Starts like "${startsLike.name}", which is already a sign. Begin with another hand shape, don't pause on it, or make this a modifier of "${startsLike.name}".`);
-  if (me.drummingHits) advice.push(`Your drumming would have set this off ${me.drummingHits} time${me.drummingHits === 1 ? "" : "s"}. It is now stricter, so it may be missed. Try a bigger move or an open hand.`);
+  if (me.drummingHits) advice.push(`Your playing would have set this off ${me.drummingHits} time${me.drummingHits === 1 ? "" : "s"}. It is now stricter, so it may be missed. Try a bigger move or an open hand.`);
   const lk = lookalike as Sign | null;
   if (lk) advice.push(`Looks like "${lk.name}". Make one of them more different.`);
   if (takes.length < 2) advice.push("Record a few more takes so it's recognized more reliably.");
   else if (recognized < takes.length) advice.push(`Recognized ${recognized} of ${takes.length} takes. Record a few more, done the way you'll do it while playing.`);
-  if (!drummingSeconds) advice.push(`Record "${motion.restName}" so your drumming can be checked against this sign.`);
-  else if (drummingSeconds < ENOUGH_DRUMMING_S) advice.push(`Checked against ${Math.round(drummingSeconds)} seconds of your drumming. Record more "${motion.restName}" (about 2 minutes in all) for a stronger check.`);
+  if (!drummingSeconds) advice.push(`Record "${motion.restName}" so your playing can be checked against this sign.`);
+  else if (drummingSeconds < ENOUGH_DRUMMING_S) advice.push(`Checked against ${Math.round(drummingSeconds)} seconds of your playing. Record more "${motion.restName}" (about 2 minutes in all) for a stronger check.`);
   const ok = !startsLike && !me.drummingHits && !lk && recognized === takes.length && takes.length >= 2;
-  if (ok) advice.unshift(`Recognized ${recognized} of ${takes.length}. Never set off by your drumming.`);
+  if (ok) advice.unshift(`Recognized ${recognized} of ${takes.length}. Never set off by your playing.`);
   return { takes: takes.length, recognized, drummingHits: me.drummingHits, drummingSeconds, startsLike, lookalike: lk, advice, ok };
 }

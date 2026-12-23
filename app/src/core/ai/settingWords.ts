@@ -2,12 +2,14 @@
 // how a value it sends is read, and how a change is announced.
 import { KNOBS } from "../intents/intents";
 import { CHORD_SIGNS, type ChordSigns, type Settings } from "../settings";
+import { INSTRUMENT_WORDS, INSTRUMENTS, isInstrument } from "../signs/instruments";
 import { SENSITIVITY, toSensitivity, toStrict } from "../signs/tuning";
 
 const KNOB_CHOICES = `${KNOBS.join(", ")} or nothing`;
 
 /** Told to the AI. The quoted names are the ones on screen. */
 export const SETTING_NAMES = {
+  instrument: `"I play": what the player plays, so training asks for each sign with it in hand: ${INSTRUMENTS.join(", ")} (default drums)`,
   sign_sensitivity: `"Signs fire": how easily signs fire, in %, from ${SENSITIVITY.min} (strict: fewer accidental signs) to ${SENSITIVITY.max} (relaxed: fewer missed signs); default 100`,
   both_hands: '"Use both hands for signs", true/false (default false: only the hand closest to the camera counts)',
   hold_ms: '"Hold before a sign counts", 0 to 1500 ms (default 200)',
@@ -39,6 +41,10 @@ export function knobIndex(v: unknown): number {
 }
 
 const PATCH: Record<SettingName, (v: unknown) => Partial<Settings> | string> = {
+  instrument: (v) => {
+    const i = String(v).trim().toLowerCase();
+    return isInstrument(i) ? { instrument: i } : `I know ${INSTRUMENTS.join(", ")}. Which one?`;
+  },
   sign_sensitivity: (v) => ({ strict: toStrict(number(v)) }),
   both_hands: (v) => ({ bothHands: isOn(v) }),
   hold_ms: (v) => ({ dwell: number(v) }),
@@ -67,6 +73,7 @@ export function settingPatch(name: string, value: unknown): Partial<Settings> | 
 /** Every setting Kazoo can change, as shown on screen. */
 export function settingValues(s: Settings): Record<SettingName, string | number | boolean> {
   return {
+    instrument: s.instrument,
     sign_sensitivity: toSensitivity(s.strict), both_hands: s.bothHands, hold_ms: s.dwell, motion_limit: s.motion,
     height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
     knob_sensitivity: s.knobGain, chord_changes_land: s.quant === "bar" ? "next bar" : "right away",
@@ -84,6 +91,7 @@ export function describeChange(name: SettingName, before: Settings, after: Setti
     return was === now ? `${label}: still ${now}${unit}` : `${label}: ${was}${unit} → ${now}${unit}`;
   };
   switch (name) {
+    case "instrument": return `I play: ${INSTRUMENT_WORDS[after.instrument].label}`;
     case "sign_sensitivity": return numbers("Signs fire", "%");
     case "both_hands": return now ? "Signs can use both hands" : "Signs use one hand, the closest to the camera";
     case "hold_ms": return numbers("Hold before a sign counts", " ms");

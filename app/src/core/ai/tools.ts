@@ -75,7 +75,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   fn("come_back", "Bring back what was playing before the last drop out or fade out."),
   fn("fade_out", "Fade everything out over some bars (default 4), then stop.", { bars: BARS }),
   fn("ramp_knob", "Move a knob smoothly over some bars, e.g. to build up (Intensity to 127) or calm down.", { knob: { type: "string", enum: KNOBS }, value: { type: "integer", minimum: 0, maximum: 127 }, bars: BARS }, ["knob", "value"]),
-  fn("chord_signs", "What the drummer's chord signs do from now on while a loop plays: add = each signed chord joins the end of the loop (with no loop yet, the first one starts it), swap = replaces the chord playing now, take over = normal.", { do: { type: "string", enum: CHORD_SIGNS } }, ["do"]),
+  fn("chord_signs", "What the player's chord signs do from now on while a loop plays: add = each signed chord joins the end of the loop (with no loop yet, the first one starts it), swap = replaces the chord playing now, take over = normal.", { do: { type: "string", enum: CHORD_SIGNS } }, ["do"]),
   fn("remove_last_chord", "Take the last chord out of the loop."),
   fn("use_vocabulary", "Switch to another of the user's saved sign vocabularies.", { name: { type: "string" } }, ["name"]),
   fn("status", "Say what is playing."),
@@ -98,7 +98,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
     { setting: { type: "string", enum: Object.keys(SETTING_NAMES) }, value: { type: "string", description: "the new value, as text (numbers and true/false too)" } }, ["setting", "value"]),
 ];
 
-export const SYSTEM_PROMPT = `You are Kazoo, the AI bandmate inside a gesture-controlled music app for a live drummer.
+export const SYSTEM_PROMPT = `You are Kazoo, the AI bandmate inside a gesture-controlled music app for a live musician.
 You only follow commands. Never choose music on your own, never add parts nobody asked for.
 If a request is cut off or doesn't say what to play or change, call no tools and ask what they want in one short question.
 If asked for a chord progression without the chords, choose one that fits the key and the words ("sad", "bluesy"); that is following a command.

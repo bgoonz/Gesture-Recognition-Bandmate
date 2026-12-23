@@ -1,15 +1,16 @@
 // Guided recording of a sign that moves, one take at a time: "Get ready… Go!", then the app
-// keeps the part where the hand moved. Then a few takes with a stick, then a few thrown in
-// while drumming, which is how it will really look. Modifiers are recorded the same way, but
+// keeps the part where the hand moved. Then a few takes with the instrument in hand, then a
+// few thrown in while playing, which is how it will really look (neither without an instrument). Modifiers are recorded the same way, but
 // end with leaving the sign, which must not set them off.
 import type { Hand } from "../features";
+import { INSTRUMENT_WORDS, type Instrument } from "../instruments";
 import type { Recorder, RecordingView } from "../recording";
 import type { Modifier, Sign, Variant } from "../types";
 import { bestSegment, limitForTakes } from "./classifier";
 import { shapeOf, type MotionTake } from "./frames";
 import { busiest, Captures, takeFrom, trimTake, type Capture } from "./takes";
 
-type Kind = "plain" | "stick" | "groove" | "leave";
+type Kind = "plain" | "instrument" | "groove" | "leave";
 
 interface Step {
   kind: Kind;
@@ -20,26 +21,28 @@ interface Step {
 }
 
 export const PLAIN_TAKES = 5;
-export const STICK_TAKES = 3;
+export const INSTRUMENT_TAKES = 3;
 export const GROOVE_TAKES = 4;
 
-export function movementSteps(name: string, { plain = PLAIN_TAKES, stick = STICK_TAKES, groove = GROOVE_TAKES } = {}): Step[] {
+export function movementSteps(name: string, instrument: Instrument, { plain = PLAIN_TAKES, inHandTakes = INSTRUMENT_TAKES, groove = GROOVE_TAKES } = {}): Step[] {
+  const { inHand } = INSTRUMENT_WORDS[instrument];
   const steps: Step[] = [];
   for (let i = 0; i < plain; i++) steps.push({ kind: "plain", title: `Do "${name}" once`, sub: "The whole move, the way you'll do it on stage. Then hold still.", ready: i ? 1500 : 3000, ms: 2500 });
-  for (let i = 0; i < stick; i++) steps.push({ kind: "stick", title: `Do "${name}" with a stick in your hand`, sub: "If you'll do it holding a stick. Otherwise press Skip.", ready: i ? 1500 : 3000, ms: 2500 });
-  for (let i = 0; i < groove; i++) steps.push({ kind: "groove", title: `Keep playing, and do "${name}" now`, sub: "Play a groove, or tap one with your hands. When this says now, throw it in, then carry on playing.", ready: i ? 2500 : 4000, ms: 3000 });
+  if (inHand) for (let i = 0; i < inHandTakes; i++) steps.push({ kind: "instrument", title: `Do "${name}" ${inHand}`, sub: "If you'll do it like that while playing. Otherwise press Skip.", ready: i ? 1500 : 3000, ms: 2500 });
+  if (inHand) for (let i = 0; i < groove; i++) steps.push({ kind: "groove", title: `Keep playing, and do "${name}" now`, sub: "Play a groove, or tap one with your hands. When this says now, throw it in, then carry on playing.", ready: i ? 2500 : 4000, ms: 3000 });
   return steps;
 }
 
 const LEAVE_TAKES = 3;
 
 /** What to do for each take of a modifier. `from`: the sign it starts on; `moves`: that sign moves itself. */
-export function modifierSteps(from: string, moves: boolean, { plain = PLAIN_TAKES, stick = STICK_TAKES, leave = LEAVE_TAKES } = {}): Step[] {
+export function modifierSteps(from: string, moves: boolean, instrument: Instrument, { plain = PLAIN_TAKES, inHandTakes = INSTRUMENT_TAKES, leave = LEAVE_TAKES } = {}): Step[] {
+  const { inHand } = INSTRUMENT_WORDS[instrument];
   const begin = moves ? `Hold your hand where "${from}" ends` : `Hold "${from}"`;
   const steps: Step[] = [];
   for (let i = 0; i < plain; i++) steps.push({ kind: "plain", title: `${begin}, then add the move`, sub: "Show it now. When this turns red, wait a moment, make the move, then hold still.", ready: i ? 2000 : 4000, ms: 2500 });
-  for (let i = 0; i < stick; i++) steps.push({ kind: "stick", title: `${begin}, then add the move, with a stick in your hand`, sub: "If you'll do it holding a stick. Otherwise press Skip.", ready: i ? 2000 : 3000, ms: 2500 });
-  for (let i = 0; i < leave; i++) steps.push({ kind: "leave", title: `${begin}, then drop your hand or go back to playing`, sub: "No extra move this time. This teaches the app what isn't the modifier.", ready: i ? 2000 : 4000, ms: 2500 });
+  if (inHand) for (let i = 0; i < inHandTakes; i++) steps.push({ kind: "instrument", title: `${begin}, then add the move, ${inHand}`, sub: "If you'll do it like that while playing. Otherwise press Skip.", ready: i ? 2000 : 3000, ms: 2500 });
+  for (let i = 0; i < leave; i++) steps.push({ kind: "leave", title: `${begin}, then drop your hand${inHand ? " or go back to playing" : ""}`, sub: "No extra move this time. This teaches the app what isn't the modifier.", ready: i ? 2000 : 4000, ms: 2500 });
   return steps;
 }
 
@@ -75,7 +78,7 @@ export class MovementRecordingSession implements Recorder {
     return this.stage === "capture";
   }
 
-  /** Skip: a stick or groove take skips the rest of its group; a plain take skips just itself. */
+  /** Skip: an instrument or groove take skips the rest of its group; a plain take skips just itself. */
   next(now: number) {
     const kind = this.steps[this.i]?.kind;
     this.i++;
@@ -137,7 +140,7 @@ export class MovementRecordingSession implements Recorder {
       return;
     }
     // In the groove: find the stretch that best matches the takes so far, on any hand.
-    const base = [...(this.variant.takes ?? []), ...this.takes].slice(0, plainCount + STICK_TAKES);
+    const base = [...(this.variant.takes ?? []), ...this.takes].slice(0, plainCount + INSTRUMENT_TAKES);
     if (!base.length) {
       this.note = "Do a few plain takes first";
       return;
@@ -152,7 +155,7 @@ export class MovementRecordingSession implements Recorder {
     if (best && best.distance <= limit) {
       this.takes.push(takeFrom(best.c, best.from, best.to));
       this.note = "Got it";
-    } else this.note = "Couldn't pick it out of the drumming, that take wasn't kept";
+    } else this.note = "Couldn't pick it out of your playing, that take wasn't kept";
   }
 
   result() {

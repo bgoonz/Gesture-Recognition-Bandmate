@@ -1,11 +1,14 @@
 import type { Quantize } from "./clock/clock";
 import { isMeter, type Meter } from "./music/meter";
 import type { Mode } from "./music/theory";
+import { isInstrument, type Instrument } from "./signs/instruments";
 
 export const CHORD_SIGNS = ["take over", "add", "swap"] as const;
 export type ChordSigns = (typeof CHORD_SIGNS)[number];
 
 export interface Settings {
+  /** What the player plays: training shows each sign with it in hand. */
+  instrument: Instrument;
   tonic: string;
   mode: Mode;
   sevenths: boolean;
@@ -46,6 +49,7 @@ export interface Settings {
 export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
+  instrument: "drums",
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
@@ -63,6 +67,7 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
   const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
   return {
     ...s,
+    instrument: isInstrument(s.instrument) ? s.instrument : "drums",
     mode: s.mode === "minor" ? "minor" : "major",
     quant: s.quant === "bar" || (s.quant as Quantize) === "beat" ? "bar" : "none", // "next beat" was a choice once
     chordSigns: CHORD_SIGNS.includes(s.chordSigns) ? s.chordSigns : "take over",

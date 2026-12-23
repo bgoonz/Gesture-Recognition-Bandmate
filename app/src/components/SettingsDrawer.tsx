@@ -3,6 +3,7 @@ import { useBandmate } from "../bandmate/context";
 import { AI_MODELS } from "../core/ai/tools";
 import { KNOBS } from "../core/intents/intents";
 import type { ChordSigns } from "../core/settings";
+import { INSTRUMENT_WORDS, INSTRUMENTS, type Instrument } from "../core/signs/instruments";
 import { SENSITIVITY, shownFix, toSensitivity, toStrict } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
@@ -27,6 +28,7 @@ export function SettingsDrawer() {
       </div>
       <Everyday />
       <h3>Set up once</h3>
+      <InstrumentSetting />
       <SoundSourceSetting />
       <KazooSetup />
       <h3>Fix a problem</h3>
@@ -64,6 +66,22 @@ function Everyday() {
   );
 }
 
+function InstrumentSetting() {
+  const bandmate = useBandmate();
+  const instrument = useAppStore((s) => s.settings.instrument);
+  const { inHand } = INSTRUMENT_WORDS[instrument];
+  return (
+    <>
+      <Opt label="I play">
+        <select value={instrument} onChange={(e) => bandmate.updateSettings({ instrument: e.target.value as Instrument })}>
+          {INSTRUMENTS.map((i) => <option key={i} value={i}>{INSTRUMENT_WORDS[i].label}</option>)}
+        </select>
+      </Opt>
+      <p className="hint">{inHand ? `Training also asks for each sign ${inHand}.` : "Training skips the steps that need an instrument."} Signs you've already taught keep working.</p>
+    </>
+  );
+}
+
 function KazooSetup() {
   const bandmate = useBandmate();
   const localSpeech = useAppStore((s) => s.settings.localSpeech);
@@ -97,7 +115,7 @@ function FixAProblem() {
   return (
     <>
       <div className="fixes">
-        <button onClick={() => bandmate.fixSigns("fires while drumming")}>Signs fire while I drum</button>
+        <button onClick={() => bandmate.fixSigns("fires while drumming")}>Signs fire while I play</button>
         <button onClick={() => bandmate.fixSigns("gets missed")}>My signs get missed</button>
       </div>
       {fix && (
@@ -118,7 +136,7 @@ function ExactNumbers() {
   return (
     <details className="advanced">
       <summary>Exact numbers</summary>
-      <p className="hint">Kazoo can change everything under Everyday, and all of these except the AI model, the MIDI output and the clock. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
+      <p className="hint">Kazoo can change everything under Everyday, your instrument, and all of these except the AI model, the MIDI output and the clock. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
       <Opt label="Hold before a sign counts"><input type="number" min={0} max={1500} step={25} value={s.dwell} onChange={(e) => set({ dwell: Number(e.target.value) })} /> ms</Opt>
       <Opt label="Ignore hands moving faster than"><input type="number" min={0.5} max={20} step={0.5} value={s.motion} onChange={(e) => set({ motion: Number(e.target.value) })} /> palms/s</Opt>
       <Opt label="Knob sensitivity"><input type="range" min={0.5} max={2} step={0.1} value={s.knobGain} onChange={(e) => set({ knobGain: Number(e.target.value) })} /> <span className="kbd">{s.knobGain}</span></Opt>

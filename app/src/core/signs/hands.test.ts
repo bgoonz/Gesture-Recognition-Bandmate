@@ -59,7 +59,7 @@ describe("both hands as one sign", () => {
 
   it("is recorded with both hands", () => {
     const s = sign("new", []);
-    const rec = new RecordingSession(s, s.variants[0], phasesFor(s), 0);
+    const rec = new RecordingSession(s, s.variants[0], phasesFor(s, "drums"), 0);
     for (let t = 0; !rec.done; t += 33) rec.tick(t, [pair(1, 0.2)]);
     expect(usesBothHands(rec.result()!.variant)).toBe(true);
   });

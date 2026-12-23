@@ -84,7 +84,7 @@ test("settings saved before keep working: a custom sound setup stays, 'next beat
 test("fixes a problem, says what changed, and undoes it", async ({ page }) => {
   const settings = await openSettings(page);
   const slider = settings.getByRole("slider", { name: "Signs fire" });
-  await settings.getByRole("button", { name: "Signs fire while I drum" }).click();
+  await settings.getByRole("button", { name: "Signs fire while I play" }).click();
   await expect(settings.getByRole("status")).toContainText("a closer match (100% → 90%) and a longer hold (200 → 250 ms)");
   await expect(slider).toHaveValue("90");
   await settings.getByRole("button", { name: "Undo" }).click();
@@ -102,4 +102,32 @@ test("the tempo can be typed exactly in the top bar", async ({ page }) => {
   await tempo.fill("999");
   await tempo.press("Enter");
   await expect(tempo).toHaveValue("220");
+});
+
+test("the instrument: drums at first, and no instrument skips the step with it in hand", async ({ page }) => {
+  const settings = await openSettings(page);
+  const plays = settings.getByLabel("I play");
+  await expect(plays).toHaveValue("drums");
+  await expect(settings).toContainText("Training also asks for each sign with a stick in your hand.");
+  await plays.selectOption({ label: "Guitar" });
+  await expect(settings).toContainText("with your guitar in your hands");
+  await plays.selectOption({ label: "No instrument" });
+  await expect(settings).toContainText("Training skips the steps that need an instrument.");
+  await page.reload();
+  expect((await saved(page)).instrument).toBe("none");
+
+  // What a real recording asks for, with a second app instance that is given no camera.
+  const lastStep = (instrument: string) =>
+    page.evaluate(async (instrument) => {
+      const load = (path: string) => import(/* @vite-ignore */ path);
+      const { Bandmate } = await load("/src/bandmate/Bandmate.ts");
+      const app = new Bandmate();
+      app.canRecord = () => true;
+      app.updateSettings({ instrument });
+      app.commitSigns([...app.signs, { id: "s", name: "One", intent: { type: "SET_CHORD", degree: 0 }, variants: [{ id: "v", samples: [Array(63).fill(0)] }] }]);
+      app.startRecording("s", "v");
+      return app.recording.phases.at(-1).title as string;
+    }, instrument);
+  expect(await lastStep("guitar")).toBe("Now hold it with your guitar in your hands");
+  expect(await lastStep("none")).toBe("Now raise and lower it");
 });
