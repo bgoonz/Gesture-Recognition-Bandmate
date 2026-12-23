@@ -63,7 +63,8 @@ So one bad branch costs a few partial reruns, never everyone else's place on the
 ## What the full suite is
 
 Lint, unit tests and the build (which includes the type check) run side by side, then the browser
-tests run alone because they are sensitive to timing. Each run uses its own port, set through
+tests run alone because they are sensitive to timing. It all runs at low priority, to leave the
+processor to the app and whatever else is open. Each run uses its own port, set through
 `BANDMATE_PORT`, so it can't test the code of a dev server that is already open on 5174. The list
 is `STAGES` in [`scripts/merge-train/lib/checks.mjs`](../scripts/merge-train/lib/checks.mjs).
 

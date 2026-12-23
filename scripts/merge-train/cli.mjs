@@ -1,5 +1,6 @@
 // Merge train: merges the branches that are ready together and tests them once, as a set.
 // How to use it: docs/merge-train.md
+import { constants, setPriority } from "node:os";
 import { createChecker } from "./lib/checks.mjs";
 import { MAIN, git, openRepo, shaOf, short, unmergedBranches } from "./lib/repo.mjs";
 import { entries, loadResult, removeEntry, withLock } from "./lib/state.mjs";
@@ -50,6 +51,8 @@ function status(repo) {
 }
 
 async function run(repo) {
+  // Everything the train starts inherits this, so a run doesn't make the app stutter on this PC.
+  setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
   const result = await runTrain(repo, { check: createChecker(repo, say), say });
   if (result.outcome === "passed") say(`Passed: ${result.aboard.join(", ")}. Next: node scripts/merge-train/cli.mjs land`);
   if (result.outcome === "empty") say("No branch could board.");
