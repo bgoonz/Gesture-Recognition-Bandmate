@@ -32,9 +32,8 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | — | [Voice control architecture](voice-control-architecture.md) | How Kazoo should turn speech into changes to any control: one catalogue of controls, checked JSON commands, local rules before the AI, and which AI model to test |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
-| — | [Merge train](merge-train.md) | How finished branches are merged together, tested once and landed on `main` |
 | — | [Hosting with Music Lab](music-lab-hosting-plan.md) | Whether to join this repo with Music Lab: share an address first, keep two repos, and when and how to join them later |
-| — | [Partner access](partner-access-plan.md) | How a partner can sign in and use Bryan's OpenRouter and Modal without seeing the keys: options compared, spending caps, and the steps |
+| — | [Partner access](partner-access-plan.md) | How a partner can use Kazoo's AI on Bryan's OpenRouter account: their own capped key now, and when a sign-in server would be worth building |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never
 makes sound itself, a DAW/VST host does". Docs 04 and 07 suggest starting with an in-browser
