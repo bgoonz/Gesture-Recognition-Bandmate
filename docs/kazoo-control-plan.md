@@ -54,7 +54,7 @@ The answer comes from the list, never from the AI's opinion. The AI may only mat
 
 "What can you do?" answers by area (music, settings, signs, the app), and "what can you do with tempo?" lists the forms above.
 
-Open choice for Bryan: when "can you" comes with a complete request ("can you set the tempo to 120?"), Kazoo either does it and answers "Yes. Tempo 90 → 120", or only answers. The plan assumes it does it; one line in the gate flips this.
+**Decided by Bryan, Dec 23, 2026:** when "can you" comes with a complete request ("can you set the tempo to 120?"), Kazoo does it immediately, with no yes/no first, and shows the result ("Tempo 90 → 120"). Only when it can't does it say so: "I can't do that", plus the reason or the nearest thing it can do, superimposed over the video. The answers in the table are for questions that don't say what to do ("can you change the tempo?"), and they show over the video too.
 
 ## 4. What voice may touch
 
