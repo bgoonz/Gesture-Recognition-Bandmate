@@ -58,6 +58,8 @@ import { MotionSigns } from "./motionSigns";
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
 const LOG_PUBLISH_MS = 250;
+/** Lines the MIDI log keeps: about ten seconds of a busy band. */
+const LOG_LINES = 150;
 /** How long half a spoken command waits for the rest, from the last word heard. */
 const REST_MS = 4000;
 /** Every hand in view, with the chosen one as picked (it may carry both hands' shape). */
@@ -153,7 +155,7 @@ export class Bandmate {
   private lastFrameAt = 0;
   private lastDrawAt = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly logRing = new RingLog<LogEntry>(400);
+  private readonly logRing = new RingLog<LogEntry>(LOG_LINES);
   private logTimer: ReturnType<typeof setTimeout> | undefined;
   private logId = 0;
   private readonly t0 = performance.now();
