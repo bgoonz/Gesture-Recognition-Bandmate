@@ -14,4 +14,5 @@ marked "Coming later" notes.
 Finished branches land on `main` together, by merge train: see `docs/merge-train.md`.
 Work on a branch in your own worktree, run only the checks your change needs, then mark it with
 `node scripts/merge-train/cli.mjs ready`. The train runs the full suite once for the whole set.
-Don't merge to `main` or push it yourself; a push to `main` updates the live site.
+Don't merge to `main` or push it yourself: whoever runs the train does that, once per set, and the push
+updates the live site.

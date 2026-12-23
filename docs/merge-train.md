@@ -5,7 +5,7 @@ test suite and deploying by itself, finished branches wait for a train: they are
 together, the full suite runs once on the result, and the whole set lands on `main` in one go.
 One push then means one deploy.
 
-Everything happens on this PC. The train never pushes.
+Everything happens on this PC, up to the push at the end, which is a separate step.
 
 ```powershell
 node scripts/merge-train/cli.mjs status
@@ -45,8 +45,9 @@ One agent does this at a time (a lock makes sure of it).
    `main` has changed since (run again; new documentation is fine), or if uncommitted work in the main folder is in the way.
 4. **Tell people.** Let the threads know what landed and what was held, and why. Delete landed
    branches only if their threads are finished with them.
-5. **Publish** only when Bryan has said to. Pushing `main` updates the live site
-   (see [hosting-plan.md](hosting-plan.md)).
+5. **Publish.** Push `main` once per train, after it has landed: `git push origin main`. That updates
+   the live site (see [hosting-plan.md](hosting-plan.md)). Bryan has said finished work can go out
+   without asking. Never force-push `main`.
 
 ## When something goes wrong
 
