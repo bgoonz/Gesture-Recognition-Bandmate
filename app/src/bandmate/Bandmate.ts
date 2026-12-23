@@ -1392,10 +1392,11 @@ export class Bandmate {
   /** Send a new camera picture to hand tracking, unless the last one is still being looked at. */
   private frame() {
     const video = this.video;
-    if (this.detecting || !this.vision.ready || !this.cameraOk || !video || video.currentTime === this.lastVideoTime) return;
+    if (!this.vision.ready || !this.cameraOk || !video || video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
     const now = performance.now();
-    this.lastFrameAt = now;
+    this.lastFrameAt = now; // the camera is alive, however long hand tracking takes
+    if (this.detecting) return;
     this.detecting = true;
     this.vision
       .detect(video, now)

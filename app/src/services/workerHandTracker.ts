@@ -5,8 +5,8 @@ import { HandTracker } from "./handTracker";
 import type { VisionService } from "./vision";
 import type { VisionAnswer, VisionRequest } from "./visionWorker";
 
-const LOAD_MS = 30_000;
-const DETECT_MS = 5000;
+/** Longer than a busy computer ever takes over loading, or over its slow first picture. */
+const ANSWER_MS = 30_000;
 
 export class WorkerHandTracker implements VisionService {
   private worker: Worker | null = null;
@@ -24,7 +24,7 @@ export class WorkerHandTracker implements VisionService {
     if (this.onPage) return this.onPage.load();
     try {
       this.worker = new Worker(new URL("./visionWorker.ts", import.meta.url), { type: "module" });
-      await this.ask({ type: "load", site: new URL(import.meta.env.BASE_URL, location.href).href }, LOAD_MS);
+      await this.ask({ type: "load", site: new URL(import.meta.env.BASE_URL, location.href).href });
       this.loaded = true;
     } catch (e) {
       console.warn("Hand tracking can't run in a worker here; running it on the page", e);
@@ -38,7 +38,7 @@ export class WorkerHandTracker implements VisionService {
   async detect(video: HTMLVideoElement, time: number): Promise<HandReading[]> {
     if (this.onPage) return this.onPage.detect(video, time);
     const picture = await createImageBitmap(video);
-    return this.ask({ type: "detect", picture, time }, DETECT_MS, [picture]);
+    return this.ask({ type: "detect", picture, time }, [picture]);
   }
 
   reset() {
@@ -49,12 +49,12 @@ export class WorkerHandTracker implements VisionService {
     this.abort?.(new Error("hand tracking was restarted"));
   }
 
-  private ask(request: VisionRequest, ms: number, transfer: Transferable[] = []): Promise<HandReading[]> {
+  private ask(request: VisionRequest, transfer: Transferable[] = []): Promise<HandReading[]> {
     const { worker } = this;
     if (!worker) return Promise.reject(new Error("hand tracking isn't loaded"));
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise<HandReading[]>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("hand tracking stopped answering")), ms);
+      timer = setTimeout(() => reject(new Error("hand tracking stopped answering")), ANSWER_MS);
       this.abort = reject;
       worker.onmessage = (e: MessageEvent<VisionAnswer>) => (e.data.ok ? resolve(e.data.hands) : reject(new Error(e.data.error)));
       worker.onerror = (e) => reject(new Error(e.message || "the worker didn't start"));
