@@ -90,7 +90,7 @@ export class Bandmate {
   macroVals = [64, 64, 50, 40];
   droneOn = false;
   /** What was playing when the Stop sign paused it, to carry on with; null when not paused. */
-  private paused: { chord: Intent | null; drone: boolean; droneNote: number | null; rhythms: PatternId[]; progression: Progression | null } | null = null;
+  private paused: { chord: Intent | null; drone: boolean; droneNote: number | null; rhythms: PatternId[]; parts: Part[]; progression: Progression | null } | null = null;
   /** The chord sign or key that is sounding (to carry on with after the Stop sign). */
   private chordIntent: Intent | null = null;
   /** The note of a DRONE_NOTE drone, or null for the key drone. */
@@ -498,11 +498,12 @@ export class Bandmate {
         this.droneNote = was.droneNote;
       }
       was.rhythms.forEach((id) => this.player.start(id));
+      was.parts.forEach((p) => this.player.startPart(p));
       this.showCaption("Stop sign", this.settings.quant === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
-    const playing = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), progression: this.progression.current ?? null };
-    if (playing.chord === null && !playing.drone && !playing.rhythms.length && !playing.progression) {
+    const playing = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), parts: this.player.parts(), progression: this.progression.current ?? null };
+    if (playing.chord === null && !playing.drone && !playing.rhythms.length && !playing.parts.length && !playing.progression) {
       this.showCaption("Stop sign", "Nothing is playing", 2000);
       return;
     }
@@ -802,7 +803,9 @@ export class Bandmate {
   newSign(movement = false) {
     const user = this.signs.filter((s) => !isBuiltIn(s.id));
     const used = new Set(user.map((s) => JSON.stringify(s.intent)));
-    const free = INTENT_CHOICES.find((c) => !used.has(JSON.stringify(c.intent))) ?? INTENT_CHOICES[0];
+    // The key's own chords first (I, ii, iii ...), then everything else.
+    const order = [...INTENT_CHOICES.filter((c) => c.intent.type === "SET_CHORD"), ...INTENT_CHOICES.filter((c) => c.intent.type !== "SET_CHORD")];
+    const free = order.find((c) => !used.has(JSON.stringify(c.intent))) ?? order[0];
     const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [blankVariant(movement)] };
     this.commitSigns([...this.signs, sign]);
     this.set({ selectedSignId: sign.id });

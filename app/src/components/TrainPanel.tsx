@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, type Sign, type Variant } from "../core/signs/types";
-import { ROMAN, TONICS, type Mode } from "../core/music/theory";
+import { diatonicChord, ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
 export function TrainPanel() {
@@ -204,41 +204,52 @@ function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (intent: Inte
   );
 }
 
-/** Chord: the note, with its quality (major / minor) beside it; or one of the key's own chords. */
+/**
+ * Chord. With "Diatonic chords" ticked: one menu of the key's own chords (I to VII), each with the
+ * quality the key gives it. Unticked: the note, with its quality (major / minor) beside it.
+ */
 function ChordPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
+  const { tonic, mode, sevenths } = useAppStore((s) => s.settings);
   const [quality, setQuality] = useState<Mode>("major");
+  const [diatonicPref, setDiatonic] = useState<boolean | null>(null);
+  // A sign that already has a chord opens with the box matching it.
+  const diatonic = diatonicPref ?? (intent.type === "SET_CHORD" ? true : intent.type === "PLAY_CHORD" ? false : true);
   const q = intent.type === "PLAY_CHORD" ? intent.quality : quality;
-  const value = intent.type === "PLAY_CHORD" ? `n${intent.root}` : intent.type === "SET_CHORD" ? `d${intent.degree}` : "";
-  const pickRoot = (v: string) => {
-    if (v.startsWith("n")) onPick({ type: "PLAY_CHORD", root: Number(v.slice(1)), quality: q });
-    else if (v.startsWith("d")) onPick({ type: "SET_CHORD", degree: Number(v.slice(1)) });
+  const value = diatonic ? (intent.type === "SET_CHORD" ? String(intent.degree) : "") : intent.type === "PLAY_CHORD" ? String(intent.root) : "";
+  const chosen = intent.type === "SET_CHORD" || intent.type === "PLAY_CHORD";
+  const pick = (v: string) => {
+    if (v === "") return;
+    if (diatonic) onPick({ type: "SET_CHORD", degree: Number(v) });
+    else onPick({ type: "PLAY_CHORD", root: Number(v), quality: q });
   };
   const pickQuality = (m: Mode) => {
     setQuality(m);
     if (intent.type === "PLAY_CHORD") onPick({ ...intent, quality: m });
   };
   return (
-    <div className={`chord-pair${value ? " chosen" : ""}`}>
+    <div className={`chord-pair${chosen ? " chosen" : ""}${diatonic ? " diatonic" : ""}`}>
+      <label className="diatonic-box">
+        <input type="checkbox" checked={diatonic} onChange={(e) => setDiatonic(e.target.checked)} /> Diatonic chords
+        <span className="hint">{diatonic ? `chords of ${tonic} ${mode}, quality set by the key` : "pick the note and its quality"}</span>
+      </label>
       <label>
         <span>Chord</span>
-        <select aria-label="Chord" value={value} onChange={(e) => pickRoot(e.target.value)}>
-          <option value="">—</option>
-          <optgroup label="Note">
-            {TONICS.map((t, pc) => <option key={t} value={`n${pc}`}>{t}</option>)}
-          </optgroup>
-          <optgroup label="In the key (follows the key setting)">
-            {ROMAN.map((r, i) => <option key={r} value={`d${i}`}>Chord {r}</option>)}
-          </optgroup>
+        <select aria-label="Chord" value={value} onChange={(e) => pick(e.target.value)}>
+          <option value="">{chosen && value === "" ? `— (now ${describeIntent(intent).replace(/^chord /, "")})` : "—"}</option>
+          {diatonic
+            ? ROMAN.map((r, i) => <option key={r} value={i}>{`${diatonicChord(tonic, mode, i, { sevenths }).numeral} (${diatonicChord(tonic, mode, i, { sevenths }).name})`}</option>)
+            : TONICS.map((t, pc) => <option key={t} value={pc}>{t}</option>)}
         </select>
       </label>
-      <label>
-        <span>Quality</span>
-        <select aria-label="Quality" value={intent.type === "SET_CHORD" ? "key" : q} disabled={intent.type === "SET_CHORD"} onChange={(e) => pickQuality(e.target.value as Mode)}>
-          {intent.type === "SET_CHORD" && <option value="key">from the key</option>}
-          <option value="major">Major</option>
-          <option value="minor">Minor</option>
-        </select>
-      </label>
+      {!diatonic && (
+        <label>
+          <span>Quality</span>
+          <select aria-label="Quality" value={q} onChange={(e) => pickQuality(e.target.value as Mode)}>
+            <option value="major">Major</option>
+            <option value="minor">Minor</option>
+          </select>
+        </label>
+      )}
     </div>
   );
 }
