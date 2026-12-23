@@ -1,5 +1,6 @@
 // What the UI shows. The Bandmate controller (src/bandmate) is the only writer; components
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
+import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
@@ -19,13 +20,6 @@ export interface LogEntry {
 }
 
 /** Kazoo's ears: off, waiting for its name, or heard its name and waiting for the command. */
-export interface KazooLogEntry {
-  id: number;
-  t: string;
-  kind: "heard" | "wake" | "command" | "route" | "tool" | "reply" | "confirm" | "error";
-  text: string;
-}
-
 export type VoiceState = "off" | "listening" | "awake" | "thinking" | "error";
 
 export interface Hud {

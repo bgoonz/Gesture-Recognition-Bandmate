@@ -80,6 +80,11 @@ test("builds a piece: a drum beat, chords, a new time signature, then kills only
   await expect(caption).toContainText("Drums (kick, snare, hi-hats) now playing in 4/4", { timeout: 10_000 });
   await expect(page.locator("#log")).toContainText("snare", { timeout: 5000 });
   await expect(piece).toContainText("stack(");
+  // The log is a chat; the code is there, folded away.
+  const asked = page.locator(".kazoo-log .exchange").filter({ hasText: "give me a drum beat" });
+  await expect(asked.locator("pre")).toBeHidden();
+  await asked.getByText("Code", { exact: true }).click();
+  await expect(asked.locator("pre")).toContainText("stack(");
   await say("Kazoo, play a two five one");
   await expect(caption).toContainText("chords ii V I now playing", { timeout: 10_000 });
   await say("Kazoo, change the time signature to seven eight");

@@ -37,7 +37,8 @@ import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
-import { useAppStore, type AppState, type KazooLogEntry, type LogEntry, type Mode } from "../state/store";
+import type { KazooLogEntry, KazooLogKind } from "../core/ai/kazooLog";
+import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
 import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 import { MotionSigns } from "./motionSigns";
@@ -172,7 +173,10 @@ export class Bandmate {
       clock: this.clock,
       bars: this.bars,
       immediate: () => this.settings.quant === "none",
-      onMeter: (m) => this.info(`Now in ${m}.`),
+      onMeter: (m) => {
+        this.info(`Now in ${m}.`);
+        this.player.parts().filter((p) => p.kit).forEach((p) => this.logCode(p)); // rewritten for it
+      },
       chord: () => {
         const { currentChord, lastVoicing, chordDegree } = this.engine;
         if (!currentChord || !lastVoicing || chordDegree === null) return null;
@@ -208,7 +212,8 @@ export class Bandmate {
         const part = findKept(this.keptParts(), text);
         return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
       },
-      onEvent: ({ kind, text }) => {
+      onEvent: ({ kind, text, code }) => {
+        if (code) this.kazooLog("code", code, "not played, because of the error");
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
         if (kind === "assistant") {
@@ -602,6 +607,7 @@ export class Bandmate {
   playPart(part: Part, source: string) {
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → part "${part.name}"` });
     this.player.startPart(part);
+    if (source === "Kazoo") this.logCode(part);
     if (part.kind === "drums") this.lastDrums = part;
   }
 
@@ -1042,6 +1048,7 @@ export class Bandmate {
 
   ask(text: string) {
     this.request = text;
+    this.kazooLog("command", text);
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
@@ -1203,14 +1210,18 @@ export class Bandmate {
    * Kazoo's debug log: what it heard, what it made of it, what it did. Shown on the page and,
    * in development only, appended to app/logs/kazoo.log by the dev server.
    */
-  private kazooLog(kind: KazooLogEntry["kind"], text: string) {
-    const e = { id: ++this.kazooId, t: new Date().toLocaleTimeString([], { hour12: false }), kind, text };
+  private kazooLog(kind: KazooLogKind, text: string, part?: string) {
+    const e = { id: ++this.kazooId, t: new Date().toLocaleTimeString([], { hour12: false }), kind, text, part };
     this.kazooEntries = [e, ...this.kazooEntries].slice(0, 200);
     this.kazooTimer ??= setTimeout(() => {
       this.kazooTimer = undefined;
       this.set({ kazooLog: this.kazooEntries });
     }, 150);
     if (import.meta.env.DEV) void fetch("/__kazoo-log", { method: "POST", body: JSON.stringify(e) }).catch(() => {});
+  }
+
+  private logCode(part: Part) {
+    this.kazooLog("code", part.code, `${part.kind}: ${part.name}, ${part.meter}`);
   }
 
   clearKazooLog() {
@@ -1266,7 +1277,6 @@ export class Bandmate {
 
   private runSpoken(command: string) {
     this.setVoice("thinking", command);
-    this.kazooLog("command", command);
     this.ask(command);
   }
 

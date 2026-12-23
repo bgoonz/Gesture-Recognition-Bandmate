@@ -42,7 +42,13 @@ Kazoo makes no sound of its own: all its feedback is on screen, so it never gets
 
 ## When Kazoo doesn't do what you said
 
-Open the **Kazoo log** on the right (under your signs). It lists, newest first, everything the microphone heard while Kazoo was listening, which part Kazoo took as the command, whether Bandmate understood it by itself or needed the AI, what it did, and what it answered. Most problems show up there: the name wasn't heard, a word was misheard ("Congress" for "congas"), or the request needed the AI and there's no key.
+Open the **Kazoo log** on the right (under your signs; in Play it starts closed). It reads like a chat, newest first: what you asked, and what Kazoo answered. Under each request there are small labels you can open:
+
+- **Code:** the Strudel Kazoo wrote for each part it changed.
+- **Error:** what went wrong, if something did.
+- **Details:** the exact words the microphone heard, whether Bandmate understood them by itself or needed the AI, and what it did.
+
+Most problems show up there: the name wasn't heard, a word was misheard ("Congress" for "congas"), or the request needed the AI and there's no key. Talk that wasn't for Kazoo is under **Heard, not for Kazoo**.
 
 ## Things you can say
 

@@ -16,9 +16,9 @@ function kazooLogFile(): Plugin {
         req.on("data", (c) => (body += c));
         req.on("end", () => {
           try {
-            const e = JSON.parse(body) as { t: string; kind: string; text: string };
+            const e = JSON.parse(body) as { t: string; kind: string; text: string; part?: string };
             mkdirSync(dir, { recursive: true });
-            appendFileSync(new URL("kazoo.log", dir), `${new Date().toISOString()} ${String(e.kind).padEnd(7)} ${String(e.text).replace(/\s+/g, " ").slice(0, 500)}\n`);
+            appendFileSync(new URL("kazoo.log", dir), `${new Date().toISOString()} ${String(e.kind).padEnd(7)} ${`${e.part ? `[${e.part}] ` : ""}${e.text}`.replace(/\s+/g, " ").slice(0, 2500)}\n`);
           } catch {
             /* ignore a bad entry */
           }
