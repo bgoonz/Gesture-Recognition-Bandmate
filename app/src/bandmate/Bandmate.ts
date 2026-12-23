@@ -971,19 +971,24 @@ export class Bandmate {
   }
 
   handleKey(e: KeyboardEvent): boolean {
+    // Esc works wherever the keyboard focus is: it is the emergency stop.
+    if (e.key === "Escape") {
+      if (this.recording) this.cancelRecording();
+      else if (this.state.settingsOpen) this.set({ settingsOpen: false });
+      else this.panic();
+      return true;
+    }
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return false;
     const k = e.key.toLowerCase();
     if (this.recording) {
-      if (e.key === "Escape") this.cancelRecording();
-      else if (k === "s") this.skipRecordingStep();
-      else return false;
+      if (k !== "s") return false;
+      this.skipRecordingStep();
       return true;
     }
     if (e.key >= "1" && e.key <= "7") this.runIntent({ type: "SET_CHORD", degree: Number(e.key) - 1 }, `key ${e.key}`);
     else if (e.key === "0") this.runIntent({ type: "CHORD_OFF" }, "key 0");
     else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
-    else if (e.key === "Escape") this.panic();
     else if (k === "v" && !e.repeat) this.toggleListening();
     else if (k === "k") {
       if (!e.repeat) this.pressToTalk();
