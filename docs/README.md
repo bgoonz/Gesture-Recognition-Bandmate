@@ -32,6 +32,7 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | — | [Voice control architecture](voice-control-architecture.md) | How Kazoo should turn speech into changes to any control: one catalogue of controls, checked JSON commands, local rules before the AI, and which AI model to test |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
+| — | [Hosting with Music Lab](music-lab-hosting-plan.md) | Whether to join this repo with Music Lab: share an address first, keep two repos, and when and how to join them later |
 | — | [Small-model jam partner](small-model-jam-partner.md) | Can a small AI model listen to the drums and play along? Magenta RealTime 3 and others, where they could run (Mac, PC, rented GPU), and a listening test to try first |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never

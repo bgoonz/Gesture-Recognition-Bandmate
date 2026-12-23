@@ -40,8 +40,17 @@ test("layers a looping chord progression over congas in 6/8, and undoes it", asy
   await expect(caption).toContainText("Congas and chords I V vi IV now playing in 6/8", { timeout: 10_000 });
 
   // D major: every chord of the loop comes around, then the first one again.
-  const chordShown = page.locator(".chord");
-  for (const chord of ["A", "Bm", "G", "D"]) await expect(chordShown).toHaveText(chord, { timeout: 10_000 });
+  // Each chord shows for one 6/8 bar (2 s), so record every change rather than poll for it.
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { chordsSeen: string[] }).chordsSeen = []);
+    const el = document.querySelector(".chord")!;
+    const note = () => seen[seen.length - 1] !== el.textContent && seen.push(el.textContent ?? "");
+    note();
+    new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { chordsSeen: string[] }).chordsSeen.join(" ")), { timeout: 20_000 })
+    .toMatch(/D A Bm G D/);
 
   await say("Kazoo, undo");
   await expect(caption).toContainText("✓ Congas now playing in 6/8", { timeout: 10_000 });
@@ -86,7 +95,7 @@ test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ pa
   const say = await fakeSpeech(page);
   await start(page);
   await page.getByRole("button", { name: "+ New sign" }).click();
-  const row = page.locator("#signList tr").nth(2); // after Just playing and Stop
+  const row = page.locator("#signList tr").nth(2); // after the built-in "Just playing" and "Stop"
   await expect(row).toContainText("Sign 1");
 
   await say("Kazoo, sign one is called position one");
