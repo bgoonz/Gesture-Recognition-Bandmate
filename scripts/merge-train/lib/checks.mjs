@@ -22,7 +22,7 @@ const STAGES = [
     { name: "merge train tests", dir: ".", command: "node --test scripts/merge-train/test/run.test.mjs scripts/merge-train/test/land.test.mjs scripts/merge-train/test/checks.test.mjs", onlyFor: "scripts/merge-train" },
   ],
   // Playwright retries just the tests that failed, so the check as a whole needs no second go.
-  [{ name: "browser tests", dir: "app", command: "npm run e2e -- --retries=1 --timeout=90000", retriesItself: true, priority: constants.priority.PRIORITY_NORMAL }],
+  [{ name: "browser tests", dir: "app", command: "npm run e2e -- --retries=1", retriesItself: true, priority: constants.priority.PRIORITY_NORMAL }],
 ];
 
 function freePort() {
@@ -99,8 +99,8 @@ async function prepare(repo, logDir) {
 
 const isNeeded = (repo, sha, { onlyFor }) => !onlyFor || !gitOk(repo.root, "diff", "--quiet", MAIN, sha, "--", onlyFor);
 
-/** Makes the `check` function for runTrain. */
-export function createChecker(repo, say) {
+/** Makes the `check` function for runTrain. `skip` names checks to leave out. */
+export function createChecker(repo, say, skip = []) {
   const logDir = join(repo.stateDir, "logs", new Date().toISOString().replace(/[:.]/g, "-"));
   mkdirSync(logDir, { recursive: true });
 
@@ -118,7 +118,7 @@ export function createChecker(repo, say) {
     };
 
     for (const stage of STAGES) {
-      const wanted = stage.filter((c) => (names ? names.includes(c.name) : isNeeded(repo, sha, c)));
+      const wanted = stage.filter((c) => !skip.includes(c.name) && (names ? names.includes(c.name) : isNeeded(repo, sha, c)));
       const results = await Promise.all(wanted.map((c) => attempt(c)));
       const failed = [];
       for (const first of results.filter((r) => !r.ok)) {

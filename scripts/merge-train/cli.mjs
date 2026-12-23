@@ -11,6 +11,7 @@ const USAGE = `Usage: node scripts/merge-train/cli.mjs <command>
   ready [branch]    mark a branch (default: the current one) ready at its latest commit
   unready [branch]  take it off again
   run               merge the ready branches together and run the full suite once
+                    (--skip-browser-tests leaves those out, to run after landing)
   land              move local main to the combination that passed (never pushes)`;
 
 const say = (line) => console.log(line);
@@ -50,10 +51,11 @@ function status(repo) {
   }
 }
 
-async function run(repo) {
+async function run(repo, skip) {
   // Everything the train starts inherits this, so a run doesn't make the app stutter on this PC.
   setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
-  const result = await runTrain(repo, { check: createChecker(repo, say), say });
+  const result = await runTrain(repo, { check: createChecker(repo, say, skip), say });
+  if (skip.length) say(`Skipped: ${skip.join(", ")}. Run them after landing.`);
   if (result.outcome === "passed") say(`Passed: ${result.aboard.join(", ")}. Next: node scripts/merge-train/cli.mjs land`);
   if (result.outcome === "empty") say("No branch could board.");
   if (result.outcome === "main-broken") {
@@ -81,7 +83,7 @@ async function main([command, name]) {
     case "unready":
       return removeEntry(repo, branch());
     case "run":
-      return withLock(repo, () => run(repo));
+      return withLock(repo, () => run(repo, name === "--skip-browser-tests" ? ["browser tests"] : []));
     case "land":
       return withLock(repo, () => landTested(repo));
     default:

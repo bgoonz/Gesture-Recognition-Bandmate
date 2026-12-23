@@ -41,6 +41,8 @@ One agent does this at a time (a lock makes sure of it).
    nowhere near done: it can take the next train.
 2. **Run.** `run` merges the ready branches onto `main` in `.worktrees/train`, in the order they
    were marked, and tests the result. Nobody else's files or branches are touched.
+   While the app is early and breaking the live site is acceptable, `run --skip-browser-tests` lands
+   sooner: run the browser tests afterwards (`npm run e2e` in `app/`) and pass on what fails.
 3. **Land.** `land` moves local `main` to exactly what was tested. It refuses if code on
    `main` has changed since (run again; new documentation is fine), or if uncommitted work in the main folder is in the way.
 4. **Tell people.** Let the threads know what landed and what was held, and why. Delete landed
