@@ -9,7 +9,7 @@ import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
 import { BandmateMidiEngine } from "../core/midi/engine";
-import { cameraStalled } from "../core/health/stall";
+import { cameraStalled, PAGE_STALL_MS } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
@@ -118,6 +118,7 @@ export class Bandmate {
   private stopWatchingCameras: (() => void) | null = null;
   private lastVideoTime = -1;
   private lastFrameAt = 0;
+  private lastDrawAt = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly logRing = new RingLog<LogEntry>(400);
   private logTimer: ReturnType<typeof setTimeout> | undefined;
@@ -214,12 +215,14 @@ export class Bandmate {
         const part = findKept(this.keptParts(), text);
         return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
       },
-      onEvent: ({ kind, text, code }) => {
-        if (code) this.kazooLog("code", code, "not played, because of the error");
+      onEvent: (e) => {
+        const { kind, text } = e;
+        if (kind === "error" && e.code) this.kazooLog("code", e.code, "not played, because of the error");
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });
         if (kind === "assistant") {
-          this.log({ kind: "ai", text: `✦ Kazoo heard ${this.lastHeard}: ${text}` });
+          this.log({ kind: "ai", text: `✦ Kazoo heard “${e.request}”: ${text}` });
+          if (e.late) return; // the caption is about the newer request
           this.showCaption(this.lastHeard, text, 6000);
           if (this.state.voice === "thinking") this.setVoice(this.stopListening ? "listening" : "off");
         }
@@ -266,7 +269,7 @@ export class Bandmate {
     this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
     // Watchdog: a frozen camera (no new frames) counts as lost. A hidden window is not frozen.
     this.watchdog = setInterval(() => {
-      if (cameraStalled({ cameraOk: this.cameraOk, hidden: document.hidden, now: performance.now(), lastFrameAt: this.lastFrameAt })) {
+      if (cameraStalled({ cameraOk: this.cameraOk, hidden: document.hidden, now: performance.now(), lastFrameAt: this.lastFrameAt, lastDrawAt: this.lastDrawAt })) {
         this.cameraLost("The camera stopped sending pictures.");
       }
     }, 1000);
@@ -740,15 +743,13 @@ export class Bandmate {
     this.runIntent({ type: "STOP_ALL" }, "Panic");
   }
 
-  /** Let the music die away instead of ringing on while we can't see the performer. */
-  private fadeOut() {
-    this.progression.release();
-    if (this.engine.currentChord) this.engine.chordOff();
+  /** Don't leave a chord or drone ringing while we can't see the performer. Beats and loops need no hands: they carry on. */
+  private releaseHeld() {
+    if (this.engine.currentChord && !this.progression.current) this.engine.chordOff();
     if (this.droneOn) {
       this.engine.droneOff();
       this.droneOn = false;
     }
-    this.player.stopAllAtBar();
     this.renderNow();
   }
 
@@ -1398,14 +1399,17 @@ export class Bandmate {
     if (!this.cameraOk) return;
     this.cameraOk = false;
     this.info(reason);
-    this.showAlert(reason, "Fading out the chord and trying to reconnect…");
-    this.fadeOut();
+    this.showAlert(reason, "Trying to reconnect… Beats and loops carry on.");
+    this.releaseHeld();
     this.releaseKnobs();
     if (this.recording) this.finishRecording(false);
     this.retryTimer = setTimeout(() => void this.startCamera(), 1500);
   }
 
   private readonly loop = () => {
+    const now = performance.now();
+    if (now - this.lastDrawAt > PAGE_STALL_MS) this.lastFrameAt = now; // pictures may have come while the page wasn't drawn
+    this.lastDrawAt = now;
     try {
       this.frame();
     } catch (e) {
@@ -1417,7 +1421,7 @@ export class Bandmate {
   private visionFailed(e: unknown) {
     console.error(e);
     this.showAlert("Hand tracking hit an error.", `${(e as Error).message}. Restarting it…`);
-    this.fadeOut();
+    this.releaseHeld();
     this.vision.reset();
     void this.loadModel().then(() => this.set({ alert: null }));
   }

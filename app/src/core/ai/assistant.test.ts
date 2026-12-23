@@ -52,4 +52,22 @@ describe("Assistant", () => {
     const a = new Assistant({ complete: async () => ({ role: "assistant", content: "" }), hasKey: () => false, model: () => "m", execute: () => "", state: () => ({}), onEvent: () => {} });
     expect(await a.ask("something unusual")).toMatch(/OpenRouter key/);
   });
+
+  it("marks an AI reply that comes after something newer was asked, so it can't cover the newer answer", async () => {
+    let answerAI: (m: ChatMessage) => void = () => {};
+    const said: [string, boolean][] = [];
+    const a = new Assistant({
+      complete: () => new Promise((r) => (answerAI = r)),
+      hasKey: () => true,
+      model: () => "m",
+      execute: () => "kept",
+      state: () => ({}),
+      onEvent: (e) => e.kind === "assistant" && said.push([e.request, e.late]),
+    });
+    const slow = a.ask("make tilt control space");
+    await a.ask("keep this");
+    answerAI({ role: "assistant", content: "Done." });
+    await slow;
+    expect(said).toEqual([["keep this", false], ["make tilt control space", true]]);
+  });
 });

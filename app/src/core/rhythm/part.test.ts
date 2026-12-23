@@ -23,7 +23,7 @@ describe("parts", () => {
     expect(() => drums('s("gong")')).toThrow("no sound called gong");
     expect(() => drums('s("~")')).toThrow("silent");
     expect(() => drums('s("[[hh*64]*64]*64")')).toThrow("too many");
-  });
+  }, 30_000); // loads Strudel first: slow on a busy laptop
 
   it("changes over bars, and keeps triplets off the grid", () => {
     expect([0, 1].map((k) => bar(drums('s("bd <sd cp>")'), "4/4", k))).toEqual([["bd@0", "sd@8"], ["bd@0", "cp@8"]]);
