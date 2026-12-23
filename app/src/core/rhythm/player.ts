@@ -11,6 +11,9 @@ import { DRUM_SOUNDS } from "../strudel/drums";
 import { inMeter, PART_ROLE, partEvents, upgradePart, type Part, type PartKind } from "./part";
 import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
+/** A note the page was too busy to send in time still plays if it is no later than this; after that it is left out. */
+const LATE_MS = 40;
+
 export interface Step {
   s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8, 0..9 in 5/8)
   v: number; // velocity
@@ -123,6 +126,7 @@ interface Active {
 export class PatternPlayer {
   private active = new Map<string, Active>();
   private lastStep = -1;
+  private epoch = -1;
   /** Notes of a part that fall between 16ths, waiting for their time. */
   private between: { at: number; note: number; velocity: number; ch: number; ms: number }[] = [];
   private offs: { at: number; bytes: number[] }[] = [];
@@ -295,8 +299,10 @@ export class PatternPlayer {
       due.forEach((o) => this.o.out.send(o.bytes, o.at));
     }
     const step = this.step;
-    // The clock jumped (switched to or from the DAW clock, or the DAW restarted): re-base.
-    if (Math.abs(Math.ceil(step) - (this.lastStep + 1)) > 8) {
+    // The clock jumped (switched to or from the DAW clock, or the DAW restarted): re-base. A page
+    // that was only busy for a while is not a jump: everything carries on where the beat is now.
+    if (clock.epoch !== this.epoch || Math.ceil(step) < this.lastStep - 8) {
+      this.epoch = clock.epoch;
       if (this.pendingMeter) this.applyMeter(this.pendingMeter.meter, Math.ceil(step));
       for (const [id, a] of this.active) {
         if (a.stopStep !== null) this.active.delete(id);
@@ -307,7 +313,9 @@ export class PatternPlayer {
     }
     const stepMs = 60000 / clock.bpm / 4;
     const lookahead = step + LOOKAHEAD_MS / stepMs;
-    for (let s = Math.max(this.lastStep + 1, Math.ceil(step)); s <= lookahead; s++) {
+    const first = Math.max(this.lastStep + 1, Math.ceil(step - LATE_MS / stepMs));
+    if (first > this.lastStep + 1) this.o.onChange?.(); // steps were missed, and a start or stop may have been among them
+    for (let s = first; s <= lookahead; s++) {
       const at = clock.timeAt(s / 4);
       if (this.pendingMeter && s >= this.pendingMeter.step) this.applyMeter(this.pendingMeter.meter, s);
       for (const [id, a] of this.active) {
@@ -332,6 +340,12 @@ export class PatternPlayer {
   }
 
   private note(ch: number, note: number, velocity: number, at: number, ms: number) {
+    // The same note again: end the last one first, or its note-off would arrive after this note-on.
+    const again = this.offs.filter((o) => o.bytes[0] === (NOTE_OFF | ch) && o.bytes[1] === note);
+    if (again.length) {
+      this.offs = this.offs.filter((o) => !again.includes(o));
+      again.forEach((o) => this.o.out.send(o.bytes, Math.min(o.at, at)));
+    }
     this.o.out.send([NOTE_ON | ch, note, velocity], at);
     this.offs.push({ at: at + ms * 0.9, bytes: [NOTE_OFF | ch, note, 0] });
   }

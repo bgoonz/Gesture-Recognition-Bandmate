@@ -58,6 +58,29 @@ hasn't been tested on the drummer's Mac yet. Check them before relying on them.
     Rust MIDI scheduler (midir + CoreMIDI) that owns the clock and the timed sends, with the web
     UI sending "do X at bar N" commands. Electron avoids the problem entirely at a size cost.
 
+## Measured, Dec 23, 2026: why the music was choppy
+
+Measured in a test browser with a fake camera and no graphics card, so hand tracking is far slower
+than on a real laptop. Treat these as causes and proportions, not as the laptop's own numbers.
+
+| Setup | Hi-hats missed in 15 s |
+|---|---|
+| Before: hand tracking on the page | 6 of 17 |
+| Before: hand tracking off | 0 of 45 |
+| Before: page stuck 100 ms, three times a second, no tracking | 10 of 45 |
+| Now: same stuck page | 0 of 46 |
+| Now: hand tracking on the page | 3 of 46, and 10 notes up to 40 ms late |
+| Trial: hand tracking in a worker | 0 of 45, none late |
+
+- **Notes were dropped.** They were sent 60 ms ahead, and any that came due while the page was
+  busy for longer were skipped. They now go out 150 ms ahead, notes up to 40 ms late still play, and
+  patterns carry on after a long stall instead of going quiet until the next bar.
+- **The browser synth was heavy.** The audio thread used about 68% of a core with drums and chords,
+  28% in silence, mostly from drum synthesizers that never switch off. Each drum sound is now
+  recorded once at the start: 48% playing, 7% in silence. The sound buffer is 40 ms instead of 10 ms.
+- **Next: item 4 above, the vision worker.** The trial worked with MediaPipe 1.5.0 in a module worker,
+  using `FilesetResolver.forVisionTasks(path, true)`; without `true` it fails with "ModuleFactory not set".
+
 ## Latency budget: where the time actually goes
 
 Before optimizing, it helps to see which parts matter. Rough numbers for one sign (unverified

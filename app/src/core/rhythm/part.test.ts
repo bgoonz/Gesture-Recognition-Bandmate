@@ -45,7 +45,7 @@ describe("parts", () => {
     expect(kit.name).toBe("drums (kick, snare)");
     expect(bar(kit, "4/4").sort()).toEqual(["bd@0", "bd@10", "bd@8", "sd@12", "sd@4"]);
     expect(bar(inMeter(kit, "3/4"), "3/4").sort()).toEqual(["bd@0", "sd@4", "sd@8"]);
-  });
+  }, 30_000); // hundreds of patterns: slow on a busy laptop
 
   it("parts saved in the old format still play", () => {
     const old = { id: "o", name: "old", kind: "bass" as const, meter: "4/4" as const, bars: 2, request: "", notes: [{ bar: 1, step: 1, length: 2, velocity: 90, tone: 1 }, { bar: 2, step: 5, length: 1, velocity: 90, tone: 5 }] };
@@ -74,7 +74,7 @@ describe("parts", () => {
     run(2500);
     p.startPart(bass());
     expect(p.isOn("bassGroove")).toBe(false);
-    run(5900);
+    run(5840);
     degree = 1;
     run(7900);
     const on = (from: number, to: number) => sent.filter((x) => x.b[0] === 0x94 && x.at >= from && x.at < to).map((x) => x.b[1]);

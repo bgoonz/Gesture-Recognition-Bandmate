@@ -6,8 +6,11 @@ import type { BarGrid } from "../music/meter";
 import type { Clock, Quantize } from "../clock/clock";
 import { now as perfNow } from "../clock/clock";
 
-/** How far ahead of its time a musical event is sent (with a timestamp). */
-export const LOOKAHEAD_MS = 60;
+/**
+ * How far ahead of its time a musical event is sent (with a timestamp). It has to be longer than
+ * the page is ever kept busy (hand tracking, drawing), or notes are missed and the music is choppy.
+ */
+export const LOOKAHEAD_MS = 150;
 /** Panic is sent again this long after, once everything already queued with a timestamp has played. */
 export const PANIC_REPEAT_MS = LOOKAHEAD_MS + 10;
 
