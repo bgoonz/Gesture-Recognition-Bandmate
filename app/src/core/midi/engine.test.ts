@@ -64,4 +64,18 @@ describe("chords by name and tones", () => {
     e.droneNote(2);
     expect(e.held.drone).toEqual([38, 50]);
   });
+
+  it("gives the bass and arpeggio a scale for a chord by name, and for one in a loop", () => {
+    const e = new BandmateMidiEngine();
+    e.quantize = "none";
+    e.setKey("D", "major");
+    e.setNamedChord(11, "minor");
+    expect([0, 2, 4, 7].map((n) => e.scaleAbove(n))).toEqual([0, 3, 7, 12]);
+    e.playChordAt({ root: 7, quality: "major" }, 0);
+    expect(e.currentChord?.name).toBe("G");
+    expect(e.scaleAbove(2)).toBe(4);
+    e.playChordAt({ degree: 1 }, 0);
+    expect(e.currentChord?.name).toBe("Em");
+    expect(e.scaleAbove(2)).toBe(3);
+  });
 });

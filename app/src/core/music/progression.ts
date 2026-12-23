@@ -2,17 +2,15 @@
 import { BarLines, type BarSource } from "../scheduler/barLines";
 import type { Mode } from "./theory";
 
-export interface ProgressionStep {
-  /** Scale degree, 0 = I … 6 = VII. */
-  degree: number;
-  bars: number;
-}
+/** A chord in a loop: a scale degree (0 = I … 6 = VII) that follows the key, or a chord by name that stays the same. */
+export type LoopChord = { degree: number } | { root: number; quality: Mode };
+export type ProgressionStep = LoopChord & { bars: number };
 export type Progression = readonly ProgressionStep[];
 
 export const MAX_STEPS = 32;
 export const MAX_BARS_PER_CHORD = 8;
 
-const oneBarEach = (...degrees: number[]): Progression => degrees.map((d) => ({ degree: d - 1, bars: 1 }));
+const oneBarEach = (...degrees: number[]): ProgressionStep[] => degrees.map((d) => ({ degree: d - 1, bars: 1 }));
 const BLUES: Progression = [
   { degree: 0, bars: 4 }, { degree: 3, bars: 2 }, { degree: 0, bars: 2 },
   { degree: 4, bars: 1 }, { degree: 3, bars: 1 }, { degree: 0, bars: 2 },
@@ -28,6 +26,9 @@ export const NAMED_PROGRESSIONS = {
 } as const satisfies Record<string, Record<Mode, Progression>>;
 export type ProgressionName = keyof typeof NAMED_PROGRESSIONS;
 export const PROGRESSION_NAMES = Object.keys(NAMED_PROGRESSIONS) as ProgressionName[];
+
+const sameChord = (a: LoopChord, b: LoopChord) =>
+  "degree" in a ? "degree" in b && a.degree === b.degree : "root" in b && a.root === b.root && a.quality === b.quality;
 
 export const sameProgression = (a: Progression | null, b: Progression | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -64,7 +65,7 @@ export class ProgressionPlayer {
   constructor(
     private readonly o: BarSource & {
       /** Sound a chord (null = chords off); `at` is the time to stamp it with. */
-      play: (degree: number | null, at: number) => void;
+      play: (chord: LoopChord | null, at: number) => void;
       onChange?: () => void;
     },
   ) {
@@ -82,10 +83,10 @@ export class ProgressionPlayer {
   }
 
   /** The chord that comes on the next bar line, or null if none changes there. */
-  get upcoming(): number | null {
+  get upcoming(): LoopChord | null {
     if (!this.steps || this.pending || this.barsLeft > 1) return null;
-    const next = this.steps[(this.index + 1) % this.steps.length].degree;
-    return next === this.steps[this.index].degree ? null : next;
+    const next = this.steps[(this.index + 1) % this.steps.length];
+    return sameChord(next, this.steps[this.index]) ? null : next;
   }
 
   /** Start (or replace the one playing) on the next bar. */
@@ -126,9 +127,9 @@ export class ProgressionPlayer {
   }
 
   /** Put another chord in the slot that is playing. */
-  replaceCurrent(degree: number) {
+  replaceCurrent(chord: LoopChord) {
     if (this.queued || !this.steps) return;
-    this.edit(this.steps.map((s, i) => (i === this.index ? { ...s, degree } : s)));
+    this.edit(this.steps.map((s, i) => (i === this.index ? { ...chord, bars: s.bars } : s)));
   }
 
   private edit(p: Progression) {
@@ -163,7 +164,7 @@ export class ProgressionPlayer {
     } else this.index = (this.index + 1) % this.steps!.length;
     const step = this.steps![this.index];
     this.barsLeft = step.bars;
-    this.o.play(step.degree, at);
+    this.o.play(step, at);
     this.o.onChange?.();
     return true;
   }

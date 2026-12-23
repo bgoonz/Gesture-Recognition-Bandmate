@@ -27,4 +27,8 @@ describe("sign action menus", () => {
     expect(namedChord(11, "minor")).toMatchObject({ name: "Bm", pitchClasses: [11, 2, 6] });
     expect(namedChord(7, "major", { sevenths: true })).toMatchObject({ name: "Gmaj7", pitchClasses: [7, 11, 2, 6] });
   });
+
+  it("writes out a loop that mixes the key's chords and chords by name", () => {
+    expect(describeIntent({ type: "PROGRESSION_TOGGLE", progression: [{ degree: 0, bars: 2 }, { root: 7, quality: "major", bars: 1 }, { root: 11, quality: "minor", bars: 1 }] })).toBe("chord loop on/off: I×2 G Bm");
+  });
 });
