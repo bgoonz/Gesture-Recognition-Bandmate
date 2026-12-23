@@ -1,11 +1,11 @@
 // The runtime that ties core logic to the browser: camera → hands → signs → intents → MIDI.
 // It owns everything real-time (frame loop, clocks, MIDI) outside React, and publishes what
 // the UI needs to the store. Components call its methods; nothing else writes the store.
-import { Assistant } from "../core/ai/assistant";
+import { Assistant, newRun } from "../core/ai/assistant";
 import { ANSWER_MS, Conversation } from "../core/ai/conversation";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
-import { barCount, describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId, type RhythmIntent, type StopIntent } from "../core/intents/intents";
+import { barCount, describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, type Intent, type RhythmIntent, type StopIntent } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
@@ -17,12 +17,12 @@ import { BarTimer } from "../core/scheduler/barLines";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, type ChordSigns, type Settings } from "../core/settings";
 import { sanitizeSettings } from "../core/controls/sanitize";
-import { putBack, type Undoable } from "../core/controls/undo";
+import { putBack } from "../core/controls/undo";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
 import { ClosestHand } from "../core/signs/hands";
-import { fixSigns, undoFix, type SignProblem } from "../core/signs/tuning";
+import { fixSigns, shownFix, undoFix, type SignProblem } from "../core/signs/tuning";
 import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { ModifierRecordingSession, modifierSteps, movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
 import type { MotionFired } from "../core/signs/motion/spotter";
@@ -54,6 +54,7 @@ import { silencedBy, spared, type Playing } from "./playing";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
 import { MotionSigns } from "./motionSigns";
+import { sameMusic, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
@@ -80,8 +81,7 @@ export class Bandmate {
   /** After Kazoo changes a rhythm or the meter: say so once it's actually playing. */
   private confirmPending = false;
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
-  private undoStack: Snapshot[] = [];
-  private undid = false;
+  private undoStack: UndoEntry[] = [];
   /** The last thing Kazoo added, for "put that on sign two". */
   lastAdded: Intent | null = null;
   /** The words of the latest request. */
@@ -429,17 +429,20 @@ export class Bandmate {
   }
 
   /** A "Fix a problem" button: one step stricter or more relaxed, with undo. */
-  fixSigns(problem: SignProblem) {
+  fixSigns(problem: SignProblem): string {
     const signFix = fixSigns(problem, this.settings, this.state.signFix, this.restSign().name);
     this.updateSettings(signFix.now);
     this.set({ signFix });
+    return signFix.text;
   }
 
-  undoSignFix() {
-    if (!this.state.signFix) return;
-    const signFix = undoFix(this.state.signFix);
+  undoSignFix(): string {
+    const last = shownFix(this.state.signFix, this.settings);
+    if (!last?.undo.length) return "there is no sign fix to take back";
+    const signFix = undoFix(last);
     this.updateSettings(signFix.now);
     this.set({ signFix });
+    return signFix.text;
   }
 
   // ================= MIDI ports and the DAW clock =================
@@ -611,6 +614,16 @@ export class Bandmate {
     this.showCaption(stop, `Paused. Make the ${stop} sign again to carry on.`, 4000);
   }
 
+  /** The Stop sign by voice: pause what is playing, or carry on with it. */
+  pause(on: boolean): string {
+    if (on && this.paused) return "already paused: say “carry on”";
+    if (on && !this.playing()) return "nothing is playing";
+    if (!on && !this.paused) return "nothing is paused";
+    this.runIntent({ type: "PAUSE" }, "Kazoo");
+    if (on) return "paused: say “carry on” to carry on";
+    return this.settings.quant === "none" ? "carrying on" : "carrying on from the next bar";
+  }
+
   runIntent(intent: Intent, source: string) {
     if (intent.type === "NONE") return;
     if (isStop(intent)) this.comingBack = null;
@@ -776,6 +789,11 @@ export class Bandmate {
 
   keptParts(): Part[] {
     return this.state.keptParts;
+  }
+
+  /** A kept part by its id, or by its name. */
+  keptPart({ id, name }: { id?: unknown; name?: unknown }): Part | undefined {
+    return this.keptParts().find((p) => p.id === id) ?? this.keptParts().find((p) => p.name.toLowerCase() === String(name).toLowerCase());
   }
 
   private setKeptParts(keptParts: Part[]) {
@@ -1210,6 +1228,15 @@ export class Bandmate {
     this.set({ mode });
   }
 
+  showSettings(settingsOpen: boolean) {
+    this.set({ settingsOpen });
+  }
+
+  /** Whether actions show between the notes in the MIDI log. */
+  showActions(showIntents: boolean) {
+    this.set({ showIntents });
+  }
+
   handleKey(e: KeyboardEvent): boolean {
     // Esc works wherever the keyboard focus is: it is the emergency stop.
     if (e.key === "Escape") {
@@ -1277,62 +1304,83 @@ export class Bandmate {
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
-    const signs = this.signs.map(({ id, name, aliases, intent }) => ({ id, name, aliases, intent }));
-    const settings: Undoable[] = [];
-    void this.assistant.ask(text, { source, changes: settings }).then(() => {
-      if (this.undid) {
-        this.undid = false; // an undo is not itself undoable
-        return;
-      }
-      // Only signs this command changed, so undo never reverts an edit made by hand since.
-      const changed = signs.filter((b) => this.signs.some((s) => s.id === b.id && (s.name !== b.name || !sameIntent(s.intent, b.intent))));
-      if (settings.length || changed.length || !sameMusic(before, this.snapshot())) this.undoStack = [...this.undoStack, { ...before, settings, signs: changed }].slice(-20);
+    const run = newRun(source);
+    void this.assistant.ask(text, run).then(() => {
+      if (run.did.includes("undo")) return; // an undo is not itself undoable
+      const change = undoFor(before, this.snapshot(), run);
+      if (change) this.undoStack = [...this.undoStack, change].slice(-20);
     });
   }
 
   private snapshot(): Snapshot {
+    const { mode, settingsOpen, showIntents, activeId } = this.state;
     return {
-      settings: [],
-      macros: [...this.macroVals],
-      chord: this.progression.current ? null : this.engine.chord, // a progression moves the chord by itself
-      progression: this.progression.current,
-      drone: this.droneOn,
-      rhythms: this.player.list(),
-      parts: this.player.parts(),
-      signs: [],
+      music: {
+        macros: [...this.macroVals],
+        chord: this.progression.current ? null : this.engine.chord, // a progression moves the chord by itself
+        progression: this.progression.current,
+        drone: this.droneOn,
+        rhythms: this.player.list(),
+        parts: this.player.parts(),
+      },
+      signs: this.signs.map(({ id, name, aliases, intent, modifiers }) => ({ id, name, aliases, intent, modifiers })),
+      view: { mode, settingsOpen, showIntents },
+      signSet: activeId,
+      kept: this.keptParts().map((p) => p.id),
     };
   }
 
-  /** Put back what the last Kazoo command changed. Called by Kazoo's "undo" tool. */
+  /** Put back what the last Kazoo command changed, and only that. Called by Kazoo's "undo" action. */
   undoKazoo(): string {
-    const s = this.undoStack.pop();
-    if (!s) return "nothing to undo";
-    this.undid = true;
+    const u = this.undoStack.pop();
+    if (!u) return "nothing to undo";
     const said: string[] = [];
-    if (s.settings.length) {
-      const { patch, reply } = putBack(s.settings, this.settings);
+    if (u.settings.length) {
+      const { patch, reply } = putBack(u.settings, this.settings);
       this.updateSettings(patch);
       said.push(reply);
     }
-    const musicChanged = !sameMusic(s, this.snapshot());
-    s.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
-    if (s.progression) {
-      if (!sameProgression(s.progression, this.progression.current)) this.playProgression(s.progression, "Kazoo undo");
-    } else if (this.progression.current && s.chord === null) this.stopProgression("Kazoo undo");
-    else if (this.progression.current || !sameHeld(s.chord, this.engine.chord)) this.runIntent(chordIntent(s.chord), "Kazoo undo");
-    if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
-    for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
-    if (JSON.stringify(s.parts) !== JSON.stringify(this.player.parts())) {
+    if (u.planned === "silence") said.push(this.arranger.undoSilence());
+    if (u.planned === "ramp") this.arranger.stopRamp();
+    if (u.music && this.restoreMusic(u.music)) said.push("the music is back the way it was");
+    if (u.signSet && this.state.activeId === u.signSet.new && this.vocabularies().some((v) => v.id === u.signSet!.old)) {
+      this.useVocabulary(u.signSet.old);
+      said.push(`using the ${this.vocabulary.name} signs again`);
+    }
+    if (u.signs.length) {
+      this.commitSigns(this.signs.map((x) => ({ ...x, ...u.signs.find((b) => b.id === x.id) })));
+      said.push(...u.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`));
+    }
+    for (const part of this.keptParts().filter((p) => u.kept.includes(p.id))) {
+      this.forgetPart(part.id);
+      said.push(`"${part.name}" is no longer kept`);
+    }
+    if (u.view) {
+      this.setMode(u.view.mode);
+      this.set({ settingsOpen: u.view.settingsOpen, showIntents: u.view.showIntents });
+      said.push("the screen is back the way it was");
+    }
+    said.push(...u.final.map((why) => `I can't undo that: ${why}`));
+    if (u.music || u.settings.some((x) => x.control === "time_signature")) this.expectConfirmation();
+    return said.filter(Boolean).join("; ") || "nothing to undo";
+  }
+
+  /** True if anything was different. */
+  private restoreMusic(m: Music): boolean {
+    const changed = !sameMusic(m, this.snapshot().music);
+    this.paused = null;
+    m.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
+    if (m.progression) {
+      if (!sameProgression(m.progression, this.progression.current)) this.playProgression(m.progression, "Kazoo undo");
+    } else if (this.progression.current && m.chord === null) this.stopProgression("Kazoo undo");
+    else if (this.progression.current || !sameHeld(m.chord, this.engine.chord)) this.runIntent(chordIntent(m.chord), "Kazoo undo");
+    if (m.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
+    for (const id of PATTERN_IDS) if (m.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
+    if (JSON.stringify(m.parts) !== JSON.stringify(this.player.parts())) {
       this.player.stopParts();
-      s.parts.forEach((p) => this.player.startPart(p));
+      m.parts.forEach((p) => this.player.startPart(p));
     }
-    if (s.signs.length) {
-      this.commitSigns(this.signs.map((x) => ({ ...x, ...s.signs.find((b) => b.id === x.id) })));
-      said.push(...s.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`));
-    }
-    if (musicChanged) said.push("the music is back the way it was");
-    if (musicChanged || s.settings.some((x) => x.control === "time_signature")) this.expectConfirmation();
-    return said.join("; ");
+    return changed;
   }
 
   /**
@@ -1764,24 +1812,5 @@ export class Bandmate {
   }
 }
 
-interface Snapshot {
-  /** The controls the command changed. */
-  settings: Undoable[];
-  macros: number[];
-  chord: HeldChord | null;
-  progression: Progression | null;
-  drone: boolean;
-  rhythms: PatternId[];
-  parts: Part[];
-  /** Signs the command renamed or reassigned, as they were. */
-  signs: Pick<Sign, "id" | "name" | "aliases" | "intent">[];
-}
-
 const sameHeld = (a: HeldChord | null, b: HeldChord | null) => sameChord(a, b) && a?.change === b?.change;
 const chordIntent = (c: HeldChord | null): Intent => (c === null ? { type: "CHORD_OFF" } : "degree" in c ? { type: "SET_CHORD", ...c } : { type: "PLAY_CHORD", ...c });
-
-/** The same music and knobs; settings and signs are kept track of one by one. */
-const sameMusic = (a: Snapshot, b: Snapshot) => {
-  const music = (s: Snapshot) => JSON.stringify({ ...s, settings: [], signs: [] });
-  return music(a) === music(b);
-};

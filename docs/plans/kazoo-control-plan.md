@@ -61,9 +61,9 @@ The answer comes from the list, never from the AI's opinion. The AI may only mat
 
 | Voice | Controls |
 |---|---|
-| Always | Tempo, key, time signature, when changes land, 7th chords, metronome, signs fire, hold time, motion limit, what raising and tilting control, knob sensitivity, chord signs during a loop, knobs and ramps, chords, loops, drone, rhythms, drums, written parts, drop out / come back / fade, scenes, kept parts (play, keep), "signs fire while I drum" and "my signs get missed", tap tempo, panic, listening off, undo, status, help, Train / Play, open and close Settings, show or clear a log |
+| Always | Tempo, key, time signature, when changes land, 7th chords, metronome, signs fire, hold time, motion limit, what raising and tilting control, knob sensitivity, chord signs during a loop, knobs and ramps, chords, loops, drone, rhythms, drums, written parts, drop out / come back / fade, scenes, kept parts (play, keep), "signs fire while I drum" and "my signs get missed", panic, listening off, undo, status, help, Train / Play, open and close Settings, show or clear a log |
 | Train only | Sound comes from (This computer / Logic), AI model, speech on this computer, switch sign set, rename a sign, change what a sign plays |
-| Never | AI key, the separate MIDI output, clock and mute controls (use "Sound comes from"), deleting anything (signs, sets, kept parts, Clear all), loading and saving files, starting the camera, recording a sign |
+| Never | AI key, the separate MIDI output, clock and mute controls (use "Sound comes from"), deleting anything (signs, sets, kept parts, Clear all), loading and saving files, starting the camera, recording a sign, tap tempo (say "set a tempo" instead: a spoken tap is never on the beat) |
 
 "Train only" exists because one misheard word on those could silence a show. Recording and editing signs by voice wait for the sign redesign in "Add movements that modify signs"; sign controls go through one small adapter so that redesign can replace it.
 
@@ -77,6 +77,7 @@ Also added: a "pause" and "carry on" action matching the Stop sign, so "stop" by
 - It is told the last few commands, including local ones.
 - Its arguments are checked against the list. Invalid JSON, unknown words and empty arguments are refused, not run.
 - It can always ask or decline; that text is shown as is.
+- All of its calls are checked before the first one runs: a request happens completely or not at all.
 
 ## 6. Known faults this fixes
 
@@ -84,7 +85,7 @@ Questions that act; "turn the metronome down" turning it on; unknown on/off word
 
 ## 7. Stages
 
-Each stage is one or more small commits on branch `kazoo-controls` (worktree `.worktrees/kazoo-controls`), with its tests, and ends with a three-line "try this" list for Bryan.
+Each stage is one or more small commits on branch `kazoo-controls` (stages 1 and 2) or `kazoo-actions` (stages 3 and 4), in the worktree `.worktrees/kazoo-controls`, with its tests, and ends with a three-line "try this" list for Bryan.
 
 1. **List and gate for settings and the top bar.** Screen, saved values and AI tools read it. Nothing looks different.
 2. **Generated local rules and questions**, including "can you", help by area, follow-ups and the two-controls question.

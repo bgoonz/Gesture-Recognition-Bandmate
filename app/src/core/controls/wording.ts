@@ -42,6 +42,6 @@ export function choices(c: Control): string {
 
 export const cannot = (why: string) => `I can't do that: ${why}.`;
 export const notByVoice = (c: Control) => cannot(c.where);
-export const onlyInTrain = (c: Control) => `I can't do that while you play. Go to Train first, or do it by hand: ${c.where}.`;
+export const onlyInTrain = (c: { where: string }) => `I can't do that while you play. Go to Train first, or do it by hand: ${c.where}.`;
 export const notAValue = (c: Control) => `I can't do that. ${choices(c)}.`;
 export const unknownControl = (id: string) => cannot(`there is no setting called ${id}`);

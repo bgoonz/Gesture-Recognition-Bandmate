@@ -1,16 +1,17 @@
 // Works out what a sentence means before any AI is asked: a question gets an answer, a request
 // becomes tool calls, "a bit more" is about the last thing changed, and a name that fits two
 // controls gets a question back. What it doesn't fully understand goes to the AI as a whole.
+import { ACTIONS, findAction } from "../controls/actions";
+import { actionBlocked, checkCalls, type Call } from "../controls/calls";
 import { control } from "../controls/catalogue";
-import { plan } from "../controls/gate";
 import { sentence } from "../controls/phrases";
-import { answer, byHand, howToChange, isQuestion } from "../controls/questions";
+import { answer, byHand, howToChange, howToDo, isQuestion } from "../controls/questions";
 import type { Touched } from "../controls/touched";
-import { toCommands } from "../controls/tools";
 import type { Command, ControlContext, Source } from "../controls/types";
 import { cannot } from "../controls/wording";
-import { tidy, unwrap, withoutOpening } from "../controls/words";
+import { bare, tidy, unwrap, withoutOpening } from "../controls/words";
 import type { Sign } from "../signs/types";
+import { findAppAction } from "./actionWords";
 import { repair } from "./repair";
 import { controlCalls, localRoute } from "./router";
 import type { ToolCall } from "./tools";
@@ -24,10 +25,12 @@ export const ANSWER_MS = 8000;
 const FOLLOW_UP_MS = 60_000;
 
 const NOT = /\b(?:don t|dont|do not|does not|doesn t|not|never(?! mind))\b/;
-const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it|kill everything)$/;
+const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it|kill everything|stop (?:all )?(?:the |all the )?(?:music|sound)|stop playing)$/;
 const WHAT_WAS_THAT = /^(?:what was that|what did you (?:just )?(?:do|say|change)|say that again|what just happened|pardon)$/;
 const AGAIN = /^(?:again|do (?:it|that) again|once more|one more time|same again)$/;
 const PUT_BACK = /^(?:put it back|put that back|change it back|set it back)$/;
+/** A part that has to be written: "write a sparse riff". */
+const WRITTEN = /^(?:write|compose|give me|play|make|create)\b.*\b(?:bass ?line|riff|melody|part|beat|groove)$/;
 const ONLY_TELLS = new Set(["status"]);
 
 interface Deps {
@@ -66,10 +69,12 @@ export class Conversation {
     this.which = null; // answered, or something else was asked
     const meaning = chosen ? calls([chosen]) : this.meaning(t, raw);
     if (meaning.kind !== "calls") return meaning;
-    // All or none: one control that can't be changed stops the whole sentence, music included.
-    const { ok, reply } = plan(meaning.calls.flatMap((c) => toCommands(c.name, c.args) ?? []), source, this.d.context);
+    const { ok, reply } = this.check(meaning.calls, source);
     return ok ? meaning : say(reply);
   }
+
+  /** All or none: one thing that can't be done stops the whole request. */
+  check = (calls: readonly Call[], source: Source) => checkCalls(calls, source, this.d.context);
 
   private meaning(t: string, raw: string): Meaning {
     const { request, asksIfItCan } = unwrap(t);
@@ -89,12 +94,19 @@ export class Conversation {
     if (last && AGAIN.test(request)) return calls([last.command]);
     if (last?.source === "screen" && PUT_BACK.test(request)) return calls([{ do: "set", control: last.command.control, value: last.old }]);
 
+    const own = findAppAction(request);
+    if (own) return { kind: "calls", calls: [own] };
+    const about = ACTIONS.find((a) => a.asks?.test(bare(request)));
+    if (about) return say(howToDo(about, this.d.context, asksIfItCan));
+
     const said = sentence(request, it) ?? sentence(repair(request), it);
     if (said && "how" in said) return say(howToChange(said.how, this.d.context, asksIfItCan));
     if (said && "which" in said) return this.ask(said.which);
     if (said) return calls(said.commands);
     const routed = localRoute(raw, this.d.signs()) ?? localRoute(request, this.d.signs()) ?? this.d.recall?.(raw);
-    return routed ? { kind: "calls", calls: routed } : { kind: "ai" };
+    if (routed) return { kind: "calls", calls: routed };
+    const cantWrite = WRITTEN.test(request) ? actionBlocked(findAction("play_part")!, this.d.context) : null;
+    return cantWrite ? say(cantWrite) : { kind: "ai" };
   }
 
   /** A question about something other than a control: say what is playing, but never act on it. */

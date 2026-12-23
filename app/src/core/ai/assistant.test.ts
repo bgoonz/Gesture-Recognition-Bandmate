@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { Assistant, type ChatMessage } from "./assistant";
+import { describe, expect, it, vi } from "vitest";
+import { Assistant, type AssistantEvent, type ChatMessage, type Complete } from "./assistant";
 import { asTools, fakeTalk } from "./fakeTalk";
 import { localRoute } from "./router";
 
@@ -20,26 +20,86 @@ describe("localRoute", () => {
 });
 
 describe("Assistant", () => {
-  it("runs the AI's tool calls, then replies", async () => {
-    const replies: ChatMessage[] = [
-      { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "change_setting", arguments: '{"setting":"tilt_knob","value":"Space"}' } }] },
-      { role: "assistant", content: "Tilt now controls Space." },
-    ];
+  const toolCall = (name: string, args: string) => ({ id: "1", type: "function" as const, function: { name, arguments: args } });
+  const calling = (...tool_calls: ReturnType<typeof toolCall>[]): ChatMessage => ({ role: "assistant", content: null, tool_calls });
+
+  /** An assistant whose AI is `complete`, and what it did and reported. */
+  function withAI(complete: Complete) {
     const ran: string[] = [];
+    const events: AssistantEvent[] = [];
     const a = new Assistant({
-      complete: async () => replies.shift()!,
-      conversation: fakeTalk().conversation, hasKey: () => true,
-      model: () => "m",
-      execute: (n, args) => {
-        ran.push(`${n}:${JSON.stringify(args)}`);
-        return "ok";
+      complete, conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", state: () => ({}), onEvent: (e) => events.push(e), wait: async () => {},
+      execute: (name, args, run) => {
+        ran.push(`${name}:${JSON.stringify(args)} by ${run.source}`);
+        return `did ${name}`;
       },
-      state: () => ({}),
-      onEvent: () => {},
-      wait: async () => {},
     });
-    expect(await a.ask("have tilt do the space thing")).toBe("Tilt now controls Space.");
-    expect(ran).toEqual(['change_setting:{"setting":"tilt_knob","value":"Space"}']);
+    return { a, ran, events };
+  }
+
+  it("asks the AI once, does what it says and words the reply itself", async () => {
+    let asked = 0;
+    const { a, ran } = withAI(async () => (asked++, { ...calling(toolCall("change_setting", '{"setting":"tilt_knob","value":"Space"}'), toolCall("drone", '{"on":true}')), content: "All done!" }));
+    expect(await a.ask("have tilt do the space thing")).toBe("did change_setting; did drone");
+    expect(ran).toEqual(['change_setting:{"setting":"tilt_knob","value":"Space"} by ai', 'drone:{"on":true} by ai']);
+    expect(asked).toBe(1);
+  });
+
+  it("shows a question or refusal of the AI in its own words", async () => {
+    const { a, ran } = withAI(async () => ({ role: "assistant", content: " Which chords? " }));
+    expect(await a.ask("something unusual")).toBe("Which chords?");
+    expect(ran).toEqual([]);
+  });
+
+  it("says it didn't get that when the AI says nothing", async () => {
+    expect(await withAI(async () => ({ role: "assistant", content: "" })).a.ask("something unusual")).toBe("Didn't get that.");
+  });
+
+  it("gives up after 2.5 seconds, and ignores an answer that comes later", async () => {
+    vi.useFakeTimers();
+    try {
+      let answerAI: (m: ChatMessage) => void = () => {};
+      let signal: AbortSignal | undefined;
+      const { a, ran } = withAI((req) => ((signal = req.signal), new Promise((r) => (answerAI = r))));
+      let reply = "";
+      const asked = a.ask("something unusual").then((r) => (reply = r));
+      await vi.advanceTimersByTimeAsync(2499);
+      expect(reply).toBe("");
+      await vi.advanceTimersByTimeAsync(1);
+      await asked;
+      expect(reply).toBe("Didn't get that.");
+      expect(signal?.aborted).toBe(true);
+      answerAI(calling(toolCall("drone", '{"on":true}')));
+      await vi.runAllTimersAsync();
+      expect(ran).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops the AI's answer when something newer was asked meanwhile", async () => {
+    let answerAI: (m: ChatMessage) => void = () => {};
+    const { a, ran } = withAI(() => new Promise((r) => (answerAI = r)));
+    const slow = a.ask("something unusual");
+    await a.ask("keep this");
+    answerAI(calling(toolCall("drone", '{"on":true}')));
+    await slow;
+    expect(ran.map((r) => r.split(":")[0])).toEqual(["keep_part"]);
+  });
+
+  it("a stop cancels the request at once", async () => {
+    const { a, ran } = withAI(({ signal }) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))));
+    const slow = a.ask("something unusual");
+    await Promise.resolve();
+    a.cancel();
+    expect(await slow).toBe("Cancelled.");
+    expect(ran).toEqual([]);
+  });
+
+  it("does nothing at all when one of the calls is wrong", async () => {
+    const { a, ran } = withAI(async () => calling(toolCall("drone", '{"on":true}'), toolCall("launch_scene", '{"scene":12}')));
+    expect(await a.ask("something unusual")).toBe("I can't do that: scene goes from 1 to 8.");
+    expect(ran).toEqual([]);
   });
 
   it("asks instead of guessing when the sentence breaks off", async () => {
@@ -96,8 +156,6 @@ describe("Assistant", () => {
     expect(await a.ask("use the jazz signs")).toBe("I can't do that: no sign set called jazz; you have Main.");
   });
 
-  const toolCall = (name: string, args: string): ChatMessage => ({ role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name, arguments: args } }] });
-
   it.each([
     ["broken JSON", "drop_out", '{"bars": '],
     ["something other than an object", "drop_out", "[4]"],
@@ -107,28 +165,14 @@ describe("Assistant", () => {
     ["no value", "change_setting", '{"setting":"metronome"}'],
     ["none of its choices", "set_tempo", "{}"],
   ])("refuses a call with %s", async (_, name, args) => {
-    const ran: string[] = [];
-    const told: (string | null)[] = [];
-    const replies = [toolCall(name, args), { role: "assistant", content: "That didn't work." } as ChatMessage];
-    const a = new Assistant({
-      complete: async ({ messages }) => (told.push(messages.at(-1)!.content), replies.shift()!),
-      conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", state: () => ({}), onEvent: () => {}, wait: async () => {},
-      execute: (n) => (ran.push(n), "ok"),
-    });
-    await a.ask("something unusual");
+    const { a, ran } = withAI(async () => calling(toolCall(name, args)));
+    expect(await a.ask("something unusual")).toMatch(/^I can't do that: /);
     expect(ran).toEqual([]);
-    expect(told[1]).toMatch(/^error: .*nothing was done$/);
   });
 
   it("runs a call that needs no arguments", async () => {
-    const ran: string[] = [];
-    const replies = [toolCall("come_back", ""), { role: "assistant", content: "Back in." } as ChatMessage];
-    const a = new Assistant({
-      complete: async () => replies.shift()!,
-      conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", state: () => ({}), onEvent: () => {}, wait: async () => {},
-      execute: (n, _, run) => (ran.push(`${n} by ${run.source}`), "ok"),
-    });
+    const { a, ran } = withAI(async () => calling(toolCall("come_back", "")));
     await a.ask("something unusual");
-    expect(ran).toEqual(["come_back by ai"]);
+    expect(ran).toEqual(["come_back:{} by ai"]);
   });
 });

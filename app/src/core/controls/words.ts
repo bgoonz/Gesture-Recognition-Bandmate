@@ -10,9 +10,15 @@ const ASKING = "(?:can|could|would|will) you|(?:can|could|may) (?:i|we)(?: (?:ha
 const LEAD = new RegExp(`^(?:(?:${OPENING}|${ASKING}) )+`);
 const TAIL = /(?: (?:please|for me|thanks|thank you|okay|ok|will you|would you|can you|could you))+$/;
 
+/** "How about turning on…" asks for the same as "turn on…". */
+const DOING: Record<string, string> = {
+  turning: "turn", switching: "switch", putting: "put", setting: "set", playing: "play", bringing: "bring", stopping: "stop", starting: "start", adding: "add", making: "make", changing: "change",
+  going: "go", dropping: "drop", killing: "kill", taking: "take", giving: "give", muting: "mute", pausing: "pause", opening: "open", closing: "close", clearing: "clear", fading: "fade", building: "build",
+};
+
 /** The request without its politeness, and whether it asked if Kazoo can. */
 export function unwrap(t: string): { request: string; asksIfItCan: boolean } {
-  return { request: t.replace(TAIL, "").replace(LEAD, "").trim(), asksIfItCan: new RegExp(`^(?:(?:${OPENING}) )*(?:(?:can|could) (?:you|i|we)|are you able|is it possible|would it be possible|do you think you) `).test(t) };
+  return { request: t.replace(TAIL, "").replace(LEAD, "").replace(/^\w+ing\b/, (w) => DOING[w] ?? w).trim(), asksIfItCan: new RegExp(`^(?:(?:${OPENING}) )*(?:(?:can|could) (?:you|i|we)|are you able|is it possible|would it be possible|do you think you) `).test(t) };
 }
 /** "How about…" and "is it possible to…" start like questions, but ask for something. */
 export const isRequest = (t: string) => new RegExp(`^(?:${ASKING}) `).test(t);

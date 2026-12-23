@@ -189,7 +189,6 @@ export const CONTROLS: readonly Control[] = [
   ], {
     id: "ai_model", label: "AI model", says: ["ai model", "model"], section: "exact numbers", voice: "train", where: EXACT,
     help: "The AI that works out requests in your own wording.",
-    clean: undefined, // a model chosen in an earlier version stays
   }),
   choice("midiOut", [{ value: "", label: "nothing", says: ["nothing"] }], {
     id: "midi_output", label: "Send MIDI to", says: ["send midi to", "midi output", "midi out"], section: "sound, one by one", voice: "never", where: BY_SOUND_SOURCE,

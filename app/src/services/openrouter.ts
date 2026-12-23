@@ -8,12 +8,15 @@ export const AI_KEY_STORAGE = "bandmate.openrouterKey"; // same key as the earli
 export const getAiKey = () => localStorage.getItem(AI_KEY_STORAGE) ?? "";
 export const setAiKey = (key: string) => (key ? localStorage.setItem(AI_KEY_STORAGE, key) : localStorage.removeItem(AI_KEY_STORAGE));
 
+/** Thinking first would take longer than a player can wait. Models that can't switch it off get the least of it. */
+const EFFORT: Record<string, "none" | "low"> = { "anthropic/claude-haiku-5.5": "none" };
+
 export const openRouterComplete: Complete = async ({ model, messages, tools, signal }) => {
   const res = await fetch(URL, {
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${getAiKey()}`, "Content-Type": "application/json", "X-Title": "Bandmate" },
-    body: JSON.stringify({ model, messages, tools, max_tokens: 2500, temperature: 0.2 }),
+    body: JSON.stringify({ model, messages, tools, max_tokens: 2500, temperature: 0.2, reasoning: { effort: EFFORT[model] ?? "low" } }),
   });
   if (!res.ok) {
     const body = await res.text();

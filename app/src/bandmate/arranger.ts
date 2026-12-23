@@ -107,6 +107,19 @@ export class Arranger {
     this.ramp = { knob, from: this.app.macroVals[knob], to, start: performance.now(), ms: (beats * 60000) / this.app.clock.bpm, done };
   }
 
+  /** Take back a drop out or fade: call it off, or bring back what it silenced. */
+  undoSilence(): string {
+    if (this.saved) return this.comeBack();
+    const planned = !!this.pending || !!this.ramp;
+    this.clear();
+    return planned ? "called off" : "";
+  }
+
+  /** Leave a knob where a ramp has brought it. */
+  stopRamp() {
+    this.ramp = null;
+  }
+
   /** Panic: forget everything planned. */
   clear() {
     this.timer.clear();

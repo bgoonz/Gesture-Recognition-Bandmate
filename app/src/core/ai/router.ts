@@ -7,6 +7,7 @@ import { tidy, unwrap } from "../controls/words";
 import { TONICS } from "../music/theory";
 import { kindIn } from "../rhythm/part";
 import type { Sign } from "../signs/types";
+import { findAppAction } from "./actionWords";
 import { findDrums } from "./drumWords";
 import { patternIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
@@ -83,7 +84,10 @@ function routeParts(t: string): ToolCall[] | null {
 }
 
 function routeMeter(t: string): ToolCall[] | null {
-  const said = clause(unwrap(tidy(t)).request); // first: "tempo 128" is not 12/8
+  const { request } = unwrap(tidy(t));
+  const own = findAppAction(request);
+  if (own) return [own];
+  const said = clause(request); // before time signatures: "tempo 128" is not 12/8
   if (said) return "commands" in said ? controlCalls(said.commands) : null;
   const meter = METER_WORDS.find(([re]) => re.test(t));
   if (meter) {
@@ -97,7 +101,7 @@ function routeMeter(t: string): ToolCall[] | null {
 }
 
 /** Just the built-in rhythm; any other word ("a funky bass line") describes a part to write or recall. */
-const isPlain = (t: string) => onlyFiller(t.replace(/\b(?:cong\w*|shakers?|bass|arp\w*|groove|line|rhythm|pattern|again|back|up|for|let me hear|hear|got|get)\b/g, " "));
+const isPlain = (t: string) => onlyFiller(t.replace(/\b(?:cong\w*|shakers?|bass|arp\w*|groove|line|rhythm|pattern|again|back|up|for|let me hear|hear|got|get|turn)\b/g, " "));
 
 /** Whole phrases that mean one thing. */
 const PHRASES: [RegExp, ToolCall[]][] = [
@@ -169,7 +173,7 @@ function routeWords(t: string): ToolCall[] | null {
   const pat = patternIn(t);
   if (pat) {
     if (pat !== "all" && /\b(?:everything|all)(?: \w+)? (?:but|except)\b|\b(?:just|only) the\b/.test(t)) return one("rhythms_only", { pattern: pat });
-    if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
+    if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out|off)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
     if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on)\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
     return null;
   }
@@ -181,8 +185,8 @@ function routeWords(t: string): ToolCall[] | null {
   const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
   if (chord) return one("set_chord", { degree: DEGREE[chord[1]] });
   if (/\bchords? off\b|\bstop the chord\b/.test(t)) return one("chord_off");
-  const drone = t.match(/\bdrone (on|off)\b/) ?? t.match(/\b(start|stop|add|play|bring in|lose|drop) (?:the |a )?drone\b/);
-  if (drone) return one("drone", { on: !["off", "stop", "lose", "drop"].includes(drone[1]) });
+  const drone = t.match(/\bdrone (on|off)\b/) ?? t.match(/\b(start|stop|add|play|bring in|lose|drop|(?:turn|switch) (?:on|off)) (?:the |a )?drone\b/);
+  if (drone) return one("drone", { on: !/off|stop|lose|drop/.test(drone[1]) });
   const scene = t.match(/\bscene (\d|one|two|three|four|five|six|seven|eight)\b/);
   if (scene) return one("launch_scene", { scene: number(scene[1]) });
 

@@ -1,17 +1,19 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
 import type { Run } from "../core/ai/assistant";
-import type { SignAction } from "../core/ai/tools";
-import { settingValues, toCommands } from "../core/controls/tools";
+import { toCommands } from "../core/controls/actions";
+import { control } from "../core/controls/catalogue";
+import { settingValues } from "../core/controls/tools";
 import type { Command } from "../core/controls/types";
 import { record } from "../core/controls/undo";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
-import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
+import { pickProgression } from "../core/music/progression";
 import { ROMAN } from "../core/music/theory";
-import { findSign } from "../core/signs/names";
 import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
 import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
-import { newId, REST_ID, type Sign } from "../core/signs/types";
+import type { SignProblem } from "../core/signs/tuning";
+import { newId, REST_ID } from "../core/signs/types";
 import type { Bandmate } from "./Bandmate";
+import { isSignAction, namedOrGiven, runSignAction, signProblem } from "./signActions";
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -37,21 +39,6 @@ function barCount(v: unknown): number | undefined {
   return n;
 }
 
-/** The progression in a tool's arguments, or null when they don't say. */
-function namedOrGiven(app: Bandmate, a: Record<string, unknown>): Progression | null {
-  if (a.chords !== undefined) return parseProgression(a.chords);
-  if (a.name === undefined) return null;
-  if (!PROGRESSION_NAMES.includes(a.name as ProgressionName)) throw new Error(`no progression named ${a.name}`);
-  return NAMED_PROGRESSIONS[a.name as ProgressionName][app.settings.mode];
-}
-
-function signNamed(app: Bandmate, name: unknown): Sign {
-  const sign = findSign(app.signs, String(name));
-  if (sign) return sign;
-  const names = app.signs.filter((s) => s.id !== REST_ID).map((s) => s.name);
-  throw new Error(names.length ? `no sign called ${name}; you have ${names.join(", ")}` : "no signs yet: teach one in Train first");
-}
-
 /** What a tool call adds, as something a sign can do: for "put that on sign two". */
 function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Intent | null {
   switch (name) {
@@ -72,39 +59,6 @@ function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Inten
   }
 }
 
-function signIntent(app: Bandmate, a: Record<string, unknown>): Intent {
-  const whole = (v: unknown, max: number, what: string) => {
-    const n = Number(v);
-    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`say which ${what}, 1 to ${max}`);
-    return n;
-  };
-  switch (a.action as SignAction) {
-    case "last_change":
-      if (!app.lastAdded) throw new Error("I haven't added anything yet to put on a sign");
-      return app.lastAdded;
-    case "chord": return { type: "SET_CHORD", degree: whole(a.degree, 7, "chord") - 1 };
-    case "chord_off": return { type: "CHORD_OFF" };
-    case "drone": return { type: "DRONE_TOGGLE" };
-    case "stop_rhythms": return { type: "RHYTHM_STOP" };
-    case "scene": return { type: "SET_SCENE", scene: whole(a.scene, 8, "scene") };
-    case "stop_all": return { type: "STOP_ALL" };
-    case "nothing": return { type: "NONE" };
-    case "rhythm": {
-      // Just "the rhythm" means the one that's playing.
-      const playing = app.player.list();
-      const pattern = (a.pattern ?? (playing.length === 1 ? playing[0] : undefined)) as PatternId;
-      if (!PATTERN_IDS.includes(pattern)) throw new Error("say which rhythm: shaker, congas, bass or arpeggio");
-      return { type: "RHYTHM_TOGGLE", pattern };
-    }
-    case "progression": {
-      const p = namedOrGiven(app, a) ?? app.progression.current;
-      if (!p) throw new Error("say which chords, for example one four five");
-      return { type: "PROGRESSION_TOGGLE", progression: p };
-    }
-  }
-  throw new Error(`a sign can't do ${a.action}`);
-}
-
 /** Commands to controls go through the gate, whichever tool they came from. */
 function runControls(app: Bandmate, commands: Command[], { source, changes }: Run): string {
   const before = app.settings;
@@ -117,11 +71,27 @@ function runControls(app: Bandmate, commands: Command[], { source, changes }: Ru
 export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
   const commands = toCommands(name, a);
   if (commands) return runControls(app, commands, run);
-  const result = runTool(app, name, a);
+  const result = isSignAction(name) ? runSignAction(app, name, a) : runTool(app, name, a, run);
   if (name !== "status" && name !== "help") app.controls.touched = null; // "again" and "a bit more" are no longer about a setting
   app.lastAdded = addedBy(app, name, a) ?? app.lastAdded;
   return result;
 }
+
+/** Why a tool can't do this now, or null: what only the app knows, checked before anything in the request runs. */
+export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, later: boolean): string | null {
+  if (isSignAction(name)) return signProblem(app, name, a, later);
+  if (name === "play_kept_part" && !app.keptPart(a)) return `no kept part called ${a.name}`;
+  if (name === "play_part") {
+    try {
+      newPart(app, a);
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+  return null;
+}
+
+const newPart = (app: Bandmate, a: Record<string, unknown>) => parsePart(a, { id: newId("part"), meter: app.settings.meter, request: app.request });
 
 const instruments = (v: unknown): Instrument[] => {
   const list = Array.isArray(v) ? v : [];
@@ -145,10 +115,21 @@ function stopDrums(app: Bandmate) {
   app.player.stop("congas");
 }
 
-function runTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
+/** Record which controls something else changed, so that undo can put them back. */
+function recording(app: Bandmate, { changes }: Run, ids: string[], change: () => string): string {
+  const before = app.settings;
+  const reply = change();
+  const value = (id: string, settings: Bandmate["settings"]) => control(id).get({ settings });
+  record(changes, ids.map((id) => ({ control: id, old: value(id, before), new: value(id, app.settings) })).filter((c) => c.old !== c.new), before);
+  return reply;
+}
+
+const SIGN_TUNING = ["sign_sensitivity", "hold_ms"];
+
+function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
   switch (name) {
     case "play_part": {
-      const part = parsePart(a, { id: newId("part"), meter: app.settings.meter, request: app.request });
+      const part = newPart(app, a);
       app.playPart(part, "Kazoo");
       app.expectConfirmation();
       return `${part.name} from the next bar`;
@@ -174,7 +155,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return "drums stop at the next bar";
     }
     case "play_kept_part": {
-      const part = app.keptParts().find((p) => p.id === a.id || p.name.toLowerCase() === String(a.name).toLowerCase());
+      const part = app.keptPart(a);
       if (!part) throw new Error(`no kept part called ${a.name}`);
       app.playPart(part, "Kazoo");
       app.expectConfirmation();
@@ -209,14 +190,6 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       if (!app.progression.current) return "no chord loop is playing";
       app.progression.removeLast();
       return `chords ${app.describeProgression(app.progression.current)}`;
-    case "use_vocabulary": {
-      const wanted = String(a.name).toLowerCase();
-      const all = app.vocabularies();
-      const v = all.find((x) => x.name.toLowerCase() === wanted) ?? all.find((x) => x.name.toLowerCase().includes(wanted));
-      if (!v) throw new Error(`no sign set called ${a.name}; you have ${all.map((x) => x.name).join(", ")}`);
-      app.useVocabulary(v.id);
-      return `using the ${v.name} signs`;
-    }
     case "status":
       return app.nowPlaying();
     case "help":
@@ -277,19 +250,26 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     }
     case "launch_scene":
       app.runIntent({ type: "SET_SCENE", scene: Math.round(num(a.scene)) }, "Kazoo");
-      return `scene ${a.scene}${app.dawConnected ? "" : " (only does something with a DAW connected)"}`;
-    case "rename_sign": {
-      const sign = signNamed(app, a.sign);
-      const spoken = String(a.name ?? "").trim();
-      app.renameSign(sign.id, spoken.charAt(0).toUpperCase() + spoken.slice(1));
-      return `${sign.name} is now called ${signNamed(app, spoken).name}`;
-    }
-    case "assign_sign": {
-      const sign = signNamed(app, a.sign);
-      const intent = signIntent(app, a);
-      app.updateSign(sign.id, { intent });
-      return `${sign.name}: ${describeIntent(intent)} (was ${describeIntent(sign.intent)})`;
-    }
+      return `scene ${a.scene}`;
+    case "pause":
+      return app.pause(bool(a.on));
+    case "fix_signs":
+      return recording(app, run, SIGN_TUNING, () => app.fixSigns(a.problem as SignProblem));
+    case "undo_sign_fix":
+      return recording(app, run, SIGN_TUNING, () => app.undoSignFix());
+    case "set_mode":
+      app.setMode(a.mode === "play" ? "play" : "train");
+      return a.mode === "play" ? "now in Play" : "now in Train";
+    case "settings_panel":
+      app.showSettings(bool(a.open));
+      return a.open ? "Settings is open" : "Settings is closed";
+    case "show_actions":
+      app.showActions(bool(a.on));
+      return a.on ? "actions show in the MIDI log" : "actions are hidden from the MIDI log";
+    case "clear_log":
+      if (a.log === "midi") app.clearLog();
+      else app.clearKazooLog();
+      return a.log === "midi" ? "MIDI log cleared" : "Kazoo log cleared";
     case "undo":
       return app.undoKazoo();
     case "stop_all":

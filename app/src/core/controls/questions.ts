@@ -1,4 +1,6 @@
 // Questions about the controls. They are answered from the control list and never change anything.
+import { ACTIONS, BY_HAND, type Action } from "./actions";
+import { actionBlocked } from "./calls";
 import { control, CONTROLS } from "./catalogue";
 import { findName, optionFor } from "./phrases";
 import type { Control, ControlContext, Value } from "./types";
@@ -41,20 +43,30 @@ export function howToChange(id: string, ctx: ControlContext, asked: boolean): st
   return blocked(c, ctx, asked) ?? (asked ? `Yes. ${say}` : `${fact(c, c.get(ctx))}. ${say}`);
 }
 
-const AREAS = {
-  music: () => `Music: ${quoted(["bring in the congas", "play a one four five", "drop out for four bars"])}`,
-  settings: () => `Settings: ${quoted(["tempo 120", "metronome on", "seventh chords off"])}`,
-  signs: () => `Signs: ${quoted(["put that on sign one", "sign one is called verse"])}`,
-  app: () => `The app: ${quoted(["what's playing", "undo", "stop listening"])}`,
-};
+/** "Can you change the drums?", or "change the drums" without saying how. Nothing is done. */
+export function howToDo(a: Action, ctx: ControlContext, asked: boolean): string {
+  return actionBlocked(a, ctx, asked) ?? `${asked ? "Yes. " : ""}Say ${quoted(a.examples.slice(0, 2))}.`;
+}
 
-export const whatICanDo = () => `${Object.values(AREAS).map((x) => x()).join(". ")}. For one thing, ask “what can you do with tempo?”`;
+/** A few of each, for "what can you do?". */
+const AREAS: { area: Action["area"]; name: string; heard: RegExp; some: string[] }[] = [
+  { area: "music", name: "Music", heard: /^(?:music|sounds?)$/, some: ["bring in the congas", "play a one four five", "drop out for four bars"] },
+  { area: "settings", name: "Settings", heard: /^(?:settings?|controls)$/, some: ["tempo 120", "metronome on", "seventh chords off"] },
+  { area: "signs", name: "Signs", heard: /^(?:signs?|hand signs?|gestures?)$/, some: ["put that on sign one", "sign one is called verse"] },
+  { area: "app", name: "The app", heard: /^(?:app|bandmate|program)$/, some: ["go to Play", "pause", "what's playing", "undo"] },
+];
 
+export const whatICanDo = () => `${AREAS.map((x) => `${x.name}: ${quoted(x.some)}`).join(". ")}. For one thing, ask “what can you do with tempo?”`;
+
+/** Everything in one area, or what one action takes: "the drums". */
 function aboutArea(words: string): string | null {
-  if (/^(?:music|drums|rhythms?|chords|sounds?)$/.test(words)) return `${AREAS.music()}.`;
-  if (/^(?:settings?|controls)$/.test(words)) return `By voice: ${CONTROLS.filter((c) => c.voice !== "never").map((c) => c.label).join(", ")}.`;
-  if (/^(?:signs?|hand signs?|gestures?)$/.test(words)) return `${AREAS.signs()}.`;
-  return /^(?:app|bandmate|program)$/.test(words) ? `${AREAS.app()}.` : null;
+  const x = AREAS.find((y) => y.heard.test(words));
+  if (!x) {
+    const a = ACTIONS.find((y) => y.asks?.test(`change ${words}`));
+    return a ? `Say ${quoted(a.examples)}.` : null;
+  }
+  const controls = x.area === "settings" ? `By voice: ${CONTROLS.filter((c) => c.voice !== "never").map((c) => c.label).join(", ")}. ` : "";
+  return `${controls}${x.name}: ${quoted(ACTIONS.filter((a) => a.area === x.area).map((a) => a.examples[0]))}.`;
 }
 
 const HELP = /^(?:what (?:else )?can you do|what do you do|what can i (?:say|do|ask)|help|help me)$/;
@@ -110,12 +122,5 @@ function ends(c: Extract<Control, { kind: "number" }>, word: string): string {
   return choices(c);
 }
 
-/** Things that are only done by hand, for someone who asks for them. */
-const BY_HAND: [RegExp, string][] = [
-  [/\b(?:delete|remove|clear|erase|forget)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?)\b/, "deleting is only done by hand, in Train"],
-  [/\b(?:record|teach|train|learn)\b.*\bsigns?\b/, "a sign is recorded by hand, with its Record button in Train"],
-  [/\b(?:save|load|open|export|import)\b.*\bfiles?\b/, "files are saved and loaded by hand, in Train"],
-  [/\b(?:start|open|turn on|switch on)\b.*\bcamera\b/, "press “Start camera + sound” at the top"],
-  [/\b(?:ai|api|open ?router) key\b/, "type the AI key in Settings yourself"],
-];
-export const byHand = (t: string): string | null => BY_HAND.find(([re]) => re.test(t))?.[1] ?? null;
+/** Where to do something that is only done by hand, for someone who asks for it. */
+export const byHand = (t: string): string | null => BY_HAND.find((x) => x.hears.test(t))?.where ?? null;
