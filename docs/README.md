@@ -31,6 +31,7 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Musical communication in sign](asl-music-communication.md) | How Deaf musicians and signing ensembles communicate music (ASL, Soundpainting, Rhythm with Signs, band signals), and what Bandmate can borrow |
 | — | [Kazoo voice plan](kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | — | [Hosting plan](hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
+| — | [Small-model jam partner](small-model-jam-partner.md) | Can a small AI model listen to the drums and play along? Magenta RealTime 3 and others, where they could run (Mac, PC, rented GPU), and a listening test to try first |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never
 makes sound itself, a DAW/VST host does". Docs 04 and 07 suggest starting with an in-browser
