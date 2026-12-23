@@ -218,7 +218,11 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .menu-grid select { width: 100%; color: var(--muted); }
 .menu-grid label.chosen, .chord-pair.chosen label { color: var(--accent); }
 .chord-pair { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 6px; }
-.chord-pair label:first-child select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.chord-pair label:last-child select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
+.chord-pair .diatonic-box { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text); margin-bottom: 2px; }
+.chord-pair .diatonic-box .hint { font-size: 11px; }
+.chord-pair.diatonic { grid-template-columns: 1fr; }
+.chord-pair.diatonic label:nth-child(2) select { border-radius: 6px; }
+.chord-pair:not(.diatonic) label:nth-child(2) select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 .menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
