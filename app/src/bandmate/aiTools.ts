@@ -1,15 +1,17 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
-import { describeChange, isOn as bool, knobIndex, settingPatch, settingValues, type SettingName } from "../core/ai/settingWords";
+import type { Run } from "../core/ai/assistant";
 import type { SignAction } from "../core/ai/tools";
+import { settingValues, toCommands } from "../core/controls/tools";
+import type { Command } from "../core/controls/types";
+import { record } from "../core/controls/undo";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
-import { ROMAN, TONICS, type Mode } from "../core/music/theory";
-import { isMeter, METERS } from "../core/music/meter";
+import { ROMAN } from "../core/music/theory";
+import { METERS } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
 import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
 import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
 import { newId, REST_ID, type Sign } from "../core/signs/types";
-import type { ChordSigns } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
 const num = (v: unknown) => {
@@ -17,6 +19,17 @@ const num = (v: unknown) => {
   if (!Number.isFinite(n)) throw new Error(`"${v}" is not a number`);
   return n;
 };
+function bool(v: unknown): boolean {
+  if (typeof v !== "boolean") throw new Error("say on or off");
+  return v;
+}
+
+function knobIndex(v: unknown): number {
+  const i = KNOBS.findIndex((k) => k.toLowerCase() === String(v).toLowerCase());
+  if (i < 0) throw new Error(`say which knob: ${KNOBS.join(", ")}`);
+  return i;
+}
+
 /** A number of bars from a tool's arguments, or undefined when it isn't given. */
 function barCount(v: unknown): number | undefined {
   if (v === undefined) return undefined;
@@ -93,7 +106,19 @@ function signIntent(app: Bandmate, a: Record<string, unknown>): Intent {
   throw new Error(`a sign can't do ${a.action}`);
 }
 
-export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
+/** Commands to controls go through the gate, whichever tool they came from. */
+function runControls(app: Bandmate, commands: Command[], { source, changes }: Run): string {
+  const before = app.settings;
+  const done = app.controls.run(commands, source);
+  record(changes, done.changes, before);
+  if (done.changes.some((c) => c.control === "time_signature")) app.expectConfirmation();
+  return done.reply;
+}
+
+export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
+  if (name === "set_meter" && a.meter === undefined) return `Which one? Say for example "change it to 6/8". I know ${METERS.join(", ")}`;
+  const commands = toCommands(name, a);
+  if (commands) return runControls(app, commands, run);
   const result = runTool(app, name, a);
   app.lastAdded = addedBy(app, name, a) ?? app.lastAdded;
   return result;
@@ -158,9 +183,9 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     }
     case "stop_part":
       if (a.kind === "drums") stopDrums(app);
-      else app.player.stopParts(a.kind as PartKind | undefined);
+      else app.player.stopParts(a.kind === "all" ? undefined : (a.kind as PartKind | undefined));
       app.expectConfirmation();
-      return `${a.kind ?? "everything I wrote"} stops at the next bar`;
+      return `${!a.kind || a.kind === "all" ? "everything I wrote" : a.kind} stops at the next bar`;
     case "keep_part":
       return app.keepPart();
     case "rhythms_only": {
@@ -171,7 +196,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return `just the ${PATTERN_LABELS[id].toLowerCase()} from the next bar`;
     }
     case "drop_out":
-      return app.arranger.dropOut(barCount(a.bars));
+      return app.arranger.dropOut(a.bars === 0 ? undefined : barCount(a.bars));
     case "come_back":
       app.expectConfirmation();
       return app.arranger.comeBack();
@@ -179,11 +204,8 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return app.arranger.fadeOut(barCount(a.bars) ?? 4);
     case "ramp_knob": {
       const k = knobIndex(a.knob);
-      if (k < 0) throw new Error("say which knob");
       return app.arranger.rampKnob(k, Math.max(0, Math.min(127, num(a.value))), barCount(a.bars) ?? 4);
     }
-    case "chord_signs":
-      return app.setChordSigns(a.do as ChordSigns);
     case "remove_last_chord":
       if (!app.progression.current) return "no chord loop is playing";
       app.progression.removeLast();
@@ -200,15 +222,6 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return app.nowPlaying();
     case "help":
       return `Try: ${app.suggestions().slice(0, 4).map((x) => `"${x}"`).join(", ")}`;
-    case "stop_listening":
-      app.updateSettings({ kazoo: false });
-      return "not listening any more; press V to turn me back on";
-    case "transpose": {
-      const i = (TONICS as readonly string[]).indexOf(app.settings.tonic);
-      const tonic = TONICS[(((i + Math.round(num(a.semitones))) % 12) + 12) % 12];
-      app.updateSettings({ tonic });
-      return `key ${tonic} ${app.settings.mode}`;
-    }
     case "set_chord": {
       const degree = Math.round(num(a.degree)) - 1;
       if (degree < 0 || degree > 6) throw new Error("degree must be 1 to 7");
@@ -260,29 +273,12 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     }
     case "set_knob": {
       const k = knobIndex(a.knob);
-      if (k < 0) throw new Error("say which knob");
       app.setMacro(k, a.percent !== undefined ? (num(a.percent) / 100) * 127 : app.macroVals[k] + num(a.change ?? 0));
       return `${KNOBS[k]} ${Math.round((app.macroVals[k] / 127) * 100)}%`;
     }
     case "launch_scene":
       app.runIntent({ type: "SET_SCENE", scene: Math.round(num(a.scene)) }, "Kazoo");
       return `scene ${a.scene}${app.dawConnected ? "" : " (only does something with a DAW connected)"}`;
-    case "set_key": {
-      if (!(TONICS as readonly string[]).includes(String(a.tonic))) throw new Error(`unknown key ${a.tonic}`);
-      app.updateSettings({ tonic: String(a.tonic), mode: (a.mode ?? app.settings.mode) as Mode });
-      return `key ${app.settings.tonic} ${app.settings.mode}`;
-    }
-    case "set_meter": {
-      if (a.meter === undefined) return `Which one? Say for example "change it to 6/8". I know ${METERS.join(", ")}`;
-      if (!isMeter(a.meter)) throw new Error(`time signature must be one of ${METERS.join(", ")}`);
-      if (a.meter === app.settings.meter) return `already in ${a.meter}`;
-      app.updateSettings({ meter: a.meter });
-      app.expectConfirmation();
-      return `${a.meter} from the next bar`;
-    }
-    case "set_tempo":
-      app.updateSettings({ bpm: Math.round(a.bpm !== undefined ? num(a.bpm) : app.settings.bpm * num(a.times ?? 1) + num(a.change ?? 0)) });
-      return `tempo ${app.settings.bpm}${app.clock.following ? " (the DAW's clock is in charge while it plays)" : ""}`;
     case "rename_sign": {
       const sign = signNamed(app, a.sign);
       const spoken = String(a.name ?? "").trim();
@@ -300,13 +296,6 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
     case "stop_all":
       app.runIntent({ type: "STOP_ALL" }, "Kazoo");
       return "stopped everything";
-    case "change_setting": {
-      const patch = settingPatch(String(a.setting), a.value);
-      if (typeof patch === "string") return patch;
-      const before = app.settings;
-      app.updateSettings(patch);
-      return describeChange(a.setting as SettingName, before, app.settings);
-    }
   }
   throw new Error(`unknown tool ${name}`);
 }

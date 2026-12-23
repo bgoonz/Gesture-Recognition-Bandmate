@@ -14,7 +14,9 @@ import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
 import { BarTimer } from "../core/scheduler/barLines";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
-import { SETTINGS_KEY, sanitizeSettings, type ChordSigns, type Settings } from "../core/settings";
+import { SETTINGS_KEY, type ChordSigns, type Settings } from "../core/settings";
+import { sanitizeSettings } from "../core/controls/sanitize";
+import { putBack, type Undoable } from "../core/controls/undo";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
@@ -49,6 +51,7 @@ import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/s
 import { Arranger } from "./arranger";
 import { silencedBy, spared, type Playing } from "./playing";
 import { executeTool, aiState } from "./aiTools";
+import { Controls } from "./controls";
 import { MotionSigns } from "./motionSigns";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -100,6 +103,7 @@ export class Bandmate {
   private readonly vision: VisionService = new WorkerHandTracker();
   readonly tapTempo = new TapTempo();
   readonly assistant: Assistant;
+  readonly controls = new Controls(this);
 
   macroVals = [64, 64, 50, 40];
   droneOn = false;
@@ -228,7 +232,7 @@ export class Bandmate {
       complete: openRouterComplete,
       hasKey: () => !!getAiKey(),
       model: () => this.settings.aiModel,
-      execute: (name, args) => executeTool(this, name, args),
+      execute: (name, args, run) => executeTool(this, name, args, run),
       state: () => aiState(this),
       signs: () => this.signs,
       recall: (text) => {
@@ -399,13 +403,14 @@ export class Bandmate {
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
     if (prev && prev.localSpeech !== s.localSpeech) this.restartListening();
     else if (prev && (prev.kazoo !== s.kazoo || prev.micAsked !== s.micAsked)) this.syncListening();
+    if (s.chordSigns !== "add") this.loopFromNextChord = false;
     this.set({ settings: s });
     this.renderNow();
   }
 
   tap() {
     const bpm = this.tapTempo.tap();
-    if (bpm) this.updateSettings({ bpm });
+    if (bpm) this.controls.set("tempo", bpm);
   }
 
   setAiKey(key: string) {
@@ -439,11 +444,15 @@ export class Bandmate {
   async soundFromLogic(port?: string) {
     if (!this.midi.access) await this.setupMidi(); // before Start, the ports aren't known yet
     if (!this.midi.access) return this.set({ soundProblem: { kind: "blocked" } });
-    const connected = this.midi.outputs().map((p) => p.name).filter((n) => this.midi.output(n));
-    const found = logicPort(connected, port ?? this.settings.midiOut);
+    const found = logicPort(this.connectedOutputs(), port ?? this.settings.midiOut);
     if (found.kind !== "found") return this.set({ soundProblem: found });
     this.set({ soundProblem: null });
     this.updateSettings(fromLogic(found.name));
+  }
+
+  /** The names of the MIDI outputs that are plugged in. */
+  connectedOutputs(): string[] {
+    return this.midi.outputs().map((p) => p.name).filter((n) => this.midi.output(n));
   }
 
   private async setupMidi() {
@@ -798,11 +807,9 @@ export class Bandmate {
     return true;
   }
 
-  setChordSigns(how: ChordSigns): string {
+  setChordSigns(how: ChordSigns) {
     this.updateSettings({ chordSigns: how });
     this.loopFromNextChord = how === "add" && !this.progression.current;
-    if (how === "add") return this.progression.current ? "each chord you sign joins the loop" : "sign your chords: each one joins the loop";
-    return how === "swap" ? "a chord you sign replaces the one playing" : "chord signs take over from the loop again";
   }
 
   /** One line on what is sounding. */
@@ -1253,27 +1260,29 @@ export class Bandmate {
 
   // ================= Kazoo =================
 
-  ask(text: string) {
+  /** `source`: a sentence that was typed, or one that was heard. */
+  ask(text: string, source: "typed" | "voice" = "typed") {
     this.request = text;
     this.kazooLog("command", text);
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
     const before = this.snapshot();
     const signs = this.signs.map(({ id, name, aliases, intent }) => ({ id, name, aliases, intent }));
-    void this.assistant.ask(text).then(() => {
+    const settings: Undoable[] = [];
+    void this.assistant.ask(text, { source, changes: settings }).then(() => {
       if (this.undid) {
         this.undid = false; // an undo is not itself undoable
         return;
       }
       // Only signs this command changed, so undo never reverts an edit made by hand since.
       const changed = signs.filter((b) => this.signs.some((s) => s.id === b.id && (s.name !== b.name || !sameIntent(s.intent, b.intent))));
-      if (changed.length || !sameSnapshot(before, this.snapshot())) this.undoStack = [...this.undoStack, { ...before, signs: changed }].slice(-20);
+      if (settings.length || changed.length || !sameMusic(before, this.snapshot())) this.undoStack = [...this.undoStack, { ...before, settings, signs: changed }].slice(-20);
     });
   }
 
   private snapshot(): Snapshot {
     return {
-      settings: { ...this.settings },
+      settings: [],
       macros: [...this.macroVals],
       chord: this.progression.current ? null : this.engine.chord, // a progression moves the chord by itself
       progression: this.progression.current,
@@ -1289,11 +1298,13 @@ export class Bandmate {
     const s = this.undoStack.pop();
     if (!s) return "nothing to undo";
     this.undid = true;
-    // Only what Kazoo may change; the MIDI ports, the clock input and listening stay as they are.
-    const keep = { midiOut: this.settings.midiOut, clockIn: this.settings.clockIn, kazoo: this.settings.kazoo };
-    // Muting goes with the MIDI output: undone alone, every note would play twice.
-    const { mute } = s.settings.midiOut === this.settings.midiOut ? s.settings : this.settings;
-    this.updateSettings({ ...s.settings, ...keep, mute });
+    const said: string[] = [];
+    if (s.settings.length) {
+      const { patch, reply } = putBack(s.settings, this.settings);
+      this.updateSettings(patch);
+      said.push(reply);
+    }
+    const musicChanged = !sameMusic(s, this.snapshot());
     s.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
     if (s.progression) {
       if (!sameProgression(s.progression, this.progression.current)) this.playProgression(s.progression, "Kazoo undo");
@@ -1307,10 +1318,11 @@ export class Bandmate {
     }
     if (s.signs.length) {
       this.commitSigns(this.signs.map((x) => ({ ...x, ...s.signs.find((b) => b.id === x.id) })));
-      if (sameSnapshot({ ...s, signs: [] }, this.snapshot())) return s.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`).join("; ");
+      said.push(...s.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`));
     }
-    this.expectConfirmation();
-    return "put back the way it was";
+    if (musicChanged) said.push("the music is back the way it was");
+    if (musicChanged || s.settings.some((x) => x.control === "time_signature")) this.expectConfirmation();
+    return said.join("; ");
   }
 
   /**
@@ -1486,7 +1498,7 @@ export class Bandmate {
 
   private runSpoken(command: string) {
     this.setVoice("thinking", command);
-    this.ask(command);
+    this.ask(command, "voice");
   }
 
   /** Half a command was heard: if nothing follows, go with that. While K is held, letting go ends it. */
@@ -1504,8 +1516,7 @@ export class Bandmate {
   }
 
   toggleListening() {
-    const listening = this.settings.kazoo && this.settings.micAsked;
-    this.updateSettings({ kazoo: !listening, micAsked: true });
+    this.controls.run([{ do: "toggle", control: "kazoo_listening" }], "screen");
   }
 
   // ================= camera + hand tracking, with recovery =================
@@ -1744,7 +1755,8 @@ export class Bandmate {
 }
 
 interface Snapshot {
-  settings: Settings;
+  /** The controls the command changed. */
+  settings: Undoable[];
   macros: number[];
   chord: HeldChord | null;
   progression: Progression | null;
@@ -1758,4 +1770,8 @@ interface Snapshot {
 const sameHeld = (a: HeldChord | null, b: HeldChord | null) => sameChord(a, b) && a?.change === b?.change;
 const chordIntent = (c: HeldChord | null): Intent => (c === null ? { type: "CHORD_OFF" } : "degree" in c ? { type: "SET_CHORD", ...c } : { type: "PLAY_CHORD", ...c });
 
-const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
+/** The same music and knobs; settings and signs are kept track of one by one. */
+const sameMusic = (a: Snapshot, b: Snapshot) => {
+  const music = (s: Snapshot) => JSON.stringify({ ...s, settings: [], signs: [] });
+  return music(a) === music(b);
+};

@@ -70,4 +70,40 @@ describe("Assistant", () => {
     await slow;
     expect(said).toEqual([["keep this", false], ["make tilt control space", true]]);
   });
+
+  const toolCall = (name: string, args: string): ChatMessage => ({ role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name, arguments: args } }] });
+
+  it.each([
+    ["broken JSON", "drop_out", '{"bars": '],
+    ["something other than an object", "drop_out", "[4]"],
+    ["no arguments, which would silence the band", "drop_out", "{}"],
+    ["nothing at all", "fade_out", ""],
+    ["no layer", "stop_part", "{}"],
+    ["no value", "change_setting", '{"setting":"metronome"}'],
+    ["none of its choices", "set_tempo", "{}"],
+  ])("refuses a call with %s", async (_, name, args) => {
+    const ran: string[] = [];
+    const told: (string | null)[] = [];
+    const replies = [toolCall(name, args), { role: "assistant", content: "That didn't work." } as ChatMessage];
+    const a = new Assistant({
+      complete: async ({ messages }) => (told.push(messages.at(-1)!.content), replies.shift()!),
+      hasKey: () => true, model: () => "m", state: () => ({}), onEvent: () => {}, wait: async () => {},
+      execute: (n) => (ran.push(n), "ok"),
+    });
+    await a.ask("something unusual");
+    expect(ran).toEqual([]);
+    expect(told[1]).toMatch(/^error: .*nothing was done$/);
+  });
+
+  it("runs a call that needs no arguments", async () => {
+    const ran: string[] = [];
+    const replies = [toolCall("come_back", ""), { role: "assistant", content: "Back in." } as ChatMessage];
+    const a = new Assistant({
+      complete: async () => replies.shift()!,
+      hasKey: () => true, model: () => "m", state: () => ({}), onEvent: () => {}, wait: async () => {},
+      execute: (n, _, run) => (ran.push(`${n} by ${run.source}`), "ok"),
+    });
+    await a.ask("something unusual");
+    expect(ran).toEqual(["come_back by ai"]);
+  });
 });

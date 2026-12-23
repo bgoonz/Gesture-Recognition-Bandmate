@@ -1,0 +1,209 @@
+// Every setting and every value in the top bar. A new one is added here and nowhere else.
+import { KNOBS } from "../intents/intents";
+import { soundSource } from "../midi/soundSource";
+import { METERS, type Meter } from "../music/meter";
+import { TONICS, type Mode, type Tonic } from "../music/theory";
+import { DEFAULT_SETTINGS, type ChordSigns, type Settings } from "../settings";
+import { SENSITIVITY, toSensitivity, toStrict } from "../signs/tuning";
+import { choice, number, onOff } from "./build";
+import type { ChoiceControl, Control, Option } from "./types";
+
+const TOP_BAR = "it's in the top bar";
+const EVERYDAY = "it's in Settings, under Everyday";
+const SETUP = "it's in Settings, under Set up once";
+const EXACT = "it's in Settings, under Exact numbers";
+const BY_SOUND_SOURCE = "use “Sound comes from” in Settings";
+
+const NOTE_WORDS: Record<Tonic, string[]> = {
+  C: ["c", "b sharp"], "C#": ["c sharp", "c#", "d flat", "db"], D: ["d"], Eb: ["e flat", "eb", "d sharp", "d#"], E: ["e", "f flat"], F: ["f", "e sharp"],
+  "F#": ["f sharp", "f#", "g flat", "gb"], G: ["g"], Ab: ["a flat", "ab", "g sharp", "g#"], A: ["a"], Bb: ["b flat", "bb", "a sharp", "a#"], B: ["b", "c flat"],
+};
+const MODES: readonly Mode[] = ["major", "minor"];
+
+const key: ChoiceControl = {
+  id: "key", kind: "choice", label: "Key", says: ["key"], section: "top bar", keys: ["tonic", "mode"], voice: "always", where: TOP_BAR,
+  help: "The key everything is played in.",
+  options: TONICS.flatMap((t) => MODES.map((m): Option => ({ value: `${t} ${m}`, label: `${t} ${m}`, says: NOTE_WORDS[t].map((w) => `${w} ${m}`) }))),
+  summary: "any note from C to B, major or minor",
+  complete: (words, current) => {
+    const [tonic, mode] = current.split(" ");
+    if (words === "major" || words === "minor") return `${tonic} ${words}`;
+    const named = TONICS.find((t) => NOTE_WORDS[t].includes(words));
+    return named && `${named} ${mode}`;
+  },
+  shift: (current, by) => {
+    const [tonic, mode] = current.split(" ");
+    const n = TONICS.length;
+    return `${TONICS[(((TONICS.indexOf(tonic as Tonic) + Math.round(by)) % n) + n) % n]} ${mode}`;
+  },
+  get: ({ settings }) => `${settings.tonic} ${settings.mode}`,
+  set: (ctx, value) => {
+    const [tonic, mode] = String(value).split(" ");
+    ctx.update({ tonic, mode: mode as Mode });
+  },
+  clean: ({ tonic, mode }) => ({
+    tonic: (TONICS as readonly string[]).includes(tonic) ? tonic : DEFAULT_SETTINGS.tonic,
+    mode: MODES.includes(mode) ? mode : DEFAULT_SETTINGS.mode,
+  }),
+};
+
+const METER_WORDS: Record<Meter, string[]> = {
+  "4/4": ["four four", "44", "common time"], "3/4": ["three four", "34", "waltz"], "6/8": ["six eight", "68"], "5/8": ["five eight", "58"],
+  "7/8": ["seven eight", "78"], "5/4": ["five four", "54"], "12/8": ["twelve eight", "128"],
+};
+
+const knobOptions = [
+  ...KNOBS.map((k, i) => ({ value: k as string, label: k as string, says: k === "Space" ? ["reverb"] : k === "Intensity" ? ["volume"] : [], saved: i })),
+  { value: "nothing", label: "nothing", says: ["none", "off", "no knob"], saved: -1 },
+];
+
+const soundComesFrom: ChoiceControl = {
+  id: "sound_source", kind: "choice", label: "Sound comes from", says: ["sound comes from", "sound source", "sound"], section: "set up once",
+  keys: ["midiOut", "clockIn", "mute"], voice: "train", where: SETUP,
+  help: "Where the music is played: this computer, or Logic.",
+  options: [
+    { value: "computer", label: "This computer", says: ["computer", "the computer", "the browser"] },
+    { value: "logic", label: "Logic", says: ["logic pro"] },
+  ],
+  ready: (ctx, value) => {
+    if (value !== "logic" || ctx.logic === "found") return null;
+    if (ctx.logic === "not started") return "press “Start camera + sound” first";
+    if (ctx.logic === "blocked") return "this browser won't let Bandmate use MIDI";
+    return ctx.logic === "choose" ? "more than one connection could be Logic, so pick it in Settings" : "no connection to Logic was found";
+  },
+  get: ({ settings }) => soundSource(settings),
+  set: (ctx, value) => ctx.soundFrom(value as "computer" | "logic"),
+};
+
+export const CONTROLS: readonly Control[] = [
+  // ----- top bar -----
+  number("bpm", {
+    id: "tempo", label: "Tempo", says: ["tempo", "bpm", "speed"], section: "top bar", voice: "always", where: TOP_BAR,
+    help: "Beats per minute.",
+    min: 40, max: 220, step: 1, unit: "", nudge: 6,
+    ready: (ctx) => (ctx.followingLogic ? "the tempo is following Logic" : null),
+  }),
+  key,
+  choice("meter", METERS.map((m) => ({ value: m, label: m, says: METER_WORDS[m] })), {
+    id: "time_signature", label: "Time signature", says: ["time signature", "meter"], section: "top bar", voice: "always", where: TOP_BAR,
+    help: "The time signature of the rhythms. It changes on the next bar.",
+    note: () => "from the next bar",
+  }),
+  choice("quant", [
+    { value: "right away", label: "right away", says: ["immediately", "instantly", "now", "straight away"], saved: "none" },
+    { value: "next bar", label: "on the next bar", says: ["the next bar", "on the bar", "bar"], saved: "bar", once: "beat" }, // "next beat" was a choice once
+  ], {
+    id: "chord_changes_land", label: "Changes land", says: ["changes land", "changes", "chord changes"], section: "top bar", voice: "always", where: TOP_BAR,
+    help: "When a sign's change happens: right away, or in time on the next bar.",
+  }),
+  onOff("kazoo", {
+    id: "kazoo_listening", label: "Kazoo listening", says: ["kazoo listening", "listening"], section: "top bar", voice: "always", where: TOP_BAR,
+    help: "Whether Kazoo listens for its name.",
+    note: (on) => (on ? undefined : "press V to turn it back on"),
+    get: ({ settings }) => settings.kazoo && settings.micAsked,
+    set: (ctx, on) => ctx.update({ kazoo: on as boolean, micAsked: true }),
+  }),
+
+  // ----- Settings: Everyday -----
+  number("strict", {
+    id: "sign_sensitivity", label: "Signs fire", says: ["signs fire", "sign sensitivity", "sensitivity"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "How easily signs fire. Lower is strict: fewer accidental signs. Higher is relaxed: fewer missed signs.",
+    ...SENSITIVITY, unit: "%", nudge: 10, slider: { low: "strict", high: "relaxed" },
+  }, { shown: toSensitivity, saved: toStrict }),
+  onOff("bothHands", {
+    id: "both_hands", label: "Use both hands for signs", says: ["use both hands for signs", "both hands", "two hands"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "A sign can take both hands. When this is off, only the hand closest to the camera counts.",
+    hint: (s) => (s.bothHands ? "Keep both hands in view while you record a two-handed sign." : "Only the hand closest to the camera counts. The other one is ignored."),
+  }),
+  onOff("sevenths", {
+    id: "seventh_chords", label: "7th chords", says: ["seventh chords", "7th chords", "sevenths", "7ths"], plural: true, section: "everyday", voice: "always", where: EVERYDAY,
+    help: "Adds the seventh to every chord.",
+  }),
+  onOff("metro", {
+    id: "metronome", label: "Metronome", says: ["metronome", "click", "click track"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "A click on every beat.",
+  }),
+  choice("heightKnob", knobOptions, {
+    id: "height_knob", label: "Raising my hand controls", says: ["raising my hand controls", "raising my hand", "raising", "hand height", "height"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "The knob that moves when you raise your hand while holding a chord sign.",
+  }),
+  choice("tiltKnob", knobOptions, {
+    id: "tilt_knob", label: "Tilting my hand controls", says: ["tilting my hand controls", "tilting my hand", "tilting", "hand tilt", "tilt"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "The knob that moves when you tilt your hand while holding a chord sign.",
+    hint: () => "Raising and tilting work while you hold a chord sign.",
+  }),
+
+  // ----- Settings: Set up once -----
+  soundComesFrom,
+  onOff("localSpeech", {
+    id: "local_speech", label: "Recognize speech on this computer", says: ["recognize speech on this computer", "speech on this computer", "local speech"], section: "set up once", voice: "train", where: SETUP,
+    help: "Speech is recognized here, so no audio leaves this computer.",
+    note: (on) => (on ? "once its download is done" : undefined),
+    ready: (ctx, on) => (on && !ctx.localSpeechSupported ? "this browser can't recognize speech on the computer" : null),
+    set: (ctx, on) => ctx.setLocalSpeech(on as boolean),
+  }),
+
+  // ----- Settings: Exact numbers -----
+  number("dwell", {
+    id: "hold_ms", label: "Hold before a sign counts", says: ["hold before a sign counts", "hold time", "sign hold", "hold"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "How long a sign must be held before it counts.",
+    min: 0, max: 1500, step: 25, unit: " ms", nudge: 50,
+  }),
+  number("motion", {
+    id: "motion_limit", label: "Ignore hands moving faster than", says: ["ignore hands moving faster than", "motion limit", "hand speed limit", "hand speed"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "Hands moving faster than this are not read as signs.",
+    min: 0.5, max: 20, step: 0.5, unit: " palms/s", nudge: 1,
+  }),
+  number("knobGain", {
+    id: "knob_sensitivity", label: "Knob sensitivity", says: ["knob sensitivity", "sensitivity"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "How far the knobs move per hand movement.",
+    min: 0.5, max: 2, step: 0.1, unit: "", nudge: 0.2, slider: {},
+  }),
+  choice("chordSigns", [
+    { value: "take over", label: "takes over (the loop ends)", says: ["takes over", "end the loop", "ends the loop", "normal"] },
+    { value: "add", label: "joins the end of the loop", says: ["joins", "join", "joins the loop", "join the loop"] },
+    { value: "swap", label: "replaces the chord playing now", says: ["swaps", "replace", "replaces", "replaces the chord", "replace the chord"] },
+  ], {
+    id: "chord_signs_during_loop", label: "A chord sign during a loop", says: ["a chord sign during a loop", "chord sign during a loop", "chord signs during a loop", "chord signs"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "What a chord sign does while a chord loop plays.",
+    repeats: true, // "add my chords" with no loop playing: the next chord sign starts one, each time it is asked
+    set: (ctx, how) => ctx.setChordSigns(how as ChordSigns),
+  }),
+  choice("aiModel", [
+    { value: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5 (fast, cheapest)", says: ["haiku", "claude haiku", "the fast one", "the cheap one"] },
+    { value: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5 (smarter, ~20× the cost)", says: ["sonnet", "claude sonnet", "the smart one"] },
+  ], {
+    id: "ai_model", label: "AI model", says: ["ai model", "model"], section: "exact numbers", voice: "train", where: EXACT,
+    help: "The AI that works out requests in your own wording.",
+    clean: undefined, // a model chosen in an earlier version stays
+  }),
+  choice("midiOut", [{ value: "", label: "nothing", says: ["nothing"] }], {
+    id: "midi_output", label: "Send MIDI to", says: ["send midi to", "midi output", "midi out"], section: "sound, one by one", voice: "never", where: BY_SOUND_SOURCE,
+    help: "The MIDI connection the notes go to.",
+    open: true, clean: undefined,
+  }),
+  choice("clockIn", [{ value: "auto", label: "auto (“Bandmate Clock”)", says: [] }, { value: "", label: "nothing (own clock)", says: ["nothing"] }], {
+    id: "clock_input", label: "Follow the clock from", says: ["follow the clock from", "clock input", "midi clock"], section: "sound, one by one", voice: "never", where: BY_SOUND_SOURCE,
+    help: "The MIDI connection whose tempo is followed.",
+    open: true, clean: undefined,
+  }),
+  onOff("mute", {
+    id: "mute_browser_sound", label: "Mute browser sound", says: ["mute browser sound", "browser sound"], section: "sound, one by one", voice: "never", where: BY_SOUND_SOURCE,
+    help: "Silences this computer, for when Logic makes the sound.",
+  }),
+];
+
+/** Settings without a control of their own, and why. */
+export const NOT_CONTROLS: Partial<Record<keyof Settings, string>> = {
+  micAsked: "remembers that the microphone question was answered; Kazoo listening sets it",
+};
+
+const BY_ID = new Map(CONTROLS.map((c) => [c.id, c]));
+export const findControl = (id: string) => BY_ID.get(id);
+
+/** For ids written in the code: a wrong one is a bug. */
+export function control(id: string): Control {
+  const c = BY_ID.get(id);
+  if (!c) throw new Error(`no control ${id}`);
+  return c;
+}

@@ -1,26 +1,27 @@
 // Kazoo's preset functions. The AI can only act through these, so it only follows commands.
+import { control } from "../controls/catalogue";
+import type { NumberControl } from "../controls/types";
 import { KNOBS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
 import { PART_KINDS } from "../rhythm/part";
 import { DRUM_SOUNDS, INSTRUMENTS } from "../strudel/drums";
 import { CHORD_SIGNS } from "../settings";
-import { SETTING_NAMES } from "./settingWords";
+import { AI_SETTINGS, BY_HAND_ONLY, describeSettings } from "../controls/tools";
 import { TONICS } from "../music/theory";
-
-export const AI_MODELS: [id: string, label: string][] = [
-  ["anthropic/claude-haiku-5.5", "Claude Haiku 5.5 (fast, cheapest)"],
-  ["anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5 (smarter, ~20× the cost)"],
-];
 
 export interface ToolDef {
   type: "function";
-  function: { name: string; description: string; parameters: object };
+  function: {
+    name: string;
+    description: string;
+    parameters: { type: "object"; properties: object; required: string[]; /** At least this many of them must be given. */ minProperties?: number; additionalProperties: false };
+  };
 }
 
-const fn = (name: string, description: string, properties: object = {}, required: string[] = []): ToolDef => ({
+const fn = (name: string, description: string, properties: object = {}, required: string[] = [], minProperties = 0): ToolDef => ({
   type: "function",
-  function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
+  function: { name, description, parameters: { type: "object", properties, required, ...(minProperties && { minProperties }), additionalProperties: false } },
 });
 
 export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing"] as const;
@@ -31,6 +32,8 @@ const CHORDS = {
   type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
   items: { type: "object", properties: { degree: { type: "integer", minimum: 1, maximum: 7 }, bars: { type: "integer", minimum: 1, maximum: MAX_BARS_PER_CHORD } }, required: ["degree"], additionalProperties: false },
 };
+
+const tempo = control("tempo") as NumberControl;
 
 export const TOOLS: ToolDef[] = [
   fn("set_chord", "Hold ONE chord of the current key, by scale degree (1 = I ... 7 = VII). Ends a progression. Never call it several times in a row: use play_progression for more than one chord.", { degree: { type: "integer", minimum: 1, maximum: 7 } }, ["degree"]),
@@ -51,7 +54,7 @@ export const TOOLS: ToolDef[] = [
   fn("transpose", "Move the key up or down.", { semitones: { type: "integer", minimum: -11, maximum: 11 } }, ["semitones"]),
   fn("set_meter", "Change the time signature of the rhythm patterns and bar lines (takes effect on the next bar).", { meter: { type: "string", enum: METERS } }, ["meter"]),
   fn("set_tempo", "Set the app's own tempo: bpm, or change in BPM, or times (0.5 = half time). When the DAW sends its clock, the DAW's tempo wins.",
-    { bpm: { type: "integer", minimum: 40, maximum: 220 }, change: { type: "integer" }, times: { type: "number" } }),
+    { bpm: { type: "integer", minimum: tempo.min, maximum: tempo.max }, change: { type: "integer" }, times: { type: "number" } }, [], 1),
   fn("drum_beat", "Start a plain drum beat with exactly these instruments, replacing the drums that are playing. Without instruments: the last beat again, or kick, snare and hi-hats. For a particular style (funky, sparse, busy, a named groove) write it with play_part instead.",
     { instruments: { type: "array", items: { type: "string", enum: INSTRUMENTS } } }),
   fn("change_drums", "Add instruments to the plain drum beat that is playing, or take some out. If the drums were written with play_part, rewrite them with play_part instead.",
@@ -68,12 +71,12 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
       code: { type: "string", description: "one Strudel expression" },
     }, ["kind", "name", "code"]),
   fn("play_kept_part", "Play a part the user kept earlier, by name.", { name: { type: "string" } }, ["name"]),
-  fn("stop_part", "Stop one layer at the next bar and keep everything else playing. drums also stops shaker, congas and percussion. Without kind: every layer Kazoo wrote.", { kind: { type: "string", enum: PART_KINDS } }),
+  fn("stop_part", "Stop one layer at the next bar and keep everything else playing. drums also stops shaker, congas and percussion. all = every layer Kazoo wrote.", { kind: { type: "string", enum: [...PART_KINDS, "all"] } }, ["kind"]),
   fn("keep_part", "Keep the written part that is playing, so it can be asked for again."),
   fn("rhythms_only", "Play just this one rhythm and stop the others at the next bar.", { pattern: { type: "string", enum: PATTERN_IDS } }, ["pattern"]),
-  fn("drop_out", "Everything stops at the next bar (a break). With bars, it all comes back in by itself after that many.", { bars: BARS }),
+  fn("drop_out", "Everything stops at the next bar (a break) and comes back in by itself after that many bars. bars 0 = it stays out until come_back.", { bars: { type: "integer", minimum: 0, maximum: 32 } }, ["bars"]),
   fn("come_back", "Bring back what was playing before the last drop out or fade out."),
-  fn("fade_out", "Fade everything out over some bars (default 4), then stop.", { bars: BARS }),
+  fn("fade_out", "Fade everything out over some bars (4 is usual), then stop.", { bars: BARS }, ["bars"]),
   fn("ramp_knob", "Move a knob smoothly over some bars, e.g. to build up (Intensity to 127) or calm down.", { knob: { type: "string", enum: KNOBS }, value: { type: "integer", minimum: 0, maximum: 127 }, bars: BARS }, ["knob", "value"]),
   fn("chord_signs", "What the drummer's chord signs do from now on while a loop plays: add = each signed chord joins the end of the loop (with no loop yet, the first one starts it), swap = replaces the chord playing now, take over = normal.", { do: { type: "string", enum: CHORD_SIGNS } }, ["do"]),
   fn("remove_last_chord", "Take the last chord out of the loop."),
@@ -94,8 +97,8 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
       name: { type: "string", enum: PROGRESSION_NAMES },
     }, ["sign", "action"]),
   fn("undo", "Undo Kazoo's last change: put the chord, drone, rhythms, knobs, settings and signs back the way they were before it."),
-  fn("change_setting", `Change an app setting. Settings: ${Object.entries(SETTING_NAMES).map(([k, v]) => `${k}: ${v}`).join("; ")}.`,
-    { setting: { type: "string", enum: Object.keys(SETTING_NAMES) }, value: { type: "string", description: "the new value, as text (numbers and true/false too)" } }, ["setting", "value"]),
+  fn("change_setting", `Change an app setting. Settings:\n${describeSettings()}`,
+    { setting: { type: "string", enum: AI_SETTINGS }, value: { type: ["boolean", "number", "string"], description: "true or false, a number, or one of the quoted choices" } }, ["setting", "value"]),
 ];
 
 export const SYSTEM_PROMPT = `You are Kazoo, the AI bandmate inside a gesture-controlled music app for a live drummer.
@@ -106,7 +109,7 @@ You and the drummer build one evolving piece out of layers: drums, percussion, b
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
-Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds (the kit and instruments are fixed), change the DAW's own tempo, change the MIDI ports, the AI key or model, or how speech is recognized (the user sets those in Settings), or anything outside this app.
+Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds (the kit and instruments are fixed), change the DAW's own tempo, change ${BY_HAND_ONLY.map((x) => `"${x}"`).join(", ")} or the AI key (the user sets those in Settings), or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;
 

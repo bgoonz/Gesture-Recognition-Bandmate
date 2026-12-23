@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
+import { control } from "../core/controls/catalogue";
+import type { NumberControl } from "../core/controls/types";
 import { useAppStore } from "../state/store";
+
+const TEMPO = control("tempo") as NumberControl;
 
 /** The tempo: type a number (used on Enter or when leaving the field), or tap it. */
 export function TempoField() {
@@ -10,7 +14,7 @@ export function TempoField() {
   const [draft, setDraft] = useState<string | null>(null);
 
   const commit = () => {
-    if (draft?.trim()) bandmate.updateSettings({ bpm: Math.round(Number(draft)) });
+    if (draft?.trim()) bandmate.controls.set("tempo", Number(draft));
     setDraft(null);
   };
 
@@ -21,9 +25,9 @@ export function TempoField() {
         ♩
         <input
           type="number"
-          min={40}
-          max={220}
-          aria-label="Tempo (BPM)"
+          min={TEMPO.min}
+          max={TEMPO.max}
+          aria-label={`${TEMPO.label} (BPM)`}
           value={draft ?? bpm}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}

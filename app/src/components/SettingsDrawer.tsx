@@ -1,20 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
-import { AI_MODELS } from "../core/ai/tools";
-import { KNOBS } from "../core/intents/intents";
-import type { ChordSigns } from "../core/settings";
-import { SENSITIVITY, shownFix, toSensitivity, toStrict } from "../core/signs/tuning";
+import { CONTROLS } from "../core/controls/catalogue";
+import type { Control } from "../core/controls/types";
+import { shownFix } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
+import { ControlField, Opt } from "./ControlField";
 import { SoundSourceSetting } from "./SoundSourceSetting";
-
-const Opt = ({ label, children }: { label: string; children: ReactNode }) => (
-  <label className="opt">
-    <span>{label}</span>
-    <span>{children}</span>
-  </label>
-);
 
 export function SettingsDrawer() {
   const open = useAppStore((s) => s.settingsOpen);
@@ -25,7 +18,8 @@ export function SettingsDrawer() {
         <h2>Settings</h2>
         <button onClick={() => useAppStore.setState({ settingsOpen: false })}>Close</button>
       </div>
-      <Everyday />
+      <h3>Everyday</h3>
+      <Section name="everyday" />
       <h3>Set up once</h3>
       <SoundSourceSetting />
       <KazooSetup />
@@ -39,30 +33,8 @@ export function SettingsDrawer() {
   );
 }
 
-function Everyday() {
-  const bandmate = useBandmate();
-  const s = useAppStore((st) => st.settings);
-  const set = bandmate.updateSettings.bind(bandmate);
-  const sensitivity = toSensitivity(s.strict);
-  const knobOptions = [<option key={-1} value={-1}>nothing</option>, ...KNOBS.map((k, i) => <option key={k} value={i}>{k}</option>)];
-  return (
-    <>
-      <h3>Everyday</h3>
-      <Opt label="Signs fire">
-        <span className="hint">strict</span>{" "}
-        <input type="range" {...SENSITIVITY} value={sensitivity} onChange={(e) => set({ strict: toStrict(Number(e.target.value)) })} aria-label="Signs fire" aria-valuetext={`${sensitivity}%, from strict to relaxed`} />{" "}
-        <span className="hint">relaxed</span> <span className="kbd">{sensitivity}%</span>
-      </Opt>
-      <Opt label="Use both hands for signs"><input type="checkbox" checked={s.bothHands} onChange={(e) => set({ bothHands: e.target.checked })} /></Opt>
-      <p className="hint">{s.bothHands ? "Keep both hands in view while you record a two-handed sign." : "Only the hand closest to the camera counts. The other one is ignored."}</p>
-      <Opt label="7th chords"><input type="checkbox" checked={s.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} /></Opt>
-      <Opt label="Metronome"><input type="checkbox" checked={s.metro} onChange={(e) => set({ metro: e.target.checked })} /></Opt>
-      <Opt label="Raising my hand controls"><select value={s.heightKnob} onChange={(e) => set({ heightKnob: Number(e.target.value) })}>{knobOptions}</select></Opt>
-      <Opt label="Tilting my hand controls"><select value={s.tiltKnob} onChange={(e) => set({ tiltKnob: Number(e.target.value) })}>{knobOptions}</select></Opt>
-      <p className="hint">Raising and tilting work while you hold a chord sign.</p>
-    </>
-  );
-}
+/** The settings of one section, in the order of the control list. */
+const Section = ({ name }: { name: Control["section"] }) => CONTROLS.filter((c) => c.section === name).map((c) => <ControlField key={c.id} id={c.id} />);
 
 function KazooSetup() {
   const bandmate = useBandmate();
@@ -77,9 +49,7 @@ function KazooSetup() {
       <p className="hint">
         {hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.
       </p>
-      {localSpeechSupported() && (
-        <Opt label="Recognize speech on this computer"><input type="checkbox" checked={localSpeech} onChange={(e) => void bandmate.setLocalSpeech(e.target.checked)} /></Opt>
-      )}
+      {localSpeechSupported() && <ControlField id="local_speech" />}
       <p className="hint">
         {!speechSupported()
           ? "This browser has no speech recognition, so Kazoo can't listen. Use Chrome or Edge."
@@ -111,52 +81,33 @@ function FixAProblem() {
 }
 
 function ExactNumbers() {
-  const bandmate = useBandmate();
   const s = useAppStore((st) => st.settings);
   const midi = useAppStore((st) => st.midi);
-  const set = bandmate.updateSettings.bind(bandmate);
   return (
     <details className="advanced">
       <summary>Exact numbers</summary>
-      <p className="hint">Kazoo can change everything under Everyday, and all of these except the AI model, the MIDI output and the clock. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
-      <Opt label="Hold before a sign counts"><input type="number" min={0} max={1500} step={25} value={s.dwell} onChange={(e) => set({ dwell: Number(e.target.value) })} /> ms</Opt>
-      <Opt label="Ignore hands moving faster than"><input type="number" min={0.5} max={20} step={0.5} value={s.motion} onChange={(e) => set({ motion: Number(e.target.value) })} /> palms/s</Opt>
-      <Opt label="Knob sensitivity"><input type="range" min={0.5} max={2} step={0.1} value={s.knobGain} onChange={(e) => set({ knobGain: Number(e.target.value) })} /> <span className="kbd">{s.knobGain}</span></Opt>
-      <Opt label="A chord sign during a loop">
-        <select value={s.chordSigns} onChange={(e) => bandmate.setChordSigns(e.target.value as ChordSigns)}>
-          <option value="take over">takes over (the loop ends)</option>
-          <option value="add">joins the end of the loop</option>
-          <option value="swap">replaces the chord playing now</option>
-        </select>
-      </Opt>
-      <Opt label="AI model">
-        <select value={s.aiModel} onChange={(e) => set({ aiModel: e.target.value })}>
-          {AI_MODELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </Opt>
+      <p className="hint">Kazoo can change everything under Everyday and these numbers too, but not “Sound, one by one”. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
+      <Section name="exact numbers" />
 
       <h3>Sound, one by one</h3>
       <p className="hint">“Sound comes from” sets these three together.</p>
-      <Opt label="Send MIDI to">
-        <select value={s.midiOut} onChange={(e) => set({ midiOut: e.target.value })}>
-          <option value="">nothing</option>
-          {s.midiOut && !midi.outputs.some((p) => p.name === s.midiOut) && <option value={s.midiOut}>{s.midiOut} (not connected)</option>}
-          {midi.outputs.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
-        </select>
-      </Opt>
-      <Opt label="Follow the clock from">
-        <select value={s.clockIn} onChange={(e) => set({ clockIn: e.target.value })}>
-          <option value="auto">auto (“Bandmate Clock”)</option>
-          <option value="">nothing (own clock)</option>
-          {s.clockIn && s.clockIn !== "auto" && !midi.inputs.some((p) => p.name === s.clockIn) && <option value={s.clockIn}>{s.clockIn} (not connected)</option>}
-          {midi.inputs.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
-        </select>
-      </Opt>
-      <Opt label="Mute browser sound"><input type="checkbox" checked={s.mute} onChange={(e) => set({ mute: e.target.checked })} /></Opt>
+      <ControlField id="midi_output"><Ports names={midi.outputs.map((p) => p.name)} chosen={s.midiOut} /></ControlField>
+      <ControlField id="clock_input"><Ports names={midi.inputs.map((p) => p.name)} chosen={s.clockIn === "auto" ? "" : s.clockIn} /></ControlField>
+      <ControlField id="mute_browser_sound" />
       <p className="hint">
         {midi.clockName ? `Clock input: ${midi.clockName}. ${midi.following ? `Following Logic at ${midi.bpm} BPM.` : "Logic isn't playing, so the app uses its own tempo."}` : "No clock input: the app uses its own tempo."}
       </p>
       <p className="hint">Knobs are sent on MIDI channel 16: CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement. Setting up Logic: docs/logic-integration.md.</p>
     </details>
+  );
+}
+
+/** The connected ports, and the chosen one even while it is unplugged. */
+function Ports({ names, chosen }: { names: string[]; chosen: string }) {
+  return (
+    <>
+      {chosen && !names.includes(chosen) && <option value={chosen}>{chosen} (not connected)</option>}
+      {names.map((n) => <option key={n} value={n}>{n}</option>)}
+    </>
   );
 }
