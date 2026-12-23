@@ -29,6 +29,8 @@ export const STOP_WAIT_MS = 350;
 export class WakeParser {
   /** How long after a lone "Kazoo", or half a command, the next sentence still counts. */
   windowMs: number;
+  /** Whether these words answer a question Kazoo just asked; those need no name. */
+  private readonly isAnswer: (text: string) => boolean;
   private awakeUntil = 0;
   private held = ""; // the command so far, waiting for the rest
   private talking = false; // push to talk is down
@@ -36,8 +38,9 @@ export class WakeParser {
   private announced = false; // a "wake" was reported for the current utterance
   private stopped = false; // "Kazoo, stop" already ran from an unfinished transcript
 
-  constructor({ windowMs = 6000 } = {}) {
+  constructor({ windowMs = 6000, isAnswer = () => false }: { windowMs?: number; isAnswer?: (text: string) => boolean } = {}) {
     this.windowMs = windowMs;
+    this.isAnswer = isAnswer;
   }
 
   /** Push to talk: until release(), everything said is one command and needs no name. */
@@ -113,6 +116,7 @@ export class WakeParser {
       if (!this.talking) this.awakeUntil = now + this.windowMs;
       return announced ? null : { kind: "wake" };
     }
+    if (!this.awakeUntil && this.isAnswer(text)) return { kind: "command", text: text.trim() };
     return this.awakeUntil && text.trim() ? this.take(text.trim(), now) : null;
   }
 

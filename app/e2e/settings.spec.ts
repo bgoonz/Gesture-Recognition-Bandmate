@@ -104,6 +104,35 @@ test("the tempo can be typed exactly in the top bar", async ({ page }) => {
   await expect(tempo).toHaveValue("220");
 });
 
+test("every setting in the control list is on screen under its own name", async ({ page }) => {
+  const settings = await openSettings(page);
+  await settings.getByText("Exact numbers", { exact: true }).click();
+  const labels = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { CONTROLS } = await load("/src/core/controls/catalogue.ts");
+    const inSettings = (CONTROLS as { id: string; label: string; section: string }[]).filter((x) => x.section !== "top bar" && x.id !== "local_speech"); // not every browser has local speech
+    return inSettings.map((x) => x.label);
+  });
+  expect(labels.length).toBeGreaterThan(10);
+  for (const label of labels) await expect(settings.getByLabel(label).first(), label).toBeVisible();
+});
+
+test("undo keeps what was changed by hand since", async ({ page }) => {
+  await page.goto("/");
+  const ask = async (text: string) => {
+    await page.getByLabel("Ask Kazoo").fill(text);
+    await page.getByLabel("Ask Kazoo").press("Enter");
+  };
+  await ask("metronome on");
+  await expect(page.locator(".caption")).toContainText("Metronome on");
+  const tempo = page.getByLabel("Tempo (BPM)");
+  await tempo.fill("127");
+  await tempo.press("Enter");
+  await ask("undo");
+  await expect(page.locator(".caption")).toContainText("Metronome back to off");
+  expect(await saved(page)).toMatchObject({ metro: false, bpm: 127 });
+});
+
 test("the instrument: drums at first, and no instrument skips the step with it in hand", async ({ page }) => {
   const settings = await openSettings(page);
   const plays = settings.getByLabel("I play");

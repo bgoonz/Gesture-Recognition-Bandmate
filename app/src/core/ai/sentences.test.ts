@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { toolsFor } from "./fakeTalk";
 import { nearestCommand } from "./repair";
-import { localRoute } from "./router";
 
 /** Compact form: "name arg arg; name arg". */
-const short = (t: string) => localRoute(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? (typeof v[0] === "string" ? v.join(",") : v.map((x) => x.degree).join("")) : String(v)))].join(" ")).join("; ") ?? "AI";
+const short = (t: string) => toolsFor(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? (typeof v[0] === "string" ? v.join(",") : v.map((x) => x.degree).join("")) : String(v)))].join(" ")).join("; ") ?? "AI";
 
 // What people say, and what recognizers write. Add every real mishearing found in use.
 describe("sentences", () => {
@@ -62,6 +62,7 @@ describe("sentences", () => {
     ["turn off the metronome", "change_setting metronome false"],
     ["chords should change on the next bar", "change_setting chord_changes_land next bar"],
     ["changes on the next beat", "change_setting chord_changes_land next beat"], // the answer says which timings exist
+    ["make tilt control space", "change_setting tilt_knob Space"],
     // sign sets
     ["use the jazz signs", "use_vocabulary jazz"],
     ["switch to the jazz night sign set", "use_vocabulary jazz night"],
@@ -85,7 +86,6 @@ describe("sentences", () => {
     ["go to the four cord", "set_chord 4"],
     ["drown on", "drone true"],
     // left to the AI
-    ["make tilt control space", "AI"],
     ["it keeps firing by accident", "AI"],
     ["something sad in four chords", "AI"],
   ])("%s", (text, calls) => expect(short(text)).toBe(calls));

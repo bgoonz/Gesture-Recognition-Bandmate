@@ -21,5 +21,3 @@ export const INSTRUMENT_WORDS: Record<Instrument, InstrumentWords> = {
   other: { label: "Another instrument", inHand: "with your instrument in your hands", justPlaying: "Play, rest your hands, hold your instrument the way you do between songs." },
   none: { label: "No instrument", inHand: null, justPlaying: "Move your hands the way you usually do: rest them, talk with them, scratch your nose." },
 };
-
-export const isInstrument = (v: unknown): v is Instrument => INSTRUMENTS.includes(v as Instrument);

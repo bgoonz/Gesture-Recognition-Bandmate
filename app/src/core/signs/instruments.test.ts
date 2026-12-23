@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, sanitizeSettings } from "../settings";
+import { sanitizeSettings } from "../controls/sanitize";
+import { DEFAULT_SETTINGS } from "../settings";
 import { INSTRUMENT_WORDS, INSTRUMENTS, type Instrument } from "./instruments";
 import { modifierSteps, movementSteps } from "./motion/recording";
 import { phasesFor } from "./recording";

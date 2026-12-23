@@ -1,6 +1,7 @@
 import { useBandmate } from "../bandmate/context";
-import { METERS, type Meter } from "../core/music/meter";
-import { TONICS, type Mode as KeyMode } from "../core/music/theory";
+import { control } from "../core/controls/catalogue";
+import { METERS } from "../core/music/meter";
+import { TONICS } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 import { TempoField } from "./TempoField";
 
@@ -33,22 +34,22 @@ export function Header() {
         {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Running"}
       </button>
       <label>
-        Key
-        <select value={settings.tonic} onChange={(e) => bandmate.updateSettings({ tonic: e.target.value })}>
+        {control("key").label}
+        <select value={settings.tonic} onChange={(e) => bandmate.controls.set("key", `${e.target.value} ${settings.mode}`)}>
           {TONICS.map((t) => <option key={t}>{t}</option>)}
         </select>
-        <select value={settings.mode} onChange={(e) => bandmate.updateSettings({ mode: e.target.value as KeyMode })}>
+        <select value={settings.mode} onChange={(e) => bandmate.controls.set("key", `${settings.tonic} ${e.target.value}`)}>
           <option>major</option>
           <option>minor</option>
         </select>
       </label>
-      <select className="meter" title="Time signature of the rhythms (changes on the next bar)" aria-label="Time signature" value={settings.meter} onChange={(e) => bandmate.updateSettings({ meter: e.target.value as Meter })}>
+      <select className="meter" title="Time signature of the rhythms (changes on the next bar)" aria-label={control("time_signature").label} value={settings.meter} onChange={(e) => bandmate.controls.set("time_signature", e.target.value)}>
         {METERS.map((m) => <option key={m}>{m}</option>)}
       </select>
       <button
         className={`timing${settings.quant === "none" ? " instant" : ""}`}
         title="When a sign's change happens: right away, or in time on the next bar. Rhythms come in on the next 16th, in step with the bar. Chord loops always wait for the bar."
-        onClick={() => bandmate.updateSettings({ quant: settings.quant === "none" ? "bar" : "none" })}
+        onClick={() => bandmate.controls.set("chord_changes_land", settings.quant === "none" ? "next bar" : "right away")}
       >
         {settings.quant === "none" ? "⚡ Right away" : "⏱ Next bar"}
       </button>
