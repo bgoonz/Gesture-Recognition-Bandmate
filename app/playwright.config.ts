@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,
   workers: 1,
+  // Starting the camera model and sound takes up to a minute on a busy laptop; the default limit is 30 s.
+  timeout: 120_000,
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:5174",
