@@ -93,20 +93,39 @@ export async function runTrain(repo, { check, say = () => {} }) {
   }
 }
 
-/** Moves local main to the tested combination, if main is still where it was. Never pushes. */
+/** True if main gained anything but documentation since `base`, so a test on `base` no longer counts. */
+export function mainOutgrew(repo, base) {
+  if (!isIn(repo, base, MAIN)) return true;
+  const changed = git(repo.root, "diff", "--name-only", base, MAIN).split(/\r?\n/).filter(Boolean);
+  return changed.some((file) => !/^docs\/|\.md$/.test(file));
+}
+
+/** Joins the tested combination with documentation committed on main since the test. */
+function joinWithMain(repo, result, main) {
+  checkoutTrain(repo, main);
+  if (!gitOk(repo.trainDir, "merge", "--no-ff", "-m", `Merge ${result.aboard.map((a) => a.branch).join(", ")}`, result.head)) {
+    checkoutTrain(repo, main);
+    throw new Error("Documentation committed on main since the test conflicts with the train. Run the train again.");
+  }
+  return git(repo.trainDir, "rev-parse", "HEAD");
+}
+
+/** Moves local main to the tested combination, if main's code is still what it was. Never pushes. */
 export function land(repo) {
   const result = loadResult(repo);
   if (!result) throw new Error("Nothing tested is waiting to land. Run the train first.");
-  if (shaOf(repo, MAIN) !== result.base) throw new Error("main has moved since the train was tested. Run the train again.");
+  const main = shaOf(repo, MAIN);
+  if (mainOutgrew(repo, result.base)) throw new Error("main has moved since the train was tested. Run the train again.");
+  const head = main === result.base ? result.head : joinWithMain(repo, result, main);
   const checkout = worktrees(repo).find((t) => t.branch === MAIN);
   if (checkout) {
     // Refuses, changing nothing, if someone's uncommitted edits in that folder are in the way.
-    if (!gitOk(checkout.path, "merge", "--ff-only", result.head)) {
+    if (!gitOk(checkout.path, "merge", "--ff-only", head)) {
       throw new Error(`Could not update main in ${checkout.path}. Most likely uncommitted changes there touch the same files; commit those first.`);
     }
-  } else git(repo.root, "update-ref", `refs/heads/${MAIN}`, result.head, result.base);
+  } else git(repo.root, "update-ref", `refs/heads/${MAIN}`, head, main);
   for (const entry of result.aboard) updateIfSame(repo, entry, () => removeEntry(repo, entry.branch));
   clearResult(repo);
-  const dependenciesChanged = git(repo.root, "diff", "--name-only", result.base, result.head, "--", "app/package-lock.json") !== "";
-  return { ...result, dependenciesChanged };
+  const dependenciesChanged = git(repo.root, "diff", "--name-only", main, head, "--", "app/package-lock.json") !== "";
+  return { ...result, head, dependenciesChanged };
 }

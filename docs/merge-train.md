@@ -41,8 +41,8 @@ One agent does this at a time (a lock makes sure of it).
    nowhere near done: it can take the next train.
 2. **Run.** `run` merges the ready branches onto `main` in `.worktrees/train`, in the order they
    were marked, and tests the result. Nobody else's files or branches are touched.
-3. **Land.** `land` moves local `main` to exactly what was tested. It refuses if `main` has moved
-   since (run again), or if uncommitted work in the main folder is in the way.
+3. **Land.** `land` moves local `main` to exactly what was tested. It refuses if code on
+   `main` has changed since (run again; new documentation is fine), or if uncommitted work in the main folder is in the way.
 4. **Tell people.** Let the threads know what landed and what was held, and why. Delete landed
    branches only if their threads are finished with them.
 5. **Publish** only when Bryan has said to. Pushing `main` updates the live site

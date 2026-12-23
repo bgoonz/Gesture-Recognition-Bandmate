@@ -20,7 +20,7 @@ export function setup(t, branches, base = {}) {
   const dir = mkdtempSync(join(tmpdir(), "merge-train-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   git(dir, "init", "-q", "-b", "main");
-  appendFileSync(join(dir, ".git", "config"), "[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n");
+  appendFileSync(join(dir, ".git", "config"), "[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n\tfsmonitor = false\n");
   const main = commitText("main", { ".gitignore": ".worktrees/\n", "shared.txt": "one\n", ...base });
   const rest = Object.entries(branches).map(([branch, files]) => commitText(branch, files, "refs/heads/main"));
   execFileSync("git", ["fast-import", "--quiet"], { cwd: dir, input: main + rest.join("") });

@@ -2,9 +2,9 @@
 // How to use it: docs/merge-train.md
 import { constants, setPriority } from "node:os";
 import { createChecker } from "./lib/checks.mjs";
-import { MAIN, git, openRepo, shaOf, short, unmergedBranches } from "./lib/repo.mjs";
+import { git, openRepo, shaOf, short, unmergedBranches } from "./lib/repo.mjs";
 import { entries, loadResult, removeEntry, withLock } from "./lib/state.mjs";
-import { land, markReady, runTrain } from "./lib/train.mjs";
+import { land, mainOutgrew, markReady, runTrain } from "./lib/train.mjs";
 
 const USAGE = `Usage: node scripts/merge-train/cli.mjs <command>
   status            what is ready, held, or still being worked on
@@ -45,7 +45,7 @@ function status(repo) {
   );
   const tested = loadResult(repo);
   if (tested) {
-    const stale = shaOf(repo, MAIN) === tested.base ? "" : " (main has moved; run again)";
+    const stale = mainOutgrew(repo, tested.base) ? " (main has moved; run again)" : "";
     say(`Tested and waiting to land: ${tested.aboard.map((a) => a.branch).join(", ")}${stale}`);
   }
 }

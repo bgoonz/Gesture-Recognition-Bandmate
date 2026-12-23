@@ -16,6 +16,15 @@ it("won't land if main moved after the test", async (t) => {
   assert.equal(shaOf(repo, "main"), before);
 });
 
+it("lands on top of documentation committed after the test", async (t) => {
+  const { dir, repo, commit } = setup(t, { a: { "a.txt": "a" } });
+  await runTrain(repo, suite(repo));
+  commit({ "notes.md": "n" }, "notes");
+  land(repo);
+  assert.equal(readFileSync(join(dir, "a.txt"), "utf8"), "a");
+  assert.equal(readFileSync(join(dir, "notes.md"), "utf8"), "n");
+});
+
 it("won't overwrite uncommitted work in the main folder", async (t) => {
   const { dir, repo } = setup(t, { a: { "shared.txt": "A\n" } });
   await runTrain(repo, suite(repo));
