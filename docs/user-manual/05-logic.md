@@ -12,7 +12,7 @@ your hands → Bandmate (Chrome) → MIDI → Logic Pro → your speakers / PA
 
 ## The setup, once
 
-The full step-by-step guide, with every Logic menu, lives in **[Logic integration](../logic-integration.md)**. In short:
+The full step-by-step guide, with every Logic menu, lives in **[Logic integration](../integrations/logic-integration.md)**. In short:
 
 1. **Make a virtual MIDI cable** on the Mac called `Bandmate` (Audio MIDI Setup → IAC Driver). Optionally a second one, `Bandmate Clock`, so Bandmate can follow Logic's tempo.
 2. **Build the Logic project once** and save it as a template: seven instrument tracks (Pad, Keys, Bass, Drone, Groove Bass, Riff, Perc), each listening on its own MIDI channel, all armed.
@@ -56,6 +56,6 @@ The **MIDI out** panel on the right lists every message Bandmate sends, coloured
 
 ## Tempo
 
-To start with, **Logic sets the tempo**: set each song's BPM in Logic. While Logic is playing, Bandmate follows its bars through the `Bandmate Clock` cable, and the tempo button at the top shows "DAW". When Logic is stopped, Bandmate uses its own tempo (tap it in with T). Following *your* playing is possible later, see section 4 of [Logic integration](../logic-integration.md).
+To start with, **Logic sets the tempo**: set each song's BPM in Logic. While Logic is playing, Bandmate follows its bars through the `Bandmate Clock` cable, and the tempo button at the top shows "DAW". When Logic is stopped, Bandmate uses its own tempo (tap it in with T). Following *your* playing is possible later, see section 4 of [Logic integration](../integrations/logic-integration.md).
 
 Next: [Settings →](06-settings.md)

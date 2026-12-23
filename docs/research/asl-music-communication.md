@@ -55,7 +55,7 @@ The research and interviews agree: in a group, deaf and hard-of-hearing players 
 - **Vibration.** Robert Fulford's PhD (Manchester Metropolitan University and the Royal Northern College of Music) found that in group playing, musicians with hearing loss rely mainly on visual and physical cues, that profound deafness changes how much players look at each other, and that vibration can carry relative pitch only for wide intervals (more than a major sixth) ([Fulford 2013 thesis](https://e-space.mmu.ac.uk/400/1/140624%20PhD%20Thesis%20-%20FULFORD%20%20Robert.pdf)). The follow-on Musical Vibrations project (Liverpool) says visual cues alone are often not enough for enjoyable ensemble playing, and lends out vibration systems so deaf and hearing musicians can play together ([Musical Vibrations](https://www.liverpool.ac.uk/arts/sota-research/research-impact/musical-vibrations/)).
 - **Rhythm through the drum itself.** A Puerto Rican bomba course for deaf students brought students close to the drums to feel them and switched to visual counts; the students developed their own cues for the rhythms ([Primera Hora](https://www.primerahora.com/noticias/puerto-rico/notas/sordos-bailan-al-compas-de-la-bomba-gracias-a-una-pionera-iniciativa/)).
 
-**For Bandmate:** the thing a deaf player would need most from us is what the drummer also needs: **a big, glanceable "what's happening and what's next"**, plus a beat they can see. That's recommendation 1 in [ux-research.md](ux-research.md). A vibration output is a possible later accessibility feature.
+**For Bandmate:** the thing a deaf player would need most from us is what the drummer also needs: **a big, glanceable "what's happening and what's next"**, plus a beat they can see. That's recommendation 1 in [ux-research.md](../ux/ux-research.md). A vibration output is a possible later accessibility feature.
 
 ## 4. Standardized musical sign systems
 
@@ -123,7 +123,7 @@ Lining the systems up, a handful of gestures mean the same thing in three or mor
 | **Palm up, held** | Sustain / long tone | Conduction, Soundpainting (Long Tone) | Yes | Held |
 | **Horizontal slash** | Cut | Conduction, trad jazz | Yes | Moving |
 
-Every system above also agrees on **timing**: the sign is shown ahead, and the band acts on the next downbeat or after a count-in. That's our "next bar" setting, and it supports the open question in [motion-signs-plan.md](motion-signs-plan.md) of making next bar the default.
+Every system above also agrees on **timing**: the sign is shown ahead, and the band acts on the next downbeat or after a count-in. That's our "next bar" setting, and it supports the open question in [motion-signs-plan.md](../plans/motion-signs-plan.md) of making next bar the default.
 
 ## 6. The ASL number handshapes
 

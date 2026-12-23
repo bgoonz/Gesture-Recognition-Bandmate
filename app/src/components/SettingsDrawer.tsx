@@ -174,7 +174,7 @@ function ExactNumbers() {
       <p className="hint">
         {midi.clockName ? `Clock input: ${midi.clockName}. ${midi.following ? `Following Logic at ${midi.bpm} BPM.` : "Logic isn't playing, so the app uses its own tempo."}` : "No clock input: the app uses its own tempo."}
       </p>
-      <p className="hint">Knobs are sent on MIDI channel 16: CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement. Setting up Logic: docs/logic-integration.md.</p>
+      <p className="hint">Knobs are sent on MIDI channel 16: CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement. Setting up Logic: docs/integrations/logic-integration.md.</p>
     </details>
   );
 }

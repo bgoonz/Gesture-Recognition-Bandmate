@@ -32,7 +32,7 @@ function kazooLogFile(): Plugin {
 
 // Port 5174 on 127.0.0.1 on purpose: the same origin as the earlier test page, so signs,
 // settings and the OpenRouter key saved in this browser carry over.
-// BANDMATE_PORT moves the dev server, so tests can run beside it (docs/merge-train.md).
+// BANDMATE_PORT moves the dev server, so tests can run beside it (docs/guides/merge-train.md).
 const port = Number(process.env.BANDMATE_PORT ?? 5174);
 
 export default defineConfig({

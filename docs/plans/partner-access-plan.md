@@ -57,7 +57,7 @@ The key stays in that browser. The local copy and the live site store it separat
 
 **To remove access:** delete the key in OpenRouter.
 
-**Is $5 enough?** A gig with 200 AI requests costs 4 cents to $1.25, per the [voice plan](voice-control-architecture.md), so it covers at least four gigs a month. Raise it if testing uses more.
+**Is $5 enough?** A gig with 200 AI requests costs 4 cents to $1.25, per the [voice plan](../architecture/voice-control-architecture.md), so it covers at least four gigs a month. Raise it if testing uses more.
 
 ## Keeping keys safe
 

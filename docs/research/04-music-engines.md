@@ -86,8 +86,8 @@ What it needs to do, roughly in order of priority:
 **Update (2026-12-21):** Bryan decided to target **Logic Pro** on the drummer's Mac (an
 earlier Ableton decision the same day was dropped). So the MVP engine is option 3 (MIDI →
 Logic), and Tone.js becomes the fallback engine for testing without a DAW. See
-[logic-integration.md](logic-integration.md), [07](07-architecture-and-mvp.md) and
-[sound-options.md](sound-options.md). The Ableton notes above are kept for reference.
+[logic-integration.md](../integrations/logic-integration.md), [07](07-architecture-and-mvp.md) and
+[sound-options.md](../integrations/sound-options.md). The Ableton notes above are kept for reference.
 
 **Original recommendation (before the DAW decision):** Tone.js for the MVP drone engine (simplest path to a good pad that
 changes chords on the bar). Put it behind an `Engine` interface so **Web MIDI out** (→ Surge

@@ -1,5 +1,5 @@
 // The MIDI contract between the app and the DAW (Logic Pro on the drummer's Mac).
-// Keep in sync with docs/logic-integration.md. Plain MIDI on purpose: tracks listen on a
+// Keep in sync with docs/integrations/logic-integration.md. Plain MIDI on purpose: tracks listen on a
 // channel, and scene (Live Loops) triggers and macros are Learned controller assignments.
 
 export const CONTRACT = Object.freeze({

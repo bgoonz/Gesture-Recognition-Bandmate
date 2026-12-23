@@ -32,4 +32,4 @@ With "Mute browser sound" on and the MIDI port open, the browser synth is suspen
 
 There is no server; if one is needed later (e.g. to hold the OpenRouter key), add it as a sibling `server/` package.
 
-MIDI contract: `src/core/midi/contract.ts`, documented in `docs/logic-integration.md`.
+MIDI contract: `src/core/midi/contract.ts`, documented in `docs/integrations/logic-integration.md`.

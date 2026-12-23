@@ -2,7 +2,7 @@
 
 December 2026. A long list of features that other gesture-music projects have, and whether the bandmate should have them. Bryan decides each one; the **Decision** column is filled in as we go.
 
-Decision values: **MVP** (build in the first version), **Later** (keep on the roadmap), **Skip**, **Already planned** (covered by the MIDI contract in [logic-integration.md](logic-integration.md); the target DAW is Logic Pro).
+Decision values: **MVP** (build in the first version), **Later** (keep on the roadmap), **Skip**, **Already planned** (covered by the MIDI contract in [logic-integration.md](../integrations/logic-integration.md); the target DAW is Logic Pro).
 
 ## Where the ideas came from
 

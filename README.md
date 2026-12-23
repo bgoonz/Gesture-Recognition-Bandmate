@@ -2,7 +2,7 @@
 
 A drummer teaches a webcam a few hand signs; the bandmate then plays chords, drones, rhythms and knobs over MIDI (to Logic Pro on the drummer's Mac) and through an in-browser synth.
 
-Live site: https://gesture-bandmate.pages.dev (Chrome or Edge). Every push to `main` updates it; see [docs/hosting-plan.md](docs/hosting-plan.md).
+Live site: https://gesture-bandmate.pages.dev (Chrome or Edge). Every push to `main` updates it; see [docs/plans/hosting-plan.md](docs/plans/hosting-plan.md).
 
 ## The app: `app/`
 
@@ -19,7 +19,7 @@ Other scripts (all run in `app/`): `npm run typecheck`, `npm run lint`, `npm tes
 ## Docs
 
 - [docs/user-manual/](docs/user-manual/README.md): for the drummer (setup, training, playing, Logic, troubleshooting).
-- [docs/README.md](docs/README.md): research notes and plans, including the [Logic Pro integration and MIDI contract](docs/logic-integration.md).
+- [docs/README.md](docs/README.md): research notes and plans, including the [Logic Pro integration and MIDI contract](docs/integrations/logic-integration.md).
 
 ## License
 
