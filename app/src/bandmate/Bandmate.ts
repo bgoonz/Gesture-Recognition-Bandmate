@@ -22,7 +22,7 @@ import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, t
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
 import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
-import { HandTracker } from "../services/handTracker";
+import { WorkerHandTracker } from "../services/workerHandTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
@@ -83,7 +83,7 @@ export class Bandmate {
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
   /** Signs that are movements. */
   readonly moves = new MotionSigns(this.settings.strict);
-  private readonly vision: VisionService = new HandTracker();
+  private readonly vision: VisionService = new WorkerHandTracker();
   readonly tapTempo = new TapTempo();
   readonly assistant: Assistant;
 

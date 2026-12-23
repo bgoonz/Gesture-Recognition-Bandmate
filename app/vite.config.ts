@@ -36,9 +36,10 @@ export default defineConfig({
   plugins: [react(), kazooLogFile()],
   server: { host: "127.0.0.1", port: 5174, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
+  worker: { format: "es" }, // hand tracking loads its runtime as a module
   build: {
     target: "es2022",
-    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], vision: ["@mediapipe/tasks-vision"], strudel: ["@strudel/core", "@strudel/mini", "acorn"] } } },
+    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], strudel: ["@strudel/core", "@strudel/mini", "acorn"] } } },
   },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });

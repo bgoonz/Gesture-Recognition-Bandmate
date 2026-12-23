@@ -69,8 +69,8 @@ than on a real laptop. Treat these as causes and proportions, not as the laptop'
 | Before: hand tracking off | 0 of 45 |
 | Before: page stuck 100 ms, three times a second, no tracking | 10 of 45 |
 | Now: same stuck page | 0 of 46 |
-| Now: hand tracking on the page | 3 of 46, and 10 notes up to 40 ms late |
-| Trial: hand tracking in a worker | 0 of 45, none late |
+| Longer head start, hand tracking still on the page | 3 of 46, and 10 notes up to 40 ms late |
+| Now: hand tracking in a worker | 0 of 45, none late |
 
 - **Notes were dropped.** They were sent 60 ms ahead, and any that came due while the page was
   busy for longer were skipped. They now go out 150 ms ahead, notes up to 40 ms late still play, and
@@ -78,8 +78,9 @@ than on a real laptop. Treat these as causes and proportions, not as the laptop'
 - **The browser synth was heavy.** The audio thread used about 68% of a core with drums and chords,
   28% in silence, mostly from drum synthesizers that never switch off. Each drum sound is now
   recorded once at the start: 48% playing, 7% in silence. The sound buffer is 40 ms instead of 10 ms.
-- **Next: item 4 above, the vision worker.** The trial worked with MediaPipe 1.5.0 in a module worker,
-  using `FilesetResolver.forVisionTasks(path, true)`; without `true` it fails with "ModuleFactory not set".
+- **Hand tracking now has its own thread** (item 4 above): `services/visionWorker.ts`, with the page as
+  the fallback. MediaPipe 1.5.0 works in a module worker with `FilesetResolver.forVisionTasks(path, true)`;
+  without `true` it fails with "ModuleFactory not set".
 
 ## Latency budget: where the time actually goes
 
