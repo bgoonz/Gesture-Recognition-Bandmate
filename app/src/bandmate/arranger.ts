@@ -75,7 +75,7 @@ export class Arranger {
     if (!saved) return;
     this.saved = null;
     if (saved.progression) app.progression.start(saved.progression);
-    else if (saved.chord !== null) app.engine.playChordAt(saved.chord, at);
+    else if (saved.chord !== null) app.engine.playChordAt({ degree: saved.chord }, at);
     if (saved.drone && !app.droneOn) {
       app.engine.droneOn(at);
       app.droneOn = true;

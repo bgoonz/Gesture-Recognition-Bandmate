@@ -30,7 +30,7 @@ import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
 import { chordScale } from "../core/music/theory";
 import { findKept, type Part } from "../core/rhythm/part";
-import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
+import { ProgressionPlayer, sameProgression, type LoopChord, type Progression } from "../core/music/progression";
 import { EXAMPLES } from "../core/ai/repair";
 import { WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
@@ -173,9 +173,9 @@ export class Bandmate {
       immediate: () => this.settings.quant === "none",
       onMeter: (m) => this.info(`Now in ${m}.`),
       chord: () => {
-        const { currentChord, lastVoicing, chordDegree } = this.engine;
-        if (!currentChord || !lastVoicing || chordDegree === null) return null;
-        return { rootPc: currentChord.rootPc, voicing: lastVoicing, scale: (n) => chordScale(this.engine.key.mode, chordDegree, n) };
+        const { currentChord, lastVoicing } = this.engine;
+        if (!currentChord || !lastVoicing) return null;
+        return { rootPc: currentChord.rootPc, voicing: lastVoicing, scale: (n) => this.engine.scaleAbove(n) };
       },
       home: () => ({ rootPc: this.engine.chordFor(0).rootPc, voicing: [], scale: (n) => chordScale(this.engine.key.mode, 0, n) }),
       onChange: () => this.renderNow(),
@@ -184,7 +184,7 @@ export class Bandmate {
     this.progression = new ProgressionPlayer({
       clock: this.clock,
       bars: this.bars,
-      play: (degree, at) => this.engine.playChordAt(degree, at),
+      play: (chord, at) => this.engine.playChordAt(chord, at),
       onChange: () => this.renderNow(),
     });
     this.arranger = new Arranger(this);
@@ -524,13 +524,14 @@ export class Bandmate {
     switch (intent.type) {
       case "SET_CHORD":
         this.chordIntent = intent;
-        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop(intent.degree)) break;
+        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ degree: intent.degree })) break;
         this.progression.release(); // a chord asked for by hand or by name takes over
         if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
         this.engine.setChord(intent.degree);
         break;
       case "PLAY_CHORD": {
         this.chordIntent = intent;
+        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ root: intent.root, quality: intent.quality })) break;
         this.progression.release();
         const chord = this.engine.setNamedChord(intent.root, intent.quality);
         if (q) this.nextText = `next: ${chord.name}`;
@@ -620,16 +621,17 @@ export class Bandmate {
   }
 
   /** With a loop playing, a chord sign can join it or change it (setting chordSigns). True if it did. */
-  private chordJoinsLoop(degree: number): boolean {
+  private chordJoinsLoop(chord: LoopChord): boolean {
     const how = this.settings.chordSigns;
     const loop = this.progression.current;
     if (!loop && !this.loopFromNextChord) return false;
     if (loop && how === "take over") return false;
     this.loopFromNextChord = false;
     if (loop && how === "swap") {
-      this.progression.replaceCurrent(degree);
-      this.engine.setChord(degree);
-    } else this.progression.append({ degree, bars: 1 });
+      this.progression.replaceCurrent(chord);
+      if ("degree" in chord) this.engine.setChord(chord.degree);
+      else this.engine.setNamedChord(chord.root, chord.quality);
+    } else this.progression.append({ ...chord, bars: 1 });
     this.showCaption("", `Loop: ${this.describeProgression(this.progression.current!)}`, 4000);
     return true;
   }
@@ -678,7 +680,7 @@ export class Bandmate {
 
   /** "I V vi IV" in the current key; a chord held for several bars shows as "I×4". */
   describeProgression(p: Progression) {
-    return romanProgression(p, (d) => this.engine.chordFor(d).numeral);
+    return romanProgression(p, (s) => this.engine.loopChord(s).numeral);
   }
 
   panic() {
@@ -713,7 +715,7 @@ export class Bandmate {
     if (meterNext) pending.push(`${meterNext} next bar`);
     else if (this.player.currentMeter !== "4/4") parts.push(this.player.currentMeter);
     const upcoming = this.progression.upcoming;
-    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, upcoming === null ? "" : `next: ${this.engine.chordFor(upcoming).name}`, ...pending].filter(Boolean).join(" · ") } });
+    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, upcoming === null ? "" : `next: ${this.engine.loopChord(upcoming).name}`, ...pending].filter(Boolean).join(" · ") } });
     this.confirmIfLive(pending.length === 0);
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BarGrid, type Meter } from "./meter";
-import { NAMED_PROGRESSIONS, parseProgression, pickProgression, ProgressionPlayer } from "./progression";
+import { NAMED_PROGRESSIONS, parseProgression, pickProgression, ProgressionPlayer, type LoopChord } from "./progression";
 
 /** 60 bpm: one beat is 1000 ms. */
 function setup(meter: Meter = "4/4") {
@@ -12,8 +12,9 @@ function setup(meter: Meter = "4/4") {
     position: (t = s.t) => (t - s.start) / 1000,
     timeAt: (p: number) => s.start + p * 1000,
   };
-  const played: [number | null, number][] = [];
-  const p = new ProgressionPlayer({ clock, bars, play: (d, at) => played.push([d, at]), now: () => s.t });
+  const played: [number | string | null, number][] = []; // a degree, or a named chord as "7 major"
+  const show = (c: LoopChord | null) => (c && ("degree" in c ? c.degree : `${c.root} ${c.quality}`));
+  const p = new ProgressionPlayer({ clock, bars, play: (d, at) => played.push([show(d), at]), now: () => s.t });
   const runTo = (end: number) => {
     for (; s.t <= end; s.t += 10) p.tick();
   };
@@ -38,7 +39,7 @@ describe("ProgressionPlayer", () => {
     runTo(5000);
     expect(p.upcoming).toBeNull();
     runTo(9000);
-    expect(p.upcoming).toBe(4);
+    expect(p.upcoming).toMatchObject({ degree: 4 });
     runTo(17000);
     expect(played).toEqual([[0, 4000], [4, 12000], [0, 16000]]);
   });
@@ -106,10 +107,22 @@ describe("editing the loop while it plays", () => {
     runTo(5000);
     p.append({ degree: 4, bars: 1 });
     runTo(13000); // 0 at 4 s, 3 at 8 s, the new 4 at 12 s
-    p.replaceCurrent(5);
+    p.replaceCurrent({ degree: 5 });
     runTo(29000); // 0, 3, 5 again
     expect(played.map(([d]) => d)).toEqual([0, 3, 4, 0, 3, 5, 0]);
     p.removeLast();
     expect(p.current).toEqual(steps(0, 3));
+  });
+
+  it("takes chords by name alongside the key's own", () => {
+    const { p, played, runTo } = setup();
+    p.start(steps(0));
+    runTo(5000);
+    p.append({ root: 7, quality: "major", bars: 1 });
+    expect(p.upcoming).toMatchObject({ root: 7, quality: "major" });
+    runTo(9000); // G at 8 s
+    p.replaceCurrent({ root: 7, quality: "minor" });
+    runTo(17000);
+    expect(played.map(([d]) => d)).toEqual([0, "7 major", 0, "7 minor"]);
   });
 });
