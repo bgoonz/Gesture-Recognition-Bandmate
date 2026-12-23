@@ -3,13 +3,15 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
+import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { MAIN, checkoutTrain, gitOk, short } from "./repo.mjs";
 
 const MINUTE = 60_000;
 
 // Checks in a stage run side by side. The browser tests go last, on their own: they are
-// sensitive to timing, and there is no point starting them if something quicker failed.
+// sensitive to timing, and there is no point starting them if something quicker failed. For the same
+// reason they get normal priority, while everything else gives way to the app (see `run` in cli.mjs).
 // The build includes the type check. `onlyFor`: skipped when nothing under that path differs from main.
 const STAGES = [
   [
@@ -17,9 +19,10 @@ const STAGES = [
     // The longer timeout allows for the busy machine: importing modules inside a test can pass 5 s.
     { name: "unit tests", dir: "app", command: "npm test -- --maxWorkers=4 --minWorkers=1 --testTimeout=30000" },
     { name: "build", dir: "app", command: "npm run build" },
-    { name: "merge train tests", dir: ".", command: "node --test scripts/merge-train/test/run.test.mjs scripts/merge-train/test/land.test.mjs", onlyFor: "scripts/merge-train" },
+    { name: "merge train tests", dir: ".", command: "node --test scripts/merge-train/test/run.test.mjs scripts/merge-train/test/land.test.mjs scripts/merge-train/test/checks.test.mjs", onlyFor: "scripts/merge-train" },
   ],
-  [{ name: "browser tests", dir: "app", command: "npm run e2e" }],
+  // Playwright retries just the tests that failed, so the check as a whole needs no second go.
+  [{ name: "browser tests", dir: "app", command: "npm run e2e -- --retries=1 --timeout=90000", retriesItself: true, priority: constants.priority.PRIORITY_NORMAL }],
 ];
 
 function freePort() {
@@ -38,7 +41,7 @@ function stop(child) {
 }
 
 /** Runs a fixed command line, with its output in a log file. Resolves to true if it exits 0. */
-function run(command, cwd, log, { env = {}, minutes = 10 } = {}) {
+function run(command, cwd, log, { env = {}, minutes = 10, priority } = {}) {
   return new Promise((resolve) => {
     const out = openSync(log, "w");
     const child = spawn(command, {
@@ -49,6 +52,7 @@ function run(command, cwd, log, { env = {}, minutes = 10 } = {}) {
       stdio: ["ignore", out, out],
       env: { ...process.env, ...env },
     });
+    if (priority !== undefined && child.pid) setPriority(child.pid, priority);
     const timer = setTimeout(() => {
       writeSync(out, `\nStopped by the merge train: still running after ${minutes} minutes.\n`);
       stop(child);
@@ -61,6 +65,16 @@ function run(command, cwd, log, { env = {}, minutes = 10 } = {}) {
     child.once("error", () => finish(false));
     child.once("exit", (code) => finish(code === 0));
   });
+}
+
+/** The tests Playwright reports as flaky (failed, then passed), as listed at the end of its log. */
+export function flakyTests(log) {
+  const lines = log.replace(/\x1b\[[0-9;]*m/g, "").split(/\r?\n/);
+  const start = lines.findIndex((line) => /^\s*\d+ flaky$/.test(line));
+  if (start < 0) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => !/^\s+\S+\.spec\.ts/.test(line));
+  return rest.slice(0, end < 0 ? undefined : end).map((line) => line.replace(/[\s─]+$/, "").trim());
 }
 
 /** Installs packages, only when the lockfile differs from what is installed. */
@@ -94,11 +108,12 @@ export function createChecker(repo, say) {
     checkoutTrain(repo, sha);
     await prepare(repo, logDir);
 
-    const attempt = async ({ name, dir, command }, tag = "") => {
+    const attempt = async ({ name, dir, command, priority }, tag = "") => {
       const log = join(logDir, `${short(sha)}-${name.replaceAll(" ", "-")}${tag}.log`);
       const started = Date.now();
-      const ok = await run(command, join(repo.trainDir, dir), log, { env: { BANDMATE_PORT: String(await freePort()) } });
+      const ok = await run(command, join(repo.trainDir, dir), log, { env: { BANDMATE_PORT: String(await freePort()) }, priority });
       say(`  ${ok ? "pass" : "FAIL"}  ${name} (${Math.round((Date.now() - started) / 1000)} s)`);
+      if (ok) for (const test of flakyTests(readFileSync(log, "utf8"))) say(`  Unreliable: ${test} failed, then passed. Log: ${log}`);
       return { name, log, ok };
     };
 
@@ -107,8 +122,13 @@ export function createChecker(repo, say) {
       const results = await Promise.all(wanted.map((c) => attempt(c)));
       const failed = [];
       for (const first of results.filter((r) => !r.ok)) {
+        const check = wanted.find((c) => c.name === first.name);
+        if (check.retriesItself) {
+          failed.push(first);
+          continue;
+        }
         // One more go, alone, so a test that is only sometimes slow doesn't get a branch blamed.
-        const again = await attempt(wanted.find((c) => c.name === first.name), "-again");
+        const again = await attempt(check, "-again");
         if (again.ok) say(`  Unreliable: ${first.name} failed, then passed on the same code. First log: ${first.log}`);
         else failed.push(again);
       }
