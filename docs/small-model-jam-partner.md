@@ -82,6 +82,29 @@ app's chord, set by signs --+
 - **It needs an instant stop.** Panic must mute its audio in the browser, not wait for the model.
 - **It improvises.** This differs from Kazoo's "only follows commands" rule, so it should be off unless asked for.
 
+## Can Kazoo change the style while it plays?
+
+Yes. The style prompt can change mid-song without stopping the music, so "Kazoo, make it funkier" can work. We confirmed this in the documentation and code, not by ear.
+
+| Change | Google's own library | mrt.cpp's ready-made server |
+|---|---|---|
+| Style words | [Live](https://github.com/magenta/magenta-realtime/blob/main/docs/audio_to_audio.md#streaming) | [Live](https://github.com/betweentwomidnights/mrt.cpp/blob/main/docs/JAM.md), blending up to four styles by weight |
+| How closely it follows the style or the drums | Live | Live |
+| Role (bass, drums, other) | Live | **Fixed when a session starts.** We would add this to the server, or restart the session |
+
+Style and role are separate inputs, so either can change without the other.
+
+**How fast?** The model works 320 ms ahead, so a change can't be heard sooner than about a third of a second after the server applies it. Add the time to recognize the sentence, turn it into a prompt, and send it. The model also leans on up to 20 seconds of its own recent playing, so the style may drift over rather than switch. Nobody has published a figure; measure it in step 2.
+
+**How Kazoo would do it:**
+
+- Two new actions: `set_jam_style` (words and weights) and `set_jam_role`.
+- The app keeps the current style as text, such as "warm electric bass, laid-back". Common requests ("funkier", "calmer", "busier") add or swap words with fixed rules. Anything looser goes to the AI, which returns a new style through the same action.
+- Fade from the old style to the new one with the blend weights, so it doesn't lurch.
+- "Undo" brings back the previous style.
+- A hand sign can call a saved style, such as "chorus feel". That is easier mid-song than speaking.
+- **Not style:** "louder" is a volume change in the browser, and chords come from the signs. Asking for a key or exact notes in the prompt can't be relied on.
+
 ## The experiment
 
 **Step 1: listening test, offline, on Modal.** Three drum clips of about a minute: a steady groove, a groove with fills, and one that speeds up. Public recordings of real drummers will do to start; the drummer's own come later. Run each through MRT3 three ways:
@@ -94,7 +117,7 @@ Bryan and the drummer listen for: does it lock to the kick, does it follow the c
 
 **Stop if** the bass wanders off the beat on the steady groove, or ignores the chords in version 2.
 
-**Step 2: live from the cloud.** Use mrt.cpp's ready-made browser page with a GPU in a nearby region. Play for ten minutes with headphones on home internet, then on a phone hotspot. Count the dropouts and ask whether it feels late. **Stop if** it drops out more than once or twice on home internet.
+**Step 2: live from the cloud.** Use mrt.cpp's ready-made browser page with a GPU in a nearby region. Play for ten minutes with headphones on home internet, then on a phone hotspot. Count the dropouts and ask whether it feels late. Change the style mid-song and time how long until you hear it. **Stop if** it drops out more than once or twice on home internet.
 
 **Step 3: build.** Only then connect it to signs and Kazoo.
 
