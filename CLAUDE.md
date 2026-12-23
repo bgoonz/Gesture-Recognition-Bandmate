@@ -8,3 +8,10 @@ It is updated **once a week in one batch**, not on every change: see
 Individual changes don't need to touch the manual, but nothing a player would notice
 should go more than a week undocumented. Planned features appear only in clearly
 marked "Coming later" notes.
+
+## Merging
+
+Finished branches land on `main` together, by merge train: see `docs/merge-train.md`.
+Work on a branch in your own worktree, run only the checks your change needs, then mark it with
+`node scripts/merge-train/cli.mjs ready`. The train runs the full suite once for the whole set.
+Don't merge to `main` or push it yourself; a push to `main` updates the live site.
