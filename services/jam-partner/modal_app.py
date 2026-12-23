@@ -75,6 +75,7 @@ def download_models() -> None:
 def _engine(mode: str, source: Path, output: Path, role: str, style: str, *extra: str) -> str:
     command = [ENGINE, mode, MODELS / MODEL, MODELS / CODEC, source, output, "--backend", "cuda", "--role", role,
                "--musiccoca", MODELS / "musiccoca", "--prompt", style, "--seed", "42", *extra]
+    output.unlink(missing_ok=True)  # the engine refuses to overwrite a file
     result = subprocess.run([str(part) for part in command], capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(f"mrt-generate failed ({result.returncode}): {result.stderr[-3000:]}")
