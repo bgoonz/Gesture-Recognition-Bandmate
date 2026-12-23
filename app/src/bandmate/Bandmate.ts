@@ -32,7 +32,7 @@ import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
 import { chordScale } from "../core/music/theory";
 import { findKept, upgradePart, type Part, type PartKind } from "../core/rhythm/part";
-import { ProgressionPlayer, sameProgression, type LoopChord, type Progression } from "../core/music/progression";
+import { ProgressionPlayer, sameChord, sameProgression, type LoopChord, type Progression } from "../core/music/progression";
 import { EXAMPLES } from "../core/ai/repair";
 import { STOP_WAIT_MS, WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
@@ -1109,7 +1109,7 @@ export class Bandmate {
     return {
       settings: { ...this.settings },
       macros: [...this.macroVals],
-      chord: this.progression.current ? null : this.engine.chordDegree, // a progression moves the chord by itself
+      chord: this.progression.current ? null : this.engine.chord, // a progression moves the chord by itself
       progression: this.progression.current,
       drone: this.droneOn,
       rhythms: this.player.list(),
@@ -1132,7 +1132,7 @@ export class Bandmate {
     if (s.progression) {
       if (!sameProgression(s.progression, this.progression.current)) this.playProgression(s.progression, "Kazoo undo");
     } else if (this.progression.current && s.chord === null) this.stopProgression("Kazoo undo");
-    else if (this.progression.current || s.chord !== this.engine.chordDegree) this.runIntent(s.chord === null ? { type: "CHORD_OFF" } : { type: "SET_CHORD", degree: s.chord }, "Kazoo undo");
+    else if (this.progression.current || !sameChord(s.chord, this.engine.chord)) this.runIntent(chordIntent(s.chord), "Kazoo undo");
     if (s.drone !== this.droneOn) this.runIntent({ type: "DRONE_TOGGLE" }, "Kazoo undo");
     for (const id of PATTERN_IDS) if (s.rhythms.includes(id) !== this.player.isOn(id)) this.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo undo");
     if (JSON.stringify(s.parts) !== JSON.stringify(this.player.parts())) {
@@ -1561,7 +1561,7 @@ export class Bandmate {
 interface Snapshot {
   settings: Settings;
   macros: number[];
-  chord: number | null;
+  chord: LoopChord | null;
   progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
@@ -1569,5 +1569,7 @@ interface Snapshot {
   /** Signs the command renamed or reassigned, as they were. */
   signs: Pick<Sign, "id" | "name" | "aliases" | "intent">[];
 }
+
+const chordIntent = (c: LoopChord | null): Intent => (c === null ? { type: "CHORD_OFF" } : "degree" in c ? { type: "SET_CHORD", degree: c.degree } : { type: "PLAY_CHORD", root: c.root, quality: c.quality });
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
