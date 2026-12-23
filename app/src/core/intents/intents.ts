@@ -1,6 +1,6 @@
 // What a sign (or a pad, a key, or Kazoo) can do. One list feeds the Train menu, the cheat
 // sheet, the Play table and the AI tools.
-import { NAMED_PROGRESSIONS, type Progression } from "../music/progression";
+import { NAMED_PROGRESSIONS, type Progression, type ProgressionStep } from "../music/progression";
 import type { Part } from "../rhythm/part";
 import { ROMAN, TONICS, type Mode } from "../music/theory";
 
@@ -27,9 +27,11 @@ export type Intent =
 
 export const PATTERN_LABELS: Record<PatternId, string> = { shaker: "Shaker", congas: "Congas", bassGroove: "Bass groove", arp: "Arpeggio" };
 
-/** "I V VI IV"; a chord held for several bars shows as "I×4". */
-export function romanProgression(p: Progression, numeral = (degree: number): string => ROMAN[degree]): string {
-  return p.map((s) => numeral(s.degree) + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
+const loopChordName = (s: ProgressionStep) => ("degree" in s ? ROMAN[s.degree] : s.quality === "major" ? TONICS[s.root] : minorName(s.root));
+
+/** "I V VI IV", with chords by name as "G" or "Bm"; a chord held for several bars shows as "I×4". */
+export function romanProgression(p: Progression, name: (s: ProgressionStep) => string = loopChordName): string {
+  return p.map((s) => name(s) + (s.bars > 1 ? `×${s.bars}` : "")).join(" ");
 }
 
 export interface IntentChoice {

@@ -63,7 +63,7 @@ export function Header() {
       >
         <span className="dot" /> {VOICE_LABEL[voice](kazooOn)}
       </button>
-      <button className="danger" title="Esc: stop every note" onClick={() => bandmate.panic()}>Panic</button>
+      <button className="danger" title="Stop every note (Esc, when Settings is closed)" onClick={() => bandmate.panic()}>Panic</button>
       <button onClick={() => useAppStore.setState({ settingsOpen: true })}>⚙ Settings</button>
     </header>
   );
