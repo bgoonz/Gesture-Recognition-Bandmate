@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
+import { KeptParts } from "./KeptParts";
 
 /** Typing to Kazoo and things to say. Train only: in Play nothing asks to be read. */
 export function KazooPanel() {
@@ -29,6 +30,7 @@ export function KazooPanel() {
       </div>
       {answer && <p className="status" role="status">{answer}</p>}
       <p className="hint">Music, settings and signs all work the same way: “seventh chords on”, “sign one is called position one”. In a loud room, hold <b>K</b> while you talk and skip the name.</p>
+      <KeptParts />
     </div>
   );
 }

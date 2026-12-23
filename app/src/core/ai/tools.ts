@@ -4,27 +4,13 @@ import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
 import { MAX_PART_BARS, MAX_PART_NOTES, PART_DRUMS, PART_KINDS } from "../rhythm/part";
 import { CHORD_SIGNS } from "../settings";
+import { SETTING_NAMES } from "./settingWords";
 import { TONICS } from "../music/theory";
 
 export const AI_MODELS: [id: string, label: string][] = [
   ["anthropic/claude-haiku-5.5", "Claude Haiku 5.5 (fast, cheapest)"],
   ["anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5 (smarter, ~20× the cost)"],
 ];
-
-export const SETTING_NAMES = {
-  hold_ms: "How long a sign must be held before it counts, 0 to 1500 ms (default 200)",
-  strictness: "Recognition strictness 0.6 to 2 (higher = fewer wrong triggers, more missed signs; default 1)",
-  motion_limit: "Ignore hands moving faster than this many palm lengths per second, 0.5 to 20 (default 3)",
-  height_knob: "What raising/lowering a held chord sign controls: Intensity, Brightness, Space, Movement or nothing",
-  tilt_knob: "What tilting a held chord sign controls: Intensity, Brightness, Space, Movement or nothing",
-  knob_sensitivity: "How far the knobs move per hand movement, 0.5 to 2 (default 1)",
-  chord_changes_land: "When chord changes happen: 'right away', 'next beat' or 'next bar'",
-  seventh_chords: "true/false: play 7th chords",
-  metronome: "true/false: metronome click",
-  chord_signs_during_loop: "What showing a chord sign does while a chord loop plays: 'take over' (ends the loop, default), 'add' (adds the chord to the end of the loop) or 'swap' (replaces the chord playing now)",
-  mute_browser_sound: "true/false: mute the in-browser synth (when the DAW makes the sound)",
-} as const;
-export type SettingName = keyof typeof SETTING_NAMES;
 
 export interface ToolDef {
   type: "function";
@@ -120,7 +106,7 @@ If asked for a chord progression without the chords, choose one that fits the ke
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Act by calling the tools; you may call several. Then reply in ONE short sentence (under 15 words) saying what you did.
 If a request can't be done with the tools, say so in one sentence and name the closest thing you can do.
-Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds, change the DAW's own tempo, or anything outside this app.
+Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds, change the DAW's own tempo, change the MIDI ports, the AI key or model, or how speech is recognized (the user sets those in Settings), or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;
 
