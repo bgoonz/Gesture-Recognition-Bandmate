@@ -2,26 +2,32 @@
 // sheet, the Play table and the AI tools.
 import { NAMED_PROGRESSIONS, type Progression, type ProgressionStep } from "../music/progression";
 import type { Part } from "../rhythm/part";
-import { ROMAN, TONICS, type Mode } from "../music/theory";
+import { ROMAN, TONICS, type ChordChange, type Mode } from "../music/theory";
 
 export const PATTERN_IDS = ["shaker", "congas", "bassGroove", "arp"] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
 
+export type RhythmIntent = { type: "RHYTHM_TOGGLE"; pattern: PatternId } | { type: "PART_TOGGLE"; part: Part };
+
+/** What each stop silences: PAUSE and STOP_ALL everything, the others only the chord or only the rhythms. */
+export type StopIntent = { type: "PAUSE" } | { type: "CHORD_OFF" } | { type: "RHYTHM_STOP" } | { type: "STOP_ALL" };
+
+/** `change` on a chord comes from a modifier: the same chord with another quality. */
 export type Intent =
-  | { type: "SET_CHORD"; degree: number }
+  | { type: "SET_CHORD"; degree: number; change?: ChordChange }
   /** A chord by name (D, Bm…): stays the same whatever the key. root is a pitch class 0..11. */
-  | { type: "PLAY_CHORD"; root: number; quality: Mode }
+  | { type: "PLAY_CHORD"; root: number; quality: Mode; change?: ChordChange }
   /** Drone on one note (a pitch class 0..11); the same sign again stops it. */
   | { type: "DRONE_NOTE"; note: number }
-  | { type: "CHORD_OFF" }
   | { type: "DRONE_TOGGLE" }
-  | { type: "STOP_ALL" }
-  /** The Stop sign: stop what's playing, keep it in mind; again, play it again from the next bar. */
-  | { type: "PAUSE" }
+  /** PAUSE is the Stop sign: stop what's playing, keep it in mind; again, play it again from the next bar. */
+  | StopIntent
+  /** A stop that ends by itself: what it silenced comes back in after `bars` bars. */
+  | { type: "STOP_FOR"; what: StopIntent; bars: number }
   | { type: "SET_SCENE"; scene: number }
-  | { type: "RHYTHM_TOGGLE"; pattern: PatternId }
-  | { type: "PART_TOGGLE"; part: Part }
-  | { type: "RHYTHM_STOP" }
+  | RhythmIntent
+  /** This rhythm or part and no other. */
+  | { type: "PLAY_ONLY"; what: RhythmIntent }
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
   | { type: "NONE" };
 
@@ -97,13 +103,21 @@ export const intentIndex = (intent: Intent) => INTENT_CHOICES.findIndex((c) => s
 /** Chord signs also steer the knobs with height and tilt while held. */
 export const isContinuous = (intent: Intent | undefined) => intent?.type === "SET_CHORD" || intent?.type === "PLAY_CHORD";
 
+/** What each chord change is called on screen. */
+export const CHANGE_LABELS: Record<ChordChange, string> = {
+  swap: "swap major / minor", minor: "minor", major: "major", augmented: "augmented", diminished: "diminished", seventh: "seventh",
+};
+const changed = (change?: ChordChange) => (change ? `, ${CHANGE_LABELS[change]}` : "");
+
+export const barCount = (n: number) => `${n} bar${n === 1 ? "" : "s"}`;
+
 export function describeIntent(intent: Intent | undefined): string {
   if (!intent) return "nothing";
   switch (intent.type) {
     case "SET_CHORD":
-      return `chord ${ROMAN[intent.degree]}`;
+      return `chord ${ROMAN[intent.degree]}${changed(intent.change)}`;
     case "PLAY_CHORD":
-      return `chord ${intent.quality === "major" ? TONICS[intent.root] : minorName(intent.root)}`;
+      return `chord ${intent.quality === "major" ? TONICS[intent.root] : minorName(intent.root)}${changed(intent.change)}`;
     case "DRONE_NOTE":
       return `drone on ${TONICS[intent.note]}`;
     case "CHORD_OFF":
@@ -124,6 +138,10 @@ export function describeIntent(intent: Intent | undefined): string {
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "RHYTHM_STOP":
       return "stop rhythms";
+    case "STOP_FOR":
+      return `${describeIntent(intent.what)}, back in after ${barCount(intent.bars)}`;
+    case "PLAY_ONLY":
+      return `only ${intent.what.type === "RHYTHM_TOGGLE" ? PATTERN_LABELS[intent.what.pattern].toLowerCase() : intent.what.part.name}`;
     case "NONE":
       return "nothing (rest)";
   }

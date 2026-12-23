@@ -35,7 +35,7 @@ export class HandTracks {
   /** Add this frame's hands; returns the track for each hand, in the same order. */
   update(hands: Hand[], now: number): Track[] {
     this.tracks = this.tracks.filter((t) => now - t.lastSeen <= this.gapMs);
-    const frames = hands.map((h) => motionFrame(h.lm, now, h.aspect));
+    const frames = hands.map((h) => motionFrame(h.lm, now, h.aspect, h.other?.lm));
     // Greedy nearest match, closest pairs first. A track can move at most ~2 palm lengths per frame gap.
     const pairs: { h: number; t: Track; d: number }[] = [];
     frames.forEach((f, h) => {

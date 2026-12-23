@@ -22,6 +22,8 @@ describe("settings in Kazoo's words", () => {
     ["height_knob", "space", "Raising my hand controls Space"],
     ["tilt_knob", "nothing", "Tilting my hand controls nothing"],
     ["chord_signs_during_loop", "add", "A chord sign during a loop joins the end of the loop"],
+    ["both_hands", "true", "Signs can use both hands"],
+    ["both_hands", "false", "Signs use one hand, the closest to the camera"],
     ["hold_ms", "300", "Hold before a sign counts: 200 ms → 300 ms"],
     ["motion_limit", 5, "Ignore hands moving faster than: 3 palms/s → 5 palms/s"],
     ["knob_sensitivity", "1.5", "Knob sensitivity: 1 → 1.5"],
@@ -50,7 +52,7 @@ describe("settings in Kazoo's words", () => {
   it("the AI sees the names and numbers on screen, and never the inverted one", () => {
     const tool = TOOLS.find((t) => t.function.name === "change_setting")!;
     expect(JSON.stringify(tool)).not.toMatch(/strictness/i);
-    for (const label of ["Signs fire", "7th chords", "Metronome", "Raising my hand controls", "Tilting my hand controls", "Hold before a sign counts", "Ignore hands moving faster than", "Knob sensitivity", "A chord sign during a loop", "Mute browser sound"]) {
+    for (const label of ["Signs fire", "7th chords", "Metronome", "Raising my hand controls", "Tilting my hand controls", "Use both hands for signs", "Hold before a sign counts", "Ignore hands moving faster than", "Knob sensitivity", "A chord sign during a loop", "Mute browser sound"]) {
       expect(tool.function.description).toContain(`"${label}"`);
     }
     expect(Object.keys(settingValues(DEFAULT_SETTINGS)).sort()).toEqual(Object.keys(SETTING_NAMES).sort());

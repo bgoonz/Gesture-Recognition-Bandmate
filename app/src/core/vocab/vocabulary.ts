@@ -19,7 +19,7 @@ export interface Library {
 /** File format of signs (shared with the earlier test page's "Save to file"). */
 export interface SignsFile {
   version: number;
-  signs: { id: string; name: string; aliases?: string[]; intent: Intent; variants?: Sign["variants"] }[];
+  signs: { id: string; name: string; aliases?: string[]; intent: Intent; variants?: Sign["variants"]; modifiers?: Sign["modifiers"] }[];
   kind?: "bandmate-vocabulary";
   name?: string;
 }
@@ -56,6 +56,7 @@ export function parseSigns(json: unknown): { signs: Sign[]; reRecord: boolean } 
     name: s.name,
     ...(s.aliases?.length ? { aliases: s.aliases } : {}),
     intent: s.intent,
+    ...(!old && s.modifiers?.length ? { modifiers: s.modifiers } : {}),
     variants: !old && s.variants?.length ? s.variants : [{ id: "v1", samples: [] }],
   }));
   return { signs: withRest(signs), reRecord: old && signs.some((s) => s.id !== REST_ID && s.id !== STOP_ID) };

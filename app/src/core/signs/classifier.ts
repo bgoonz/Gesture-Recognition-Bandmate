@@ -17,11 +17,12 @@ export interface Match {
 /** RMS distance per landmark, in palm lengths. */
 export function dist(a: Feature, b: Feature) {
   let s = 0;
+  if (a.length !== b.length) return Infinity; // one hand never matches two
   for (let i = 0; i < a.length; i++) {
     const d = a[i] - b[i];
     s += d * d;
   }
-  return Math.sqrt(s / 21);
+  return Math.sqrt(s / (a.length / 3));
 }
 
 export class SignClassifier {
@@ -70,7 +71,13 @@ export class SignClassifier {
     return lim;
   }
 
-  classify(feature: Feature | null): Match {
+  /** `both`: the shape of two hands together. A sign made with both wins over one made with a single hand. */
+  classify(feature: Feature | null, both?: Feature): Match {
+    const two = both && this.nearest(both);
+    return two?.sign ? two : this.nearest(feature);
+  }
+
+  private nearest(feature: Feature | null): Match {
     const none: Match = { sign: null, rest: false, variant: -1, distance: Infinity, limit: 0, best: null, runnerUp: Infinity };
     if (!feature) return none;
     // Per sign: mean of its 3 nearest samples (robust to one odd sample), and which variant.
@@ -78,7 +85,7 @@ export class SignClassifier {
     for (const s of this.signs) {
       const ds: [number, number][] = [];
       s.variants.forEach((v, vi) => {
-        for (const x of v.samples) ds.push([dist(feature, x), vi]);
+        for (const x of v.samples) if (x.length === feature.length) ds.push([dist(feature, x), vi]);
       });
       if (!ds.length) continue;
       ds.sort((a, b) => a[0] - b[0]);

@@ -9,6 +9,7 @@ const KNOB_CHOICES = `${KNOBS.join(", ")} or nothing`;
 /** Told to the AI. The quoted names are the ones on screen. */
 export const SETTING_NAMES = {
   sign_sensitivity: `"Signs fire": how easily signs fire, in %, from ${SENSITIVITY.min} (strict: fewer accidental signs) to ${SENSITIVITY.max} (relaxed: fewer missed signs); default 100`,
+  both_hands: '"Use both hands for signs", true/false (default false: only the hand closest to the camera counts)',
   hold_ms: '"Hold before a sign counts", 0 to 1500 ms (default 200)',
   motion_limit: '"Ignore hands moving faster than", 0.5 to 20 palms per second (default 3)',
   height_knob: `"Raising my hand controls" (while holding a chord sign): ${KNOB_CHOICES}`,
@@ -39,6 +40,7 @@ export function knobIndex(v: unknown): number {
 
 const PATCH: Record<SettingName, (v: unknown) => Partial<Settings> | string> = {
   sign_sensitivity: (v) => ({ strict: toStrict(number(v)) }),
+  both_hands: (v) => ({ bothHands: isOn(v) }),
   hold_ms: (v) => ({ dwell: number(v) }),
   motion_limit: (v) => ({ motion: number(v) }),
   height_knob: (v) => ({ heightKnob: knobIndex(v) }),
@@ -65,7 +67,7 @@ export function settingPatch(name: string, value: unknown): Partial<Settings> | 
 /** Every setting Kazoo can change, as shown on screen. */
 export function settingValues(s: Settings): Record<SettingName, string | number | boolean> {
   return {
-    sign_sensitivity: toSensitivity(s.strict), hold_ms: s.dwell, motion_limit: s.motion,
+    sign_sensitivity: toSensitivity(s.strict), both_hands: s.bothHands, hold_ms: s.dwell, motion_limit: s.motion,
     height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
     knob_sensitivity: s.knobGain, chord_changes_land: s.quant === "bar" ? "next bar" : "right away",
     seventh_chords: s.sevenths, metronome: s.metro, chord_signs_during_loop: s.chordSigns, mute_browser_sound: s.mute,
@@ -83,6 +85,7 @@ export function describeChange(name: SettingName, before: Settings, after: Setti
   };
   switch (name) {
     case "sign_sensitivity": return numbers("Signs fire", "%");
+    case "both_hands": return now ? "Signs can use both hands" : "Signs use one hand, the closest to the camera";
     case "hold_ms": return numbers("Hold before a sign counts", " ms");
     case "motion_limit": return numbers("Ignore hands moving faster than", " palms/s");
     case "knob_sensitivity": return numbers("Knob sensitivity");

@@ -4,6 +4,7 @@ import { CONTRACT } from "../core/midi/contract";
 import { diatonicChord } from "../core/music/theory";
 import { PATTERNS } from "../core/rhythm/player";
 import { REST_ID, sampleCount } from "../core/signs/types";
+import { describeChange, modifiersFor } from "../core/signs/modifiers";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
 export function PlayPanel() {
@@ -28,6 +29,8 @@ export function PlayPanel() {
       case "RHYTHM_TOGGLE": return `ch${CONTRACT.channels[PATTERNS[i.pattern].role]} pattern, next bar`;
       case "PART_TOGGLE": return "ch5/6/10 part, next bar";
       case "PROGRESSION_TOGGLE": return "ch1+2+3 loop, next bar";
+      case "PLAY_ONLY": return "one rhythm, next bar";
+      case "STOP_FOR": return "stops, then back by itself";
       case "RHYTHM_STOP": return "stops ch5/6/10 next bar";
       default: return "";
     }
@@ -42,7 +45,10 @@ export function PlayPanel() {
           {signs.map((s) => (
             <tr key={s.id} className={hud.fired === s.id ? "hot" : hud.candidate === s.id ? "cand" : ""}>
               <td>{s.name}</td>
-              <td>{describeIntent(s.intent)}</td>
+              <td>
+                {describeIntent(s.intent)}
+                {modifiersFor(vocab.signs, s).filter((m) => m.takes.length).map((m) => <div key={m.id} className="hint">+ {describeChange(m.change)}</div>)}
+              </td>
               <td className="kbd">{midiSummary(s.intent)}</td>
             </tr>
           ))}

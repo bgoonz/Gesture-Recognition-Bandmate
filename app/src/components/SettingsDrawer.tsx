@@ -50,6 +50,8 @@ function Everyday() {
         <input type="range" {...SENSITIVITY} value={sensitivity} onChange={(e) => set({ strict: toStrict(Number(e.target.value)) })} aria-label="Signs fire" aria-valuetext={`${sensitivity}%, from strict to relaxed`} />{" "}
         <span className="hint">relaxed</span> <span className="kbd">{sensitivity}%</span>
       </Opt>
+      <Opt label="Use both hands for signs"><input type="checkbox" checked={s.bothHands} onChange={(e) => set({ bothHands: e.target.checked })} /></Opt>
+      <p className="hint">{s.bothHands ? "Keep both hands in view while you record a two-handed sign." : "Only the hand closest to the camera counts. The other one is ignored."}</p>
       <Opt label="7th chords"><input type="checkbox" checked={s.sevenths} onChange={(e) => set({ sevenths: e.target.checked })} /></Opt>
       <Opt label="Metronome"><input type="checkbox" checked={s.metro} onChange={(e) => set({ metro: e.target.checked })} /></Opt>
       <Opt label="Raising my hand controls"><select value={s.heightKnob} onChange={(e) => set({ heightKnob: Number(e.target.value) })}>{knobOptions}</select></Opt>

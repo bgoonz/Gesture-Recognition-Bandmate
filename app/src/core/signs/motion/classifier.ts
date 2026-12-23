@@ -3,7 +3,7 @@
 // recorded drumming so ordinary playing never matches.
 import { REST_ID, isMovement, type Sign } from "../types";
 import { dtw } from "./dtw";
-import { shapeOf, type MotionFrame, type MotionTake, type Shape } from "./frames";
+import { isTwoHanded, shapeOf, type MotionFrame, type MotionTake, type Shape } from "./frames";
 
 export interface Template {
   sign: Sign;
@@ -42,7 +42,7 @@ export const MIN_ACTIVITY = 1.2;
 /** Limit for a movement with a single take. */
 const ONE_TAKE_LIMIT = 1.4;
 const LIMIT_RANGE = [0.5, 2.5] as const;
-const DRUMMING_MARGIN = 0.9;
+export const DRUMMING_MARGIN = 0.9;
 /** Drumming matches closer together than this count as one. */
 const EVENT_MS = 500;
 
@@ -57,7 +57,7 @@ export function tail(frames: MotionFrame[], ms: number): MotionFrame[] | null {
   return w.length >= 5 ? w : null;
 }
 
-function ownLimit(shapes: Shape[]): number {
+export function ownLimit(shapes: Shape[]): number {
   if (shapes.length < 2) return ONE_TAKE_LIMIT;
   const nn = shapes.map((s, i) => Math.min(...shapes.filter((_, j) => j !== i).map((o) => dtw(s.points, o.points))));
   nn.sort((a, b) => a - b);
@@ -65,7 +65,7 @@ function ownLimit(shapes: Shape[]): number {
 }
 
 /** Window lengths (ms) worth trying for these templates, rounded to a frame. */
-function windowLengths(templates: Template[]): number[] {
+export function windowLengths(templates: Pick<Template, "shape">[]): number[] {
   const set = new Set<number>();
   for (const t of templates) for (const k of STRETCH) set.add(Math.round((t.shape.ms * k) / 33) * 33);
   return [...set].filter((ms) => ms > 0).sort((a, b) => a - b);
@@ -75,17 +75,20 @@ function windowLengths(templates: Template[]): number[] {
  * Best distance from each template to any window of the movement ending at the last frame.
  * Windows that barely change, or whose size is far from the template's, are skipped.
  */
-export function templateDistances(frames: MotionFrame[], hand: string, templates: Template[], lengths = windowLengths(templates)): number[] {
+export function templateDistances(frames: MotionFrame[], hand: string, templates: Pick<Template, "shape">[], lengths = windowLengths(templates), anyShape = false): number[] {
   const out = templates.map(() => Infinity);
   if (!templates.length) return out;
   const longest = tail(frames, lengths[lengths.length - 1]) ?? frames;
-  if (longest.length < 5 || shapeOf(longest, hand).activity < MIN_ACTIVITY) return out;
+  const two = templates.some((t) => t.shape.both) && isTwoHanded(longest);
+  if (longest.length < 5 || shapeOf(longest, hand, anyShape, two).activity < MIN_ACTIVITY) return out;
   for (const ms of lengths) {
     const w = tail(frames, ms);
     if (!w) continue;
-    const shape = shapeOf(w, hand);
-    if (shape.activity < MIN_ACTIVITY) continue;
+    const one = shapeOf(w, hand, anyShape, false);
+    const both = two && isTwoHanded(w) ? shapeOf(w, hand, anyShape, true) : null;
     templates.forEach((t, i) => {
+      const shape = t.shape.both ? both : one;
+      if (!shape || shape.activity < MIN_ACTIVITY) return;
       const r = ms / Math.max(1, t.shape.ms);
       if (r < 0.7 || r > 1.4) return;
       const a = shape.activity / Math.max(1e-6, t.shape.activity);
@@ -183,8 +186,8 @@ export class MotionClassifier {
   }
 }
 
-/** Run the templates over every recorded stretch of drumming. */
-function scanDrumming(drumming: MotionTake[], templates: Template[], limit: number) {
+/** Run the templates over recorded stretches that must not match (drumming, or leaving a sign). */
+export function scanDrumming(drumming: MotionTake[], templates: Pick<Template, "shape">[], limit: number, anyShape = false) {
   let closest = Infinity;
   let hits = 0;
   const lengths = windowLengths(templates);
@@ -193,7 +196,7 @@ function scanDrumming(drumming: MotionTake[], templates: Template[], limit: numb
     // Every other frame is plenty: a match lasts several frames.
     for (let end = 5; end <= take.frames.length; end += 2) {
       const upto = take.frames.slice(Math.max(0, end - 120), end);
-      const d = Math.min(...templateDistances(upto, take.hand, templates, lengths));
+      const d = Math.min(...templateDistances(upto, take.hand, templates, lengths, anyShape));
       if (d < closest) closest = d;
       const t = upto[upto.length - 1].t;
       if (d <= limit && t - lastHit > EVENT_MS) hits++;

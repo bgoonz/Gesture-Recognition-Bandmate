@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { REST_ID, STOP_ID } from "../signs/types";
-import { addVocabulary, clearSigns, createLibrary, deleteVocabulary, findVocabulary, mainVocabulary, migrate, parseSigns, renameVocabulary, setMain, setSigns } from "./vocabulary";
+import { REST_ID, STOP_ID, stopSign } from "../signs/types";
+import { addVocabulary, clearSigns, createLibrary, deleteVocabulary, findVocabulary, mainVocabulary, migrate, newVocabulary, parseSigns, renameVocabulary, setMain, setSigns, toFile } from "./vocabulary";
 
 describe("vocabularies", () => {
   it("creates, renames, marks main, protects main from delete, clears", () => {
@@ -67,4 +67,10 @@ describe("built-in signs", () => {
     expect(lib.vocabularies[0].signs.map((s) => s.id)).toEqual([REST_ID, STOP_ID, "x"]);
     expect(lib.vocabularies[0].signs[1].intent).toEqual({ type: "PAUSE" });
   });
+});
+
+it("keeps modifiers through a file, on the Stop sign too", () => {
+  const modifiers = [{ id: "m", change: { type: "INSTEAD" as const, intent: { type: "STOP_ALL" as const } }, takes: [], leaving: [], shared: false }];
+  const v = newVocabulary("t", [{ ...stopSign(), modifiers }]);
+  expect(parseSigns(JSON.parse(JSON.stringify(toFile(v)))).signs[1].modifiers).toEqual(modifiers);
 });

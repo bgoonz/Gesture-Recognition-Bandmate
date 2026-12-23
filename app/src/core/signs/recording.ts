@@ -4,7 +4,7 @@ import { isContinuous } from "../intents/intents";
 import type { Hand } from "./features";
 import type { MotionTake } from "./motion/frames";
 import { HandTracks } from "./motion/tracks";
-import { REST_ID, type Feature, type Sign, type Variant } from "./types";
+import { REST_ID, type Feature, type Modifier, type Sign, type Variant } from "./types";
 
 export interface Phase {
   title: string;
@@ -29,17 +29,19 @@ export interface RecordingView extends RecordingStep {
   count: string;
 }
 
-/** A guided recording of one variant: a held shape (RecordingSession) or a movement (MovementRecordingSession). */
+/** What a recording made: the variant or the modifier with the new takes added. */
+export type Recorded = { variant: Variant; message: string } | { modifier: Modifier; message: string };
+
+/** A guided recording of one way to show a sign, or of a modifier. */
 export interface Recorder {
   readonly sign: Sign;
-  readonly variant: Variant;
   readonly done: boolean;
   readonly capturing: boolean;
   tick(now: number, hands: Hand[]): RecordingView;
   /** Skip to the next step. */
   next(now: number): void;
-  /** The variant with what was recorded added, and what to tell the player; null if nothing was recorded. */
-  result(): { variant: Variant; message: string } | null;
+  /** What was recorded, and what to tell the player; null if nothing was. */
+  result(): Recorded | null;
 }
 
 /** Stretches of "just playing" shorter than this aren't kept as movement. */
@@ -78,7 +80,10 @@ export class RecordingSession implements Recorder {
     readonly variant: Variant,
     readonly phases: Phase[],
     now: number,
+    /** Samples already recorded in the same go. */
+    first: Feature[] = [],
   ) {
+    this.buffer.push(...first);
     this.rest = sign.id === REST_ID;
     this.until = now + (phases[0].ready ?? 2000);
   }
@@ -97,7 +102,7 @@ export class RecordingSession implements Recorder {
     this.until = now + (this.phases[this.i].ready ?? 2000);
   }
 
-  /** Advance with this frame's hands. Signs capture the highest hand; "just playing" captures every hand. */
+  /** Advance with this frame's hands. Signs capture the hand they are given; "just playing" captures every hand. */
   tick(now: number, hands: Hand[]): RecordingView {
     const ph = this.phases[this.i];
     const view = {
@@ -123,8 +128,8 @@ export class RecordingSession implements Recorder {
       });
     }
     if (hands.length && now - this.lastAt > 80) {
-      if (this.rest) hands.forEach((h) => this.buffer.push(h.feature));
-      else this.buffer.push(hands.reduce((a, b) => (b.pose.height > a.pose.height ? b : a)).feature);
+      if (this.rest) hands.forEach((h) => this.buffer.push(h.feature, ...(h.both ? [h.both] : [])));
+      else this.buffer.push(hands[0].both ?? hands[0].feature);
       this.lastAt = now;
     }
     const progress = Math.min(1, (now - this.start) / ph.ms);

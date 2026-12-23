@@ -201,7 +201,9 @@ export class PatternPlayer {
 
   start(id: PatternId) {
     if (this.isOn(id)) return;
-    this.begin(id, { pattern: PATTERNS[id], ...this.landing(), stopStep: null });
+    const ending = this.active.get(id);
+    if (ending) ending.stopStep = null; // it was about to stop: carry on
+    this.begin(id, ending ?? { pattern: PATTERNS[id], ...this.landing(), stopStep: null });
   }
 
   /** Start a written part on the next bar, in place of the one of its kind. */
@@ -230,7 +232,7 @@ export class PatternPlayer {
 
   private begin(key: string, a: Active) {
     // Bass and riff channels carry one line at a time; percussion layers.
-    if (a.pattern.role !== "perc") for (const other of this.active.values()) if (other.pattern.role === a.pattern.role) this.end(other);
+    if (a.pattern.role !== "perc") for (const other of this.active.values()) if (other !== a && other.pattern.role === a.pattern.role) this.end(other);
     this.active.set(key, a);
     this.o.onChange?.();
   }

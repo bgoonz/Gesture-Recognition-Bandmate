@@ -19,6 +19,8 @@ export interface Settings {
   /** ms a sign must be held before it counts */
   dwell: number;
   strict: number;
+  /** A sign can take both hands; otherwise only the hand closest to the camera counts. */
+  bothHands: boolean;
   /** palm lengths per second; faster hands are ignored */
   motion: number;
   /** name of the MIDI output port ("" = browser sound only) */
@@ -45,7 +47,7 @@ export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
-  dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
+  dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
   kazoo: true, micAsked: false, localSpeech: false,
@@ -68,6 +70,7 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
     meter: isMeter(s.meter) ? s.meter : "4/4",
     dwell: clamp(s.dwell, 0, 1500, 200),
     strict: clamp(s.strict, 0.6, 2, 1),
+    bothHands: s.bothHands === true,
     motion: clamp(s.motion, 0.5, 20, 3),
     heightKnob: Math.round(clamp(s.heightKnob, -1, 3, 0)),
     tiltKnob: Math.round(clamp(s.tiltKnob, -1, 3, 1)),

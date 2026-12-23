@@ -3,7 +3,7 @@
 import type { Quantize } from "../clock/clock";
 import { PANIC_REPEAT_MS, type Schedule } from "../scheduler/scheduler";
 import type { LoopChord } from "../music/progression";
-import { bassNote, chordScale, diatonicChord, namedChord, voiceLead, type Chord, type Mode } from "../music/theory";
+import { bassNote, changeChord, chordScale, diatonicChord, fitScale, namedChord, namedSeventh, voiceLead, type Chord, type ChordChange, type Mode } from "../music/theory";
 import { ALL_NOTES_OFF, CC, CONTRACT, channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "./contract";
 
 type HeldRole = "pad" | "keys" | "bass" | "drone";
@@ -19,6 +19,8 @@ export class BandmateMidiEngine {
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
   private degree: number | null = null;
+  /** How a modifier changed the held chord, if one did. */
+  private change: ChordChange | undefined;
   private quality: Mode = "major"; // of the held chord, when it was asked for by name
 
   /** Scale degree (0..6) of the held chord, or null. */
@@ -26,9 +28,10 @@ export class BandmateMidiEngine {
     return this.degree;
   }
 
-  /** Semitones from the held chord's root to the nth scale note above it: in the key, or in the named chord's own scale. */
+  /** Semitones from the held chord's root to the nth scale note above it: in the key, or in the named chord's own scale, fitted to a chord a modifier changed. */
   scaleAbove(n: number): number {
-    return this.degree === null ? chordScale(this.quality, 0, n) : chordScale(this.key.mode, this.degree, n);
+    const plain = this.degree === null ? chordScale(this.quality, 0, n) : chordScale(this.key.mode, this.degree, n);
+    return this.change && this.currentChord ? fitScale(this.currentChord, n, plain) : plain;
   }
 
   constructor({ output = null, scheduler = null }: { output?: MidiSink | null; scheduler?: Schedule | null } = {}) {
@@ -38,6 +41,12 @@ export class BandmateMidiEngine {
 
   chordFor(degree: number) {
     return diatonicChord(this.key.tonic, this.key.mode, degree, { sevenths: this.sevenths });
+  }
+
+  /** The chord on a degree of the key as a modifier changes it. */
+  private changedChordFor(degree: number, change?: ChordChange): Chord {
+    const plain = this.chordFor(degree);
+    return change ? changeChord(plain, change, diatonicChord(this.key.tonic, this.key.mode, degree, { sevenths: true })) : plain;
   }
 
   /** The chord a step of a loop stands for. */
@@ -85,18 +94,19 @@ export class BandmateMidiEngine {
   }
 
   /** SET_CHORD: degree 0..6 in the current key, on pad + keys + bass. */
-  setChord(degree: number): Chord {
-    const chord = this.chordFor(degree);
-    this.later((at) => this.soundChord(degree, chord, at));
+  setChord(degree: number, change?: ChordChange): Chord {
+    const chord = this.changedChordFor(degree, change);
+    this.later((at) => this.soundChord(degree, chord, at, change));
     return chord;
   }
 
   /** A chord by name, whatever the key (PLAY_CHORD). */
-  setNamedChord(rootPc: number, quality: Mode): Chord {
-    const chord = namedChord(rootPc, quality, { sevenths: this.sevenths });
+  setNamedChord(rootPc: number, quality: Mode, change?: ChordChange): Chord {
+    const plain = namedChord(rootPc, quality, { sevenths: this.sevenths });
+    const chord = change ? changeChord(plain, change, namedSeventh(rootPc, quality)) : plain;
     this.later((at) => {
       this.quality = quality;
-      this.soundChord(null, chord, at);
+      this.soundChord(null, chord, at, change);
     });
     return chord;
   }
@@ -108,11 +118,12 @@ export class BandmateMidiEngine {
     this.soundChord("degree" in c ? c.degree : null, this.loopChord(c), at);
   }
 
-  private soundChord(degree: number | null, chord: Chord, at?: number) {
+  private soundChord(degree: number | null, chord: Chord, at?: number, change?: ChordChange) {
     const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
     this.lastVoicing = voicing;
     this.currentChord = chord;
     this.degree = degree;
+    this.change = change;
     this.swap("pad", voicing, this.velocity, at);
     this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
     this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
@@ -197,12 +208,12 @@ export class BandmateMidiEngine {
 
   /** The DAW port came back: it holds none of what we think is sounding. Silence it, then start the chord and drone again on the next bar. */
   resync() {
-    const { degree } = this;
+    const { degree, change } = this;
     const drone = this.held.drone.length > 0;
     this.panic();
     if (degree === null && !drone) return;
     this.scheduler?.after(PANIC_REPEAT_MS + 10, () => {
-      if (degree !== null && this.degree === null) this.setChord(degree);
+      if (degree !== null && this.degree === null) this.setChord(degree, change);
       if (drone && !this.held.drone.length) this.droneOn();
     });
   }

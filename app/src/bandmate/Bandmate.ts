@@ -4,7 +4,7 @@
 import { Assistant } from "../core/ai/assistant";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
-import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId } from "../core/intents/intents";
+import { barCount, describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId, type RhythmIntent, type StopIntent } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
@@ -12,15 +12,20 @@ import { BandmateMidiEngine } from "../core/midi/engine";
 import { cameraStalled } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
+import { BarTimer } from "../core/scheduler/barLines";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, sanitizeSettings, type ChordSigns, type Settings } from "../core/settings";
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
+import { ClosestHand } from "../core/signs/hands";
 import { fixSigns, undoFix, type SignProblem } from "../core/signs/tuning";
 import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
-import { movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
-import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, type Sign, type Variant } from "../core/signs/types";
+import { ModifierRecordingSession, modifierSteps, movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
+import type { MotionFired } from "../core/signs/motion/spotter";
+import { canTakeBack, describeChange, isStop, modifiedIntent, newModifier } from "../core/signs/modifiers";
+import { SignRecordingSession } from "../core/signs/signRecording";
+import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, type Modifier, type Sign, type Variant } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
 import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
@@ -41,6 +46,7 @@ import { WorkerTicker } from "../services/ticker";
 import { useLiveStore, type LiveState } from "../state/live";
 import { useAppStore, type AppState, type KazooLogEntry, type LogEntry, type Mode } from "../state/store";
 import { Arranger } from "./arranger";
+import { silencedBy, spared, type Playing } from "./playing";
 import { executeTool, aiState } from "./aiTools";
 import { MotionSigns } from "./motionSigns";
 
@@ -49,8 +55,12 @@ const PARTS_KEY = "bandmate.parts.v1";
 const LOG_PUBLISH_MS = 250;
 /** How long half a spoken command waits for the rest, from the last word heard. */
 const REST_MS = 4000;
+/** Every hand in view, with the chosen one as picked (it may carry both hands' shape). */
+const withBoth = (all: Hand[], picked: Hand[]) => all.map((h) => picked.find((p) => p.lm === h.lm) ?? h);
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
-const blankVariant = (movement: boolean): Variant => (movement ? { id: newId("v"), samples: [], takes: [] } : { id: newId("v"), samples: [] });
+const blankVariant = (): Variant => ({ id: newId("v"), samples: [] });
+/** How far back knob positions are remembered, to undo what a modifier's move did to them. */
+const KNOB_MEMORY_MS = 3000;
 
 export class Bandmate {
   settings: Settings = sanitizeSettings(loadJson<Settings>(SETTINGS_KEY));
@@ -82,8 +92,9 @@ export class Bandmate {
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
   readonly motion = new MotionMeter();
+  private readonly closestHand = new ClosestHand();
   readonly classifier = new SignClassifier({ strictness: this.settings.strict });
-  /** Signs that are movements. */
+  /** Signs that move, and modifiers. */
   readonly moves = new MotionSigns(this.settings.strict);
   private readonly vision: VisionService = new HandTracker();
   readonly tapTempo = new TapTempo();
@@ -92,7 +103,10 @@ export class Bandmate {
   macroVals = [64, 64, 50, 40];
   droneOn = false;
   /** What was playing when the Stop sign paused it, to carry on with; null when not paused. */
-  private paused: { chord: Intent | null; drone: boolean; droneNote: number | null; rhythms: PatternId[]; parts: Part[]; progression: Progression | null } | null = null;
+  private paused: Playing | null = null;
+  /** What a stop with an end will bring back in; null when nothing is waiting. */
+  private comingBack: Playing | null = null;
+  private readonly comeBackTimer: BarTimer;
   /** The chord sign or key that is sounding (to carry on with after the Stop sign). */
   private chordIntent: Intent | null = null;
   /** The note of a DRONE_NOTE drone, or null for the key drone. */
@@ -102,6 +116,10 @@ export class Bandmate {
   private nextText = "";
   private knobAnchor: { sign: string; pose: Pose; vals: number[] } | null = null;
   private lastKnobSent = [0, 0, 0, 0];
+  /** Knob positions just before each recent change by a held sign, oldest first. */
+  private knobHistory: { t: number; vals: number[] }[] = [];
+  /** The last held or moving sign that acted: a modifier may have to take it back. */
+  private lastActed: { sign: string; at: number; before: Playing | null } | null = null;
   private recording: Recorder | null = null;
   private video: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -190,6 +208,8 @@ export class Bandmate {
       onChange: () => this.renderNow(),
     });
     this.arranger = new Arranger(this);
+    this.comeBackTimer = new BarTimer({ clock: this.clock, bars: this.bars });
+    this.scheduler.addSource(() => this.comeBackTimer.tick());
     this.scheduler.addSource(() => this.arranger.tick());
     this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
@@ -363,6 +383,7 @@ export class Bandmate {
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
     this.moves.strictness = s.strict;
+    if (prev && prev.bothHands !== s.bothHands) this.moves.reset();
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
@@ -512,36 +533,46 @@ export class Bandmate {
 
   // ================= intents =================
 
+  /** Everything sounding now, or null. */
+  private playing(): Playing | null {
+    const p = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), parts: this.player.parts(), progression: this.progression.current };
+    return p.chord || p.drone || p.rhythms.length || p.parts.length || p.progression ? p : null;
+  }
+
+  /** Bring music back in, on the next bar. */
+  private resume(was: Playing) {
+    if (was.progression) this.progression.start(was.progression);
+    else if (was.chord?.type === "SET_CHORD") this.engine.setChord(was.chord.degree, was.chord.change);
+    else if (was.chord?.type === "PLAY_CHORD") this.engine.setNamedChord(was.chord.root, was.chord.quality, was.chord.change);
+    if (was.progression) this.chordIntent = null;
+    else if (was.chord) this.chordIntent = was.chord;
+    if (was.drone && !this.droneOn) {
+      if (was.droneNote !== null) this.engine.droneNote(was.droneNote);
+      else this.engine.droneOn();
+      this.droneOn = true;
+      this.droneNote = was.droneNote;
+    }
+    was.rhythms.forEach((id) => this.player.start(id));
+    was.parts.forEach((p) => this.player.startPart(p));
+  }
+
   /**
    * The Stop sign. First time: everything the app plays stops at once (chord, drone, rhythms,
    * chord loop), gentler than Panic: no "stop all" to the DAW, no all-notes-off flood.
    * Made again: what was playing comes back in on the next bar.
    */
   private togglePause() {
-    const was = this.paused;
-    if (was) {
+    if (this.paused) {
+      this.resume(this.paused);
       this.paused = null;
-      if (was.progression) this.progression.start(was.progression);
-      else if (was.chord?.type === "SET_CHORD") this.engine.setChord(was.chord.degree);
-      else if (was.chord?.type === "PLAY_CHORD") this.engine.setNamedChord(was.chord.root, was.chord.quality);
-      this.chordIntent = was.progression ? null : was.chord;
-      if (was.drone && !this.droneOn) {
-        if (was.droneNote !== null) this.engine.droneNote(was.droneNote);
-        else this.engine.droneOn();
-        this.droneOn = true;
-        this.droneNote = was.droneNote;
-      }
-      was.rhythms.forEach((id) => this.player.start(id));
-      was.parts.forEach((p) => this.player.startPart(p));
       this.showCaption("Stop sign", this.settings.quant === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
-    const playing = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), parts: this.player.parts(), progression: this.progression.current ?? null };
-    if (playing.chord === null && !playing.drone && !playing.rhythms.length && !playing.parts.length && !playing.progression) {
+    this.paused = this.playing();
+    if (!this.paused) {
       this.showCaption("Stop sign", "Nothing is playing", 2000);
       return;
     }
-    this.paused = playing;
     this.progression.release();
     this.player.stopAll();
     this.scheduler.clearPending();
@@ -553,22 +584,24 @@ export class Bandmate {
 
   runIntent(intent: Intent, source: string) {
     if (intent.type === "NONE") return;
+    if (isStop(intent)) this.comingBack = null;
     if (intent.type !== "PAUSE") this.paused = null; // playing something new: the Stop sign starts afresh
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → ${describeIntent(intent)}` });
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
-      case "SET_CHORD":
+      case "SET_CHORD": {
         this.chordIntent = intent;
-        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ degree: intent.degree })) break;
-        this.progression.release(); // a chord asked for by hand or by name takes over
-        if (q) this.nextText = `next: ${this.engine.chordFor(intent.degree).name}`;
-        this.engine.setChord(intent.degree);
+        if (!intent.change && source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ degree: intent.degree })) break;
+        if (!(intent.change && this.loopTakesChords())) this.progression.release(); // a chord asked for by hand or by name takes over
+        const chord = this.engine.setChord(intent.degree, intent.change);
+        if (q) this.nextText = `next: ${chord.name}`;
         break;
+      }
       case "PLAY_CHORD": {
         this.chordIntent = intent;
-        if (source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ root: intent.root, quality: intent.quality })) break;
-        this.progression.release();
-        const chord = this.engine.setNamedChord(intent.root, intent.quality);
+        if (!intent.change && source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ root: intent.root, quality: intent.quality })) break;
+        if (!(intent.change && this.loopTakesChords())) this.progression.release();
+        const chord = this.engine.setNamedChord(intent.root, intent.quality, intent.change);
         if (q) this.nextText = `next: ${chord.name}`;
         break;
       }
@@ -610,9 +643,18 @@ export class Bandmate {
       case "RHYTHM_STOP":
         this.player.stopAllAtBar();
         break;
+      case "PLAY_ONLY":
+        this.playOnly(intent.what);
+        break;
       case "PAUSE":
         this.togglePause();
         break;
+      case "STOP_FOR": {
+        const before = this.playing();
+        this.runIntent(intent.what, source);
+        if (before) this.comeBackAfter(intent.bars, intent.what, before);
+        break;
+      }
       case "STOP_ALL":
         this.paused = null;
         this.assistant.cancel();
@@ -627,6 +669,66 @@ export class Bandmate {
         break;
     }
     this.renderNow();
+  }
+
+  /** One rhythm or part, and no other. */
+  private playOnly(what: RhythmIntent) {
+    const pattern = what.type === "RHYTHM_TOGGLE" ? what.pattern : null;
+    const part = what.type === "PART_TOGGLE" ? what.part : null;
+    for (const id of this.player.list()) if (id !== pattern) this.player.stop(id);
+    for (const p of this.player.parts()) if (p.id !== part?.id) this.player.stopParts(p.kind);
+    if (pattern) this.player.start(pattern);
+    if (part) this.player.startPart(part);
+  }
+
+  /** A modifier was made: its sign does something else, or its chord changes. */
+  private runModifier({ sign, modifier, since, start }: Extract<MotionFired, { kind: "modifier" }>) {
+    const intent = modifiedIntent(sign.intent, modifier.change);
+    if (!intent) return;
+    this.rewindKnobs(start);
+    const acted = this.lastActed?.sign === sign.id && this.lastActed.at >= since;
+    if (modifier.change.type === "INSTEAD" && acted && canTakeBack(sign.intent)) this.runIntent(sign.intent, `${sign.name} (taken back)`);
+    // A loop that chord signs feed gets the plain chord, even when the move came too soon for it to play.
+    if (modifier.change.type === "CHORD" && !acted && this.loopTakesChords()) this.runIntent(sign.intent, sign.name);
+    const before = acted && isStop(sign.intent) ? this.lastActed!.before : null;
+    this.lastActed = null;
+    if (before) this.changeStop(sign, intent, before);
+    else this.runIntent(intent, `${sign.name} + modifier`);
+  }
+
+  /** A modifier on a stop that has already happened: bring back what the changed stop leaves alone. */
+  private changeStop(sign: Sign, intent: Intent, before: Playing) {
+    if (intent.type === "STOP_FOR") {
+      if (this.state.showIntents) this.log({ kind: "intent", text: `● ${sign.name} + modifier → ${describeIntent(intent)}` });
+      this.comeBackAfter(intent.bars, intent.what, before);
+    } else if (isStop(intent)) {
+      this.runIntent(intent, `${sign.name} + modifier`);
+      this.resume(spared(before, intent));
+      this.showCaption(sign.name, intent.type === "CHORD_OFF" ? "Only the chord stops" : intent.type === "RHYTHM_STOP" ? "Only the rhythms stop" : "Everything stopped", 3000);
+    }
+    this.renderNow();
+  }
+
+  /** Bring what a stop silenced back in on the `bars`th bar line after it, leaving alone whatever has been played since. */
+  private comeBackAfter(bars: number, what: StopIntent, before: Playing) {
+    const waiting = (this.comingBack = silencedBy(before, what));
+    // A stop that itself waits for the next bar line: count from there.
+    const { quantize } = this.engine;
+    const stillSounding = what.type === "CHORD_OFF" ? quantize === "bar" && !!this.engine.currentChord : what.type === "RHYTHM_STOP" && quantize !== "none" && this.player.pendingChanges().some((p) => !p.starting);
+    this.comeBackTimer.clear();
+    this.comeBackTimer.after(bars + (stillSounding ? 1 : 0), () => {
+      if (this.comingBack !== waiting) return;
+      this.comingBack = this.paused = null;
+      const now = this.playing();
+      const rhythm = now && (now.rhythms.length || now.parts.length);
+      this.resume({
+        ...waiting,
+        ...(now?.chord || now?.progression ? { chord: null, progression: null } : {}),
+        ...(rhythm ? { rhythms: [], parts: [] } : {}),
+      });
+      this.renderNow();
+    });
+    this.showCaption("", `Back in after ${barCount(bars)}`, 4000);
   }
 
   playPart(part: Part, source: string) {
@@ -653,6 +755,11 @@ export class Bandmate {
 
   forgetPart(id: string) {
     this.setKeptParts(this.keptParts().filter((p) => p.id !== id));
+  }
+
+  /** A loop is playing that chord signs add to or change, instead of ending it. */
+  private loopTakesChords(): boolean {
+    return !!this.progression.current && this.settings.chordSigns !== "take over";
   }
 
   /** With a loop playing, a chord sign can join it or change it (setting chordSigns). True if it did. */
@@ -724,6 +831,7 @@ export class Bandmate {
 
   /** Let the music die away instead of ringing on while we can't see the performer. */
   private fadeOut() {
+    this.comingBack = null;
     this.progression.release();
     if (this.engine.currentChord) this.engine.chordOff();
     if (this.droneOn) {
@@ -774,6 +882,7 @@ export class Bandmate {
       [this.settings.tiltKnob, (pose.tilt - a.pose.tilt) * (127 / 80) * g],
     ];
     let changed = false;
+    const before = [...this.macroVals];
     for (const [k, delta] of targets) {
       if (k < 0) continue;
       const v = Math.max(0, Math.min(127, Math.round(a.vals[k] + delta)));
@@ -784,7 +893,16 @@ export class Bandmate {
         changed = true;
       }
     }
-    if (changed) this.setLive({ knobs: [...this.macroVals] });
+    if (!changed) return;
+    this.knobHistory = [...this.knobHistory.filter((h) => now - h.t < KNOB_MEMORY_MS), { t: now, vals: before }];
+    this.setLive({ knobs: [...this.macroVals] });
+  }
+
+  /** Undo what a modifier's move did to the knobs while its sign was held. */
+  private rewindKnobs(start: number) {
+    const then = this.knobHistory.find((h) => h.t >= start)?.vals;
+    this.knobHistory = [];
+    then?.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
   }
 
   private releaseKnobs() {
@@ -835,14 +953,13 @@ export class Bandmate {
     this.set({ selectedSignId: id });
   }
 
-  /** A new sign, shown by holding a shape or (`movement`) by a movement. */
-  newSign(movement = false) {
+  newSign() {
     const user = this.signs.filter((s) => !isBuiltIn(s.id));
     const used = new Set(user.map((s) => JSON.stringify(s.intent)));
     // The key's own chords first (I, ii, iii ...), then everything else.
     const order = [...INTENT_CHOICES.filter((c) => c.intent.type === "SET_CHORD"), ...INTENT_CHOICES.filter((c) => c.intent.type !== "SET_CHORD")];
     const free = order.find((c) => !used.has(JSON.stringify(c.intent))) ?? order[0];
-    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [blankVariant(movement)] };
+    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [blankVariant()] };
     this.commitSigns([...this.signs, sign]);
     this.set({ selectedSignId: sign.id });
     return sign.id;
@@ -868,14 +985,14 @@ export class Bandmate {
   }
 
   clearVariant(signId: string, variantId: string) {
-    this.replaceVariant(signId, variantId, (v) => ({ ...v, samples: [], ...(v.takes ? { takes: [] } : {}) }));
+    this.replaceVariant(signId, variantId, (v) => ({ id: v.id, samples: [] }));
   }
 
   private replaceVariant(signId: string, variantId: string, fn: (v: Variant) => Variant) {
     this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: s.variants.map((v) => (v.id === variantId ? fn(v) : v)) } : s)));
   }
 
-  /** How well a movement works: recognized, set off by drumming, starts on another sign, looks like another. */
+  /** How well a sign that moves works: recognized, set off by drumming, starts on another sign, looks like another. */
   checkMovement(signId: string, variantId: string) {
     const sign = this.signs.find((s) => s.id === signId);
     const i = sign?.variants.findIndex((v) => v.id === variantId) ?? -1;
@@ -886,17 +1003,39 @@ export class Bandmate {
     this.commitSigns(this.signs.map((s) => (s.id === signId && s.variants.length > 1 ? { ...s, variants: s.variants.filter((v) => v.id !== variantId) } : s)));
   }
 
-  /** A synonym: another hand shape (or movement) for the same sign. Recording starts right away. */
-  addSynonym(signId: string, movement = false) {
+  /** A synonym: another way to make the same sign. Recording starts right away. */
+  addSynonym(signId: string) {
     const sign = this.signs.find((s) => s.id === signId);
     if (!sign) return;
-    let v = sign.variants.find((x) => !sampleCount({ ...sign, variants: [x] }) && isMovement(x) === movement);
+    let v = sign.variants.find((x) => !sampleCount({ ...sign, variants: [x] }));
     if (!v) {
-      v = blankVariant(movement);
+      v = blankVariant();
       this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, variants: [...s.variants, v!] } : s)));
     }
     this.set({ selectedSignId: signId });
     this.startRecording(signId, v.id);
+  }
+
+  /** A modifier: a move that starts from this sign and changes what it does. Recorded once its meaning is picked. */
+  addModifier(signId: string) {
+    const sign = this.signs.find((s) => s.id === signId);
+    const modifier = sign && newModifier(this.signs, sign);
+    if (!modifier) return;
+    this.commitSigns(this.signs.map((s) => (s === sign ? { ...s, modifiers: [...(s.modifiers ?? []), modifier] } : s)));
+    this.set({ selectedSignId: signId });
+  }
+
+  updateModifier(signId: string, modifierId: string, patch: Partial<Omit<Modifier, "id">>) {
+    this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, modifiers: s.modifiers?.map((m) => (m.id === modifierId ? { ...m, ...patch } : m)) } : s)));
+  }
+
+  removeModifier(signId: string, modifierId: string) {
+    this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, modifiers: s.modifiers?.filter((m) => m.id !== modifierId) } : s)));
+  }
+
+  checkModifier(signId: string, modifierId: string) {
+    const sign = this.signs.find((s) => s.id === signId);
+    return sign ? this.moves.checkModifier(sign, modifierId, this.classifier) : null;
   }
 
   useVocabulary(id: string) {
@@ -960,20 +1099,39 @@ export class Bandmate {
 
   // ================= guided recording =================
 
+  private canRecord(): boolean {
+    if (this.recording) return false;
+    if (this.vision.ready && this.cameraOk) return true;
+    this.setStatus("Start the camera first (button at the top), then record.", true);
+    return false;
+  }
+
   startRecording(signId: string, variantId: string) {
-    if (this.recording) return;
-    if (!this.vision.ready || !this.cameraOk) {
-      this.setStatus("Start the camera first (button at the top), then record.", true);
-      return;
-    }
+    if (!this.canRecord()) return;
     const sign = this.signs.find((s) => s.id === signId);
     const variant = sign?.variants.find((v) => v.id === variantId);
     if (!sign || !variant) return;
     if (this.state.mode !== "train") this.setMode("train");
     const knobs = { height: KNOBS[this.settings.heightKnob], tilt: KNOBS[this.settings.tiltKnob] };
-    this.recording = isMovement(variant)
-      ? new MovementRecordingSession(sign, variant, movementSteps(sign.name), performance.now())
-      : new RecordingSession(sign, variant, phasesFor(sign, knobs), performance.now());
+    const phases = phasesFor(sign, knobs);
+    const now = performance.now();
+    // A first recording finds out whether the sign moves; after that, "record more" knows.
+    if (sign.id !== REST_ID && !variant.samples.length && !variant.takes?.length) this.recording = new SignRecordingSession(sign, variant, phases, now);
+    else if (isMovement(variant)) this.recording = new MovementRecordingSession(sign, variant, movementSteps(sign.name), now);
+    else this.recording = new RecordingSession(sign, variant, phases, now);
+  }
+
+  startModifierRecording(signId: string, modifierId: string) {
+    if (!this.canRecord()) return;
+    const sign = this.signs.find((s) => s.id === signId);
+    const modifier = sign?.modifiers?.find((m) => m.id === modifierId);
+    if (!sign || !modifier) return;
+    if (!sampleCount(sign)) {
+      this.setStatus(`Record "${sign.name}" first: a modifier starts from it.`, true);
+      return;
+    }
+    if (this.state.mode !== "train") this.setMode("train");
+    this.recording = new ModifierRecordingSession(sign, modifier, modifierSteps(sign.name, isMovement(sign.variants[0])), performance.now());
   }
 
   skipRecordingStep() {
@@ -993,9 +1151,15 @@ export class Bandmate {
     this.set({ recording: null });
     const got = keep ? r.result() : null;
     if (got) {
-      this.replaceVariant(r.sign.id, r.variant.id, () => got.variant);
       this.info(got.message);
-      if (isMovement(got.variant)) this.checkMovement(r.sign.id, r.variant.id)?.advice.forEach((a) => this.info(a));
+      if ("modifier" in got) {
+        const { id, takes, leaving } = got.modifier;
+        this.updateModifier(r.sign.id, id, { takes, leaving });
+        this.checkModifier(r.sign.id, id)?.advice.forEach((a) => this.info(a));
+      } else {
+        this.replaceVariant(r.sign.id, got.variant.id, () => got.variant);
+        if (isMovement(got.variant)) this.checkMovement(r.sign.id, got.variant.id)?.advice.forEach((a) => this.info(a));
+      }
     } else if (keep) this.info(`Nothing was recorded for "${r.sign.name}": was your hand in view?`);
     else this.info(`Recording of "${r.sign.name}" cancelled.`);
   }
@@ -1389,19 +1553,19 @@ export class Bandmate {
     void this.loadModel().then(() => this.set({ alert: null }));
   }
 
-  /** Which sign (if any) is shown this frame. Each hand is judged on its own. */
-  private recognize(hands: Hand[], speeds: number[]) {
+  /** Which sign (if any) is shown this frame. */
+  private recognize(hands: Hand[], matches: Map<Hand, Match>) {
     let best: { c: Match; h: Hand } | null = null;
     let closest: Match | null = null;
     let anyRest = false;
     let anyMoving = false;
     const score = (m: Match) => m.distance / (m.limit || 1);
-    hands.forEach((h, i) => {
-      if (speeds[i] > this.settings.motion) {
-        anyMoving = true;
+    hands.forEach((h) => {
+      const c = matches.get(h);
+      if (!c) {
+        anyMoving = true; // too fast to be a held sign
         return;
       }
-      const c = this.classifier.classify(h.feature);
       if (!closest || score(c) < score(closest)) closest = c;
       if (c.rest) anyRest = true;
       if (c.sign && (!best || score(c) < score(best.c))) best = { c, h };
@@ -1425,20 +1589,26 @@ export class Bandmate {
   }
 
   private onHands(readings: HandReading[], video: HTMLVideoElement, now: number) {
-    this.draw(readings);
-    const hands = frameHands(readings, video.videoWidth / video.videoHeight);
+    const inView = frameHands(readings, video.videoWidth / video.videoHeight);
+    const { bothHands } = this.settings;
+    const hands = this.closestHand.pick(inView, now, bothHands);
+    // "Just playing" learns from every hand: either one may be the closest while drumming.
+    const everyHand = this.recording?.sign.id === REST_ID;
+    this.draw(everyHand ? inView : hands.flatMap((h) => (h.other ? [h, h.other] : [h])));
     const speeds = this.motion.update(hands, now);
     const mode = this.state.mode;
 
     if (this.recording) {
-      this.publishRecording(this.recording.tick(now, hands));
+      this.publishRecording(this.recording.tick(now, everyHand ? withBoth(inView, hands) : hands));
       if (this.recording.done) this.finishRecording(true);
     }
 
-    // Movements first: a hand still finishing one isn't read as a held sign.
-    const moved = this.moves.update(hands, now, !this.recording);
-    const still = moved.busy.size ? hands.filter((h) => !moved.busy.has(h)) : hands;
-    const stillSpeeds = moved.busy.size ? speeds.filter((_, i) => !moved.busy.has(hands[i])) : speeds;
+    const matches = new Map<Hand, Match>();
+    hands.forEach((h, i) => speeds[i] <= this.settings.motion && matches.set(h, this.classifier.classify(h.feature, h.both)));
+
+    // Moves first: a hand still finishing one, or showing the shape of its last modifier, isn't read as a held sign.
+    const moved = this.moves.update(hands, now, !this.recording, hands.map((h) => matches.get(h)?.sign ?? null));
+    const still = hands.filter((h) => !moved.busy.has(h) && !moved.muted.has(h));
 
     let key: string | null = null;
     let name = hands.length ? "" : "no hand";
@@ -1446,10 +1616,11 @@ export class Bandmate {
     let steering: Hand | null = null;
     if (hands.length && !this.trained().length) name = "hand (no signs taught yet)";
     else if (moved.fired) {
-      name = `${moved.fired.sign.name} (movement)`;
-      detail = describeIntent(moved.fired.sign.intent);
+      const { sign } = moved.fired;
+      name = moved.fired.kind === "modifier" ? `${sign.name}, ${describeChange(moved.fired.modifier.change)}` : sign.name;
+      detail = moved.fired.kind === "modifier" ? "" : describeIntent(sign.intent);
     } else if (still.length) {
-      const r = this.recognize(still, stillSpeeds);
+      const r = this.recognize(still, matches);
       if (r.best) {
         const { c, h } = r.best;
         key = c.sign!.id;
@@ -1459,7 +1630,7 @@ export class Bandmate {
       } else name = r.anyRest ? "just playing" : r.anyMoving ? "moving" : "?";
       if (mode === "train" && r.closest?.best) detail = `closest: ${r.closest.best.name}, distance ${r.closest.distance.toFixed(2)} / limit ${r.closest.limit.toFixed(2)}`;
       if (mode === "train") detail = [detail, this.moves.closestText()].filter(Boolean).join(" · ");
-    } else if (hands.length) name = "moving";
+    } else if (hands.length) name = moved.muted.size ? matches.get([...moved.muted][0])!.sign!.name : "moving";
 
     const g = this.gate.update(this.recording ? null : key, now);
     const progress = key ? g.progress : 0;
@@ -1473,11 +1644,20 @@ export class Bandmate {
       const sign = this.signs.find((s) => s.id === g.fired);
       this.set({ fireCount: this.state.fireCount + 1 });
       this.moves.heldFired(now);
-      if (mode === "play" && sign) this.runIntent(sign.intent, sign.name);
+      if (mode === "play" && sign) {
+        this.lastActed = { sign: sign.id, at: now, before: this.playing() };
+        this.runIntent(sign.intent, sign.name);
+      }
     }
     if (moved.fired) {
       this.set({ fireCount: this.state.fireCount + 1 });
-      if (mode === "play") this.runIntent(moved.fired.sign.intent, moved.fired.sign.name);
+      if (mode === "play") {
+        if (moved.fired.kind === "modifier") this.runModifier(moved.fired);
+        else {
+          this.lastActed = { sign: moved.fired.sign.id, at: now, before: this.playing() };
+          this.runIntent(moved.fired.sign.intent, moved.fired.sign.name);
+        }
+      }
     }
 
     // Knobs: only while the sign that is playing is held.
