@@ -18,17 +18,23 @@ export class BandmateMidiEngine {
   held: Record<HeldRole, number[]> = { pad: [], keys: [], bass: [], drone: [] };
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
-  private degree: number | null = null;
+  private sounding: LoopChord | null = null;
   private quality: Mode = "major"; // of the held chord, when it was asked for by name
 
-  /** Scale degree (0..6) of the held chord, or null. */
+  /** The held chord the way it was asked for, by scale degree or by name, or null. */
+  get chord(): LoopChord | null {
+    return this.sounding;
+  }
+
+  /** Scale degree (0..6) of the held chord; null when nothing is held or it was asked for by name. */
   get chordDegree() {
-    return this.degree;
+    return this.sounding && "degree" in this.sounding ? this.sounding.degree : null;
   }
 
   /** Semitones from the held chord's root to the nth scale note above it: in the key, or in the named chord's own scale. */
   scaleAbove(n: number): number {
-    return this.degree === null ? chordScale(this.quality, 0, n) : chordScale(this.key.mode, this.degree, n);
+    const degree = this.chordDegree;
+    return degree === null ? chordScale(this.quality, 0, n) : chordScale(this.key.mode, degree, n);
   }
 
   constructor({ output = null, scheduler = null }: { output?: MidiSink | null; scheduler?: Schedule | null } = {}) {
@@ -87,7 +93,7 @@ export class BandmateMidiEngine {
   /** SET_CHORD: degree 0..6 in the current key, on pad + keys + bass. */
   setChord(degree: number): Chord {
     const chord = this.chordFor(degree);
-    this.later((at) => this.soundChord(degree, chord, at));
+    this.later((at) => this.soundChord({ degree }, chord, at));
     return chord;
   }
 
@@ -96,7 +102,7 @@ export class BandmateMidiEngine {
     const chord = namedChord(rootPc, quality, { sevenths: this.sevenths });
     this.later((at) => {
       this.quality = quality;
-      this.soundChord(null, chord, at);
+      this.soundChord({ root: rootPc, quality }, chord, at);
     });
     return chord;
   }
@@ -105,14 +111,14 @@ export class BandmateMidiEngine {
   playChordAt(c: LoopChord | null, at: number) {
     if (c === null) return this.releaseChord(at);
     if ("quality" in c) this.quality = c.quality;
-    this.soundChord("degree" in c ? c.degree : null, this.loopChord(c), at);
+    this.soundChord(c, this.loopChord(c), at);
   }
 
-  private soundChord(degree: number | null, chord: Chord, at?: number) {
+  private soundChord(asked: LoopChord, chord: Chord, at?: number) {
     const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
     this.lastVoicing = voicing;
     this.currentChord = chord;
-    this.degree = degree;
+    this.sounding = asked;
     this.swap("pad", voicing, this.velocity, at);
     this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
     this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
@@ -126,7 +132,7 @@ export class BandmateMidiEngine {
   private releaseChord(at?: number) {
     (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r, at));
     this.currentChord = null;
-    this.degree = null;
+    this.sounding = null;
   }
 
   /** Root + fifth + octave of the key. */
@@ -184,7 +190,7 @@ export class BandmateMidiEngine {
     this.allNotesOff();
     this.lastVoicing = null;
     this.currentChord = null;
-    this.degree = null;
+    this.sounding = null;
     this.scheduler?.after(PANIC_REPEAT_MS, () => {
       offs.forEach((m) => this.send(m));
       this.allNotesOff();
@@ -197,12 +203,15 @@ export class BandmateMidiEngine {
 
   /** The DAW port came back: it holds none of what we think is sounding. Silence it, then start the chord and drone again on the next bar. */
   resync() {
-    const { degree } = this;
+    const { chord } = this;
     const drone = this.held.drone.length > 0;
     this.panic();
-    if (degree === null && !drone) return;
+    if (!chord && !drone) return;
     this.scheduler?.after(PANIC_REPEAT_MS + 10, () => {
-      if (degree !== null && this.degree === null) this.setChord(degree);
+      if (chord && !this.sounding) {
+        if ("degree" in chord) this.setChord(chord.degree);
+        else this.setNamedChord(chord.root, chord.quality);
+      }
       if (drone && !this.held.drone.length) this.droneOn();
     });
   }

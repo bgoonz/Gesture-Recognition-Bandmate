@@ -6,7 +6,8 @@ import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAME
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { isMeter, METERS } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
-import { parsePart, type PartKind } from "../core/rhythm/part";
+import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
+import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
 import { newId, REST_ID, type Sign } from "../core/signs/types";
 import type { ChordSigns } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
@@ -48,6 +49,8 @@ function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Inten
     case "rhythm": return a.pattern === "all" ? { type: "RHYTHM_STOP" } : { type: "RHYTHM_TOGGLE", pattern: a.pattern as PatternId };
     case "play_progression": return app.progression.current && { type: "PROGRESSION_TOGGLE", progression: app.progression.current };
     case "play_part":
+    case "drum_beat":
+    case "change_drums":
     case "play_kept_part": {
       const part = app.player.parts().at(-1);
       return part ? { type: "PART_TOGGLE", part } : null;
@@ -96,6 +99,28 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
   return result;
 }
 
+const instruments = (v: unknown): Instrument[] => {
+  const list = Array.isArray(v) ? v : [];
+  const unknown = list.find((i) => !INSTRUMENTS.includes(i));
+  if (unknown !== undefined) throw new Error(`no ${unknown}; the kit has ${INSTRUMENTS.join(", ")}`);
+  return list;
+};
+
+function playDrums(app: Bandmate, kit: Instrument[]): string {
+  const part = drumPart(kit, { id: newId("part"), meter: app.settings.meter, request: app.request });
+  app.playPart(part, "Kazoo");
+  app.expectConfirmation();
+  return `${part.name} from the next bar`;
+}
+
+/** "The drums" means everything a drummer's percussionist plays, built in or written. */
+function stopDrums(app: Bandmate) {
+  app.player.stopParts("drums");
+  app.player.stopParts("percussion");
+  app.player.stop("shaker");
+  app.player.stop("congas");
+}
+
 function runTool(app: Bandmate, name: string, a: Record<string, unknown>): string {
   switch (name) {
     case "play_part": {
@@ -103,6 +128,26 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       app.playPart(part, "Kazoo");
       app.expectConfirmation();
       return `${part.name} from the next bar`;
+    }
+    case "drum_beat": {
+      const kit = instruments(a.instruments);
+      const last = app.lastDrums;
+      if (kit.length || !last) return playDrums(app, kit.length ? kit : BASIC_KIT);
+      app.playPart(last, "Kazoo");
+      app.expectConfirmation();
+      return `${last.name} from the next bar`;
+    }
+    case "change_drums": {
+      const drums = app.player.parts().find((p) => p.kind === "drums");
+      const add = instruments(a.add);
+      const remove = instruments(a.remove);
+      if (!drums) return add.length ? playDrums(app, add) : "no drum beat is playing";
+      if (!drums.kit) throw new Error(`"${drums.name}" was written as a whole. Ask me to rewrite the drums ${add.length ? `with ${add.join(" and ")}` : `without ${remove.join(" and ")}`}`);
+      const kit = [...drums.kit.filter((i) => !remove.includes(i)), ...add];
+      if (kit.length) return playDrums(app, kit);
+      stopDrums(app);
+      app.expectConfirmation();
+      return "drums stop at the next bar";
     }
     case "play_kept_part": {
       const part = app.keptParts().find((p) => p.id === a.id || p.name.toLowerCase() === String(a.name).toLowerCase());
@@ -112,9 +157,10 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return `${part.name}, one you kept, from the next bar`;
     }
     case "stop_part":
-      app.player.stopParts(a.kind as PartKind | undefined);
+      if (a.kind === "drums") stopDrums(app);
+      else app.player.stopParts(a.kind as PartKind | undefined);
       app.expectConfirmation();
-      return "stops at the next bar";
+      return `${a.kind ?? "everything I wrote"} stops at the next bar`;
     case "keep_part":
       return app.keepPart();
     case "rhythms_only": {
@@ -227,6 +273,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       return `key ${app.settings.tonic} ${app.settings.mode}`;
     }
     case "set_meter": {
+      if (a.meter === undefined) return `Which one? Say for example "change it to 6/8". I know ${METERS.join(", ")}`;
       if (!isMeter(a.meter)) throw new Error(`time signature must be one of ${METERS.join(", ")}`);
       if (a.meter === app.settings.meter) return `already in ${a.meter}`;
       app.updateSettings({ meter: a.meter });
@@ -273,7 +320,7 @@ export function aiState(app: Bandmate) {
     progression: app.progression.current ? app.describeProgression(app.progression.current) : "none",
     drone: app.droneOn,
     rhythms: app.player.list(),
-    writtenParts: app.player.parts().map((p) => `${p.name} (${p.kind})`),
+    layers: app.player.parts().map(({ name, kind, meter, code }) => ({ name, kind, writtenIn: meter, code })),
     keptParts: app.keptParts().map((p) => `${p.name} (${p.kind})`),
     knobs: Object.fromEntries(KNOBS.map((k, i) => [k, app.macroVals[i]])),
     tempo: Math.round(app.clock.bpm),

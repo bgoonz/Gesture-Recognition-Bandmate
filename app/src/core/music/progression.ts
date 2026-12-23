@@ -27,8 +27,8 @@ export const NAMED_PROGRESSIONS = {
 export type ProgressionName = keyof typeof NAMED_PROGRESSIONS;
 export const PROGRESSION_NAMES = Object.keys(NAMED_PROGRESSIONS) as ProgressionName[];
 
-const sameChord = (a: LoopChord, b: LoopChord) =>
-  "degree" in a ? "degree" in b && a.degree === b.degree : "root" in b && a.root === b.root && a.quality === b.quality;
+export const sameChord = (a: LoopChord | null, b: LoopChord | null) =>
+  !a || !b ? a === b : "degree" in a ? "degree" in b && a.degree === b.degree : "root" in b && a.root === b.root && a.quality === b.quality;
 
 export const sameProgression = (a: Progression | null, b: Progression | null) => JSON.stringify(a) === JSON.stringify(b);
 

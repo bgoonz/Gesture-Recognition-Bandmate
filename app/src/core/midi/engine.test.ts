@@ -78,4 +78,17 @@ describe("chords by name and tones", () => {
     expect(e.currentChord?.name).toBe("Em");
     expect(e.scaleAbove(2)).toBe(3);
   });
+
+  it("remembers the held chord the way it was asked for, so it can be brought back", () => {
+    const e = new BandmateMidiEngine();
+    e.quantize = "none";
+    e.setNamedChord(7, "major");
+    expect(e.chord).toEqual({ root: 7, quality: "major" });
+    expect(e.chordDegree).toBeNull();
+    const { chord, held: { pad } } = e;
+    e.playChordAt(null, 0);
+    expect(e.chord).toBeNull();
+    e.playChordAt(chord, 0);
+    expect(e.held.pad).toEqual(pad);
+  });
 });

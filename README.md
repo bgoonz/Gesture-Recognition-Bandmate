@@ -20,3 +20,7 @@ Other scripts (all run in `app/`): `npm run typecheck`, `npm run lint`, `npm tes
 
 - [docs/user-manual/](docs/user-manual/README.md): for the drummer (setup, training, playing, Logic, troubleshooting).
 - [docs/README.md](docs/README.md): research notes and plans, including the [Logic Pro integration and MIDI contract](docs/logic-integration.md).
+
+## License
+
+Bandmate is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. It includes [Strudel](https://strudel.cc), which has the same license, for Kazoo's patterns.

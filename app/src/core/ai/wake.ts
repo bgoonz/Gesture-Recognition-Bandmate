@@ -6,18 +6,25 @@
 //   "Kazoo." … "bring in the congas"   the command follows within a few seconds
 // A command that breaks off ("Kazoo, can you play" …) waits for its other half.
 // While push to talk is held, everything said is one command, which ends when the key is let go.
-// "Kazoo, stop" runs as soon as it is heard, without waiting for the recognizer to settle.
+// "Kazoo, stop" runs without waiting for the recognizer to settle: a third of a second after
+// "stop" is heard, if no more words came ("stop the drums" stops only the drums).
 
 import { unfinished } from "./unfinished";
 
 /** "Kazoo", "hey Kazoo", and the ways recognizers tend to spell it. */
 export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kazoo+(?:'?s)?|ka[\s-]?zoo+|kazu+|[ck]a[sz]oo|kuzoo|kezoo|gazoo|car\s?zoo)\b[\s,.!?:;-]*/i;
-const STOP = /^(stop|stop it|stop all|stop everything|panic|kill it)\b/i;
+const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it)[\s.!,]*$/i; // and nothing after it: "stop the drums" stops only those
 
 const NEVER_MIND = /^(?:never ?mind|forget it|cancel)\b/i;
 
-/** more: part of a command, waiting for the rest; `text` is all of it so far. */
-export type WakeEvent = { kind: "wake" } | { kind: "command" | "more"; text: string };
+/**
+ * more: part of a command, waiting for the rest; `text` is all of it so far.
+ * stopping: "stop" was heard; call stopNow() if nothing else is after STOP_WAIT_MS.
+ */
+export type WakeEvent = { kind: "wake" } | { kind: "stopping" } | { kind: "command" | "more"; text: string };
+
+/** How long "stop" waits for more words. */
+export const STOP_WAIT_MS = 350;
 
 export class WakeParser {
   /** How long after a lone "Kazoo", or half a command, the next sentence still counts. */
@@ -57,6 +64,13 @@ export class WakeParser {
     return text || null;
   }
 
+  /** "Kazoo, stop" was all there was: run it, and ignore the settled version of it. */
+  stopNow(): string {
+    this.stopped = true;
+    this.held = "";
+    return "stop";
+  }
+
   get awake() {
     return this.awakeUntil > 0;
   }
@@ -77,10 +91,8 @@ export class WakeParser {
     if (!isFinal) {
       if (!m) return null;
       if (STOP.test(after) && !this.stopped) {
-        this.stopped = true;
         this.announced = true;
-        this.held = "";
-        return { kind: "command", text: "stop" };
+        return { kind: "stopping" };
       }
       if (!this.announced && !this.stopped) {
         this.announced = true;

@@ -33,9 +33,17 @@ describe("WakeParser", () => {
 
   it("runs 'Kazoo, stop' before the recognizer settles, and only once", () => {
     const p = new WakeParser();
-    expect(p.feed("kazoo stop", false, 0)).toEqual({ kind: "command", text: "stop" });
-    expect(p.feed("kazoo stop everything", false, 50)).toBeNull();
-    expect(p.feed("Kazoo, stop everything.", true, 100)).toBeNull();
+    expect(p.feed("kazoo stop", false, 0)).toEqual({ kind: "stopping" });
+    expect(p.stopNow()).toBe("stop");
+    expect(p.feed("kazoo stop", false, 400)).toBeNull();
+    expect(p.feed("Kazoo, stop.", true, 500)).toBeNull();
+  });
+
+  it("'stop the drums' stops only the drums", () => {
+    const p = new WakeParser();
+    expect(p.feed("kazoo stop", false, 0)).toEqual({ kind: "stopping" });
+    expect(p.feed("kazoo stop the", false, 200)).toBeNull();
+    expect(p.feed("Kazoo, stop the drums", true, 600)).toEqual({ kind: "command", text: "stop the drums" });
   });
 });
 
