@@ -12,7 +12,9 @@ Yes, it is worth testing now. On December 8, 2026 Google released **Magenta Real
 
 **That is where the hand signs fit.** Feed it the drums *and* the chord the app is already playing. The drummer still leads with signs, and the model fills in a bass line or keys around them. This is our idea and is untested.
 
-**Recommendation:** run a short listening test on recorded drums before building anything. If it sounds good, try it live. Leave the app's code alone until then.
+**Decision (Bryan, December 23):** one version for everyone, not tied to anybody's hardware, so plan for the cloud. The model runs on a rented GPU, and any laptop with a browser and a decent connection can use it.
+
+**Next:** a listening test on recorded drums, then a live timing test over the internet, both on Modal. Leave the app's code alone until those pass.
 
 ## What already exists
 
@@ -28,50 +30,61 @@ Yes, it is worth testing now. On December 8, 2026 Google released **Magenta Real
 
 "Small" is relative. MRT3 is small for an AI model but still needs a good graphics chip. The truly small one, MRT2 at 230M, doesn't listen.
 
-## Where it could run
+## Where it runs: the cloud
 
-### On a Mac (the drummer's machine, which already runs Logic)
+The browser sends the drums and chords to a GPU server and plays back what returns. The player's computer needs no graphics card.
 
-Google's own app and plugin need an **M2 Max or newer Max chip, or an M3 Pro or newer Pro chip** ([download page](https://magenta.withgoogle.com/mrt3)). Google's [tested list](https://github.com/magenta/magenta-realtime#hardware-requirements) has M2 Max, M3 Max, M4 Pro and M5 Max. MacBook Airs, standard chips, M1 Pro and M2 Pro are too slow for MRT3, but all of them can run the small MRT2 live.
+**Can it stay in time?** Probably, on a good connection. This is an estimate until we measure it.
 
-This is the best place for real use: no network, no fees, next to Logic. **We need to know which chip the drummer has.**
+- MRT3 plays 320 ms ahead. mrt.cpp's [browser page](https://github.com/betweentwomidnights/mrt.cpp/blob/main/docs/WEB.md) sends its audio about 200 ms early, and everything has to fit in that: audio gear, network both ways, and the model.
+- The model takes about 30 ms per block on the GPUs its authors tested. We need to measure the ones we rent.
+- Modal's own [live video example](https://modal.com/docs/examples/webrtc_yolo) reports round trips of about 30 ms, browser to GPU and back. A [robotics company](https://modal.com/blog/physical-intelligence-runs-real-time-remote-inference-for-robotic-control-on-modal) reports 10 to 15 ms of added network time. Both depend on a GPU in a nearby region.
+- Against that, the StreamMUSE authors measured about 150 ms to their remote server, and most of their remote setups missed deadlines. Distance and connection type decide this.
 
-### On a Windows PC with an NVIDIA card
+**When the network fails,** the jam part should fade out and the app's own chords, drone and rhythms should carry on. They run on the laptop and don't need the internet. Wired internet or a phone hotspot is safer than venue Wi-Fi.
 
-Google supports only offline (not live) use here. mrt.cpp does it live: its authors measured about 30 ms of work for each 40 ms of audio on an RTX 5070 laptop with 8 GB, using the compressed model ([benchmarks](https://github.com/betweentwomidnights/mrt.cpp/blob/main/docs/BENCHMARKS.md)). The model files are about 2.6 GB. **Bryan's PC can't run it.** Its only graphics chip is the built-in Intel UHD 620, with no NVIDIA card. That rules out live use, and even the offline test would be painfully slow. It can still run the app and send recordings to a rented GPU.
+**Cost while playing.** Bryan's target is a few cents for a few minutes. Estimates for five minutes, including a little CPU and memory:
 
-### On a rented GPU
-
-| Service | GPU | Price per hour | Notes |
+| Service | GPU | Five minutes | Notes |
 |---|---|---|---|
-| [Modal](https://modal.com/pricing) | L4, 24 GB | about $0.74 | $30 of free credit a month |
-| Modal | A10, 24 GB | about $0.99 | The free credit covers roughly 30 hours, before CPU and memory |
-| [RunPod](https://www.runpod.io/pricing-page) | RTX 4090, 24 GB | $0.89 | A normal rented machine; simpler for a live connection |
-| RunPod | RTX 3090, 24 GB | $0.50 | |
+| [RunPod](https://www.runpod.io/pricing-page) | RTX 3090, 24 GB | about 4 cents | $0.50 an hour; stays on until stopped |
+| [Modal](https://modal.com/pricing) | L4, 24 GB | about 9 cents | 13 cents if pinned to one [narrow region](https://modal.com/docs/guide/geographic-latency). Speed for MRT3 not yet measured |
+| Modal | A10, 24 GB | about 11 cents | 17 cents if pinned to one narrow region |
 
-Modal prices are its per-second rates times 3,600. Choosing a region adds 15 to 75%, and guaranteed no-interruption running costs three times as much.
+Startup and idle minutes are billed too. Modal can interrupt a normal session, and guaranteed no-interruption costs three times the base price, so we won't use it for testing. Start the GPU during setup, never mid-song.
 
-- **For the offline test, use Modal.** Send a drum recording, get back a bass track. It should cost well under the free credit.
-- **For live playing, treat the cloud as an experiment only.** MRT3 has about 160 ms to spare for audio gear and network together. The StreamMUSE authors measured about 150 ms of base delay to their remote server, and over 60% of their remote setups missed real-time deadlines. A nearby server could do better, but venue Wi-Fi is a poor thing to depend on.
+**Spending limits, in layers:**
+
+1. **Account cap.** Modal has a [spend limit](https://modal.com/docs/guide/budgets) that stops work which would cost money beyond the free $30 a month. Set it as low as Modal allows before the first run. Modal requires a payment method on file.
+2. **One GPU at most**, so a mistake can't start several.
+3. **Automatic shut-off** after about a minute with no player connected, and a 30-minute limit per session.
+4. **The app shows** when the GPU is on and what the session has cost so far, in setup and not while playing.
+
+One GPU serves one player at a time in the existing server. If many people use the app, each live jam needs its own GPU, and someone has to pay for it.
+
+**Running it locally** can stay as an option for later, using the same server. It needs an M2 Max or M3 Pro Mac or better ([Google](https://magenta.withgoogle.com/mrt3)), or a recent NVIDIA card with about 8 GB ([benchmarks](https://github.com/betweentwomidnights/mrt.cpp/blob/main/docs/BENCHMARKS.md)). Bryan's PC has neither.
+
+**Google's hosted alternative,** [Lyria RealTime](https://ai.google.dev/gemini-api/docs/realtime-music-generation), needs no GPU of our own, but it doesn't take live audio. It can't hear the drummer.
 
 ## How it would fit Bandmate
 
 ```
 drum mics ------------------+
-                            +--> MRT3 (role: bass) --> speakers or Logic
+                            +--> browser --> MRT3 in the cloud --> browser --> speakers
 app's chord, set by signs --+
 ```
 
 - **Playing stays simple.** One sign, or "Kazoo, jam with me", turns it on; another turns it off. Style and role are chosen before the gig.
 - **It outputs audio, not MIDI.** Logic can mix and add effects but can't swap the instrument. The step-grid parts Kazoo writes now remain the choice when exact notes and Logic's sounds matter.
 - **It must not hear itself.** Speakers bleeding into the drum mics would feed its own playing back. In-ears or headphones help; close mics on the kit help more.
-- **It should be its own service**, separate from the React app, because it needs the GPU and an audio interface.
-- **It needs an instant stop.** Panic must mute its audio directly, not wait for the model.
+- **It should be its own service**, in its own folder, separate from the React app. The app only opens a connection to it.
+- **Drum audio leaves the computer** while it is on. The app must say so before the first use.
+- **It needs an instant stop.** Panic must mute its audio in the browser, not wait for the model.
 - **It improvises.** This differs from Kazoo's "only follows commands" rule, so it should be off unless asked for.
 
 ## The experiment
 
-**Step 1: listening test, offline, on Modal.** Three drum clips of about a minute: a steady groove, a groove with fills, and one that speeds up. Run each through MRT3 three ways:
+**Step 1: listening test, offline, on Modal.** Three drum clips of about a minute: a steady groove, a groove with fills, and one that speeds up. Public recordings of real drummers will do to start; the drummer's own come later. Run each through MRT3 three ways:
 
 1. Drums only, role bass.
 2. Drums plus a chord pad that changes every two bars, role bass.
@@ -81,15 +94,15 @@ Bryan and the drummer listen for: does it lock to the kick, does it follow the c
 
 **Stop if** the bass wanders off the beat on the steady groove, or ignores the chords in version 2.
 
-**Step 2: live.** The ready-made app on a machine that is fast enough, with headphones. Look for dropouts over ten minutes and ask the drummer whether it feels late.
+**Step 2: live from the cloud.** Use mrt.cpp's ready-made browser page with a GPU in a nearby region. Play for ten minutes with headphones on home internet, then on a phone hotspot. Count the dropouts and ask whether it feels late. **Stop if** it drops out more than once or twice on home internet.
 
 **Step 3: build.** Only then connect it to signs and Kazoo.
 
-**If step 1 fails,** try MRT2 with the signs' chords as its notes. It won't hear the drums, but it plays the right chords, and the small version runs on any Apple Silicon Mac.
+**If step 1 fails,** try MRT2 with the signs' chords as its notes. It won't hear the drums, but it plays the right chords.
 
 ## What we don't know
 
 - How well MRT3 follows drums. Google has [not published test results](https://github.com/magenta/magenta-realtime/blob/main/MODEL-MRT3.md#evaluation) yet.
 - Whether a chord pad in the input is enough to steer its harmony.
-- Which chip is in the drummer's Mac, and how the kit is miked.
+- The real round-trip time from the drummer's connection to a rented GPU, and how the kit is miked.
 - How well mrt.cpp works outside its authors' machines.
