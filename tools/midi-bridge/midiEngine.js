@@ -1,11 +1,11 @@
 // BandmateMidiEngine: turns bandmate "intents" into MIDI for the DAW (Logic Pro on the
 // drummer's Mac). The contract (channels, notes, CCs) is documented in
-// docs/logic-integration.md. It is plain MIDI on purpose: tracks listen on a channel, and
+// docs/integrations/logic-integration.md. It is plain MIDI on purpose: tracks listen on a channel, and
 // scene (Live Loops) triggers and macros are Learned controller assignments in Logic.
 
 import { diatonicChord, voiceLead, bassNote } from "./theory.js";
 
-// ---- The contract (keep in sync with docs/logic-integration.md) ----
+// ---- The contract (keep in sync with docs/integrations/logic-integration.md) ----
 export const CONTRACT = Object.freeze({
   // 1-based, as DAWs show them. 5, 6 and 10 carry rhythm patterns (gesture-started now, AI-written later).
   channels: { pad: 1, keys: 2, bass: 3, drone: 4, rbass: 5, riff: 6, perc: 10, control: 16 },

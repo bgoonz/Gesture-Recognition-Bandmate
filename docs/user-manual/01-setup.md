@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Then open **http://127.0.0.1:5174** in Chrome or Edge. (A version you just open from a web address, with no setup, is planned in [the hosting plan](../hosting-plan.md).) Signs and settings from the older test page carry over automatically.
+Then open **http://127.0.0.1:5174** in Chrome or Edge. (A version you just open from a web address, with no setup, is planned in [the hosting plan](../plans/hosting-plan.md).) Signs and settings from the older test page carry over automatically.
 
 You'll see this:
 

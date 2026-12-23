@@ -10,7 +10,7 @@ This doc covers:
 5. How Bryan **develops on Windows** without Logic.
 6. How the main app plugs in.
 
-A working test page that speaks this contract is in [`tools/midi-bridge/`](../tools/midi-bridge/).
+A working test page that speaks this contract is in [`tools/midi-bridge/`](../../tools/midi-bridge/).
 
 > Logic steps marked **(verify)** come from Apple's guides and forum reports but have not been tried on the drummer's Mac yet. Check them on the first setup session and update this doc.
 
@@ -41,7 +41,7 @@ Rules:
 - On Stop All / Panic the app sends note-offs for everything it holds, plus **All Notes Off (CC 123)** on every channel, and sends it all again 70 ms later, after notes it had already queued with timestamps have played. It also panics when the page is closed or reloaded. If the `Bandmate` port disappears and comes back, the app silences it and starts the current chord and drone again on the next bar.
 - Velocity defaults to 90. Instruments should respond to velocity, but sound good at 90.
 
-The code source of truth is `CONTRACT` in [`tools/midi-bridge/midiEngine.js`](../tools/midi-bridge/midiEngine.js), mirrored by `app/src/core/midi/contract.ts`. Change both together. The timestamps, double panic and port resync above exist only in the app (`app/src/core/midi/engine.ts`, `app/src/core/scheduler/`); the older `midi-bridge` test page sends everything immediately.
+The code source of truth is `CONTRACT` in [`tools/midi-bridge/midiEngine.js`](../../tools/midi-bridge/midiEngine.js), mirrored by `app/src/core/midi/contract.ts`. Change both together. The timestamps, double panic and port resync above exist only in the app (`app/src/core/midi/engine.ts`, `app/src/core/scheduler/`); the older `midi-bridge` test page sends everything immediately.
 
 ### Mapping gesture intents to the contract
 

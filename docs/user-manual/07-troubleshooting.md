@@ -43,7 +43,7 @@ Bandmate is built to fail quietly. If it loses the camera or the hand model, it 
 - Is **Mute browser sound** on in Settings, with no Logic connected?
 - Turn the computer's volume up, and check the browser tab isn't muted.
 
-**Logic is silent.** Open the **MIDI out** log. If it's busy, check in Logic that the tracks are armed and on the right channels, and in Bandmate that **Send MIDI to** says IAC Driver Bandmate. Details in [Logic integration](../logic-integration.md).
+**Logic is silent.** Open the **MIDI out** log. If it's busy, check in Logic that the tracks are armed and on the right channels, and in Bandmate that **Send MIDI to** says IAC Driver Bandmate. Details in [Logic integration](../integrations/logic-integration.md).
 
 **Notes are stuck on.** Press **Esc**. It sends a "stop all notes" to Logic too.
 

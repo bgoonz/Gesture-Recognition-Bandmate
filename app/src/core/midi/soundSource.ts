@@ -1,5 +1,5 @@
 // "Sound comes from": one choice in place of three settings (MIDI output, clock, muting) that
-// had to agree. Port names are the ones docs/logic-integration.md sets up.
+// had to agree. Port names are the ones docs/integrations/logic-integration.md sets up.
 import type { Settings } from "../settings";
 
 type SoundSettings = Pick<Settings, "midiOut" | "clockIn" | "mute">;
