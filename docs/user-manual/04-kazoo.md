@@ -65,10 +65,13 @@ Open the **Kazoo log** on the right (under your signs). It lists, newest first, 
 | "drop out for four bars", "come back in", "fade out", "build over eight bars" | A break, and changes that take several bars |
 | "add my chords" | Each chord sign you show joins the end of the loop. "Stop adding" goes back to normal |
 | "take out the last chord" | Shortens the loop |
-| "give me a funky bass line", "write a sparse conga part" | Writes a new part (bass, riff or percussion) with the AI. It follows your chords |
+| "give me a drum beat with kick, snare and hi-hats" | A plain beat with exactly those drums, with no AI. The kit: kick, snare, hi-hats, open hat, clap, rim, toms, crash, ride, cowbell, tambourine, shaker, congas |
+| "add a cowbell", "take out the hi-hats" | Changes the plain beat |
+| "kill the drums" / "bring the drums back" | Stops or restarts the drums and hand percussion. Chords, bass and everything else keep playing |
+| "give me a funky bass line", "write a busy drum part", "make the drums simpler" | Writes or rewrites one layer (drums, percussion, bass or riff) with the AI. Bass and riffs follow your chords, and the other layers keep playing |
 | "keep this" | Keeps that part. Ask for it again in similar words and it plays at once, with no AI. "From scratch, …" asks for a new one |
 | "what's playing?", "what can I say?" | Answers on the video |
-| "congas in 6/8", "play a rhythm in 5/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (every rhythm has a 4/4, 3/4, 6/8 and 5/8 version). "A rhythm" on its own means the congas |
+| "congas in 6/8", "play a rhythm in 5/8", "switch to 3/4", "back to 4/4" | Changes the time signature on the next bar (4/4, 3/4, 6/8, 5/8, 7/8, 5/4 or 12/8). A plain drum beat is rewritten to suit; a part the AI wrote is cut to fit, and you can ask for it to be rewritten. "A rhythm" on its own means the congas |
 | "scene 2" | Starts song section 2 in Logic |
 | "stop", "stop everything", "panic" | Stops everything at once |
 | "sign one is called position one", "rename sign two to chorus" | Renames a sign you've recorded. The old name keeps working |

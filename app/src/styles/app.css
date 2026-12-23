@@ -201,6 +201,9 @@ button.kazoo.error .dot { background: var(--bad); }
 /* asking Kazoo by typing, and the one-time microphone question */
 .kazoo-panel form { gap: 6px; }
 .kazoo-panel input[type=text] { flex: 1; min-width: 0; }
+.piece { margin-top: 8px; }
+.piece summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; padding: 3px 0; }
+.piece pre { margin: 2px 0 8px; overflow-x: auto; font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .hint { color: var(--muted); font-size: 12px; }
 .mic-question { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; flex-direction: column; gap: 10px; width: min(420px, 90%); padding: 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; text-align: center; }

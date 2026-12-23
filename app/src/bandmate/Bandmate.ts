@@ -29,10 +29,10 @@ import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
 import { chordScale } from "../core/music/theory";
-import { findKept, type Part } from "../core/rhythm/part";
+import { findKept, upgradePart, type Part, type PartKind } from "../core/rhythm/part";
 import { ProgressionPlayer, sameProgression, type Progression } from "../core/music/progression";
 import { EXAMPLES } from "../core/ai/repair";
-import { WakeParser } from "../core/ai/wake";
+import { STOP_WAIT_MS, WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
@@ -129,6 +129,7 @@ export class Bandmate {
   private talking = false;
   private talkTimer: ReturnType<typeof setTimeout> | undefined;
   private lastBeat = { epoch: -1, at: 0 };
+  private stopTimer: ReturnType<typeof setTimeout> | undefined;
   private awakeTimer: ReturnType<typeof setTimeout> | undefined;
   private voiceTextTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -247,7 +248,7 @@ export class Bandmate {
       void kvSet(LIBRARY_KEY, lib);
     }
     const main = V.mainVocabulary(lib);
-    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: loadJson<Part[]>(PARTS_KEY) ?? [] });
+    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -284,6 +285,7 @@ export class Bandmate {
     this.stopWatchingCameras?.();
     this.stopListening?.();
     clearTimeout(this.awakeTimer);
+    clearTimeout(this.stopTimer);
     clearTimeout(this.voiceTextTimer);
     clearTimeout(this.kazooTimer);
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
@@ -593,9 +595,17 @@ export class Bandmate {
     this.renderNow();
   }
 
+  /** For "bring the drums back". */
+  lastDrums: Part | null = null;
+
   playPart(part: Part, source: string) {
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → part "${part.name}"` });
     this.player.startPart(part);
+    if (part.kind === "drums") this.lastDrums = part;
+  }
+
+  stopPart(kind: PartKind) {
+    this.player.stopParts(kind);
   }
 
   keptParts(): Part[] {
@@ -610,7 +620,7 @@ export class Bandmate {
   /** Keep the written part that started last. */
   keepPart(): string {
     const part = this.player.parts().at(-1);
-    if (!part) return "no part I wrote is playing";
+    if (!part) return "nothing I wrote is playing";
     if (!this.keptParts().some((p) => p.id === part.id)) this.setKeptParts([...this.keptParts(), part]);
     return `kept "${part.name}"`;
   }
@@ -655,6 +665,8 @@ export class Bandmate {
   suggestions(): string[] {
     const sign = this.signs.find((s) => s.id !== REST_ID);
     const out: string[] = [];
+    if (!this.player.parts().some((p) => p.kind === "drums")) out.push("give me a drum beat with kick, snare and hi-hats");
+    else out.push("add a cowbell", "kill the drums");
     if (!this.player.list().length) out.push("bring in the congas");
     else out.push("switch to 6/8", "drop out for four bars");
     if (this.progression.current) out.push("add my chords", "stop the progression");
@@ -1211,6 +1223,9 @@ export class Bandmate {
   private onSpeech(text: string, isFinal: boolean) {
     const words = text.trim();
     const ev = this.wake.feed(text, isFinal, performance.now());
+    if (ev?.kind === "stopping" && this.stopTimer) return; // the same "stop" again: already counting
+    clearTimeout(this.stopTimer); // more words came, or the sentence settled: that decides
+    this.stopTimer = undefined;
     if (isFinal && words) this.kazooLog("heard", words);
     if (!ev) {
       if (this.wake.waiting) this.waitForRest(); // still talking
@@ -1222,6 +1237,14 @@ export class Bandmate {
       return;
     }
     clearTimeout(this.awakeTimer);
+    if (ev.kind === "stopping") {
+      this.setVoice("awake", words);
+      this.stopTimer = setTimeout(() => {
+        this.stopTimer = undefined;
+        this.runSpoken(this.wake.stopNow());
+      }, STOP_WAIT_MS);
+      return;
+    }
     if (ev.kind === "wake") {
       this.kazooLog("wake", "heard its name; listening for the command");
       this.setVoice("awake");

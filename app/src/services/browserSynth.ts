@@ -132,14 +132,42 @@ export class BrowserSynth implements MidiSink {
     const clap = new Tone.NoiseSynth({ volume: -10, noise: { type: "pink" }, envelope: { attack: 0.003, decay: 0.12, sustain: 0 } });
     clap.chain(new Tone.Filter({ type: "bandpass", frequency: 1500, Q: 1.2 }), percBus);
     const tamb = new Tone.MetalSynth({ volume: -26, envelope: { attack: 0.001, decay: 0.12, release: 0.05 }, harmonicity: 5.1, resonance: 5000, octaves: 1 }).connect(percBus);
-    const shake = (t: number, v: number) => shaker.triggerAttackRelease("32n", t, v);
+        // The drum kit.
+    const kick = new Tone.MembraneSynth({ volume: 4, pitchDecay: 0.03, octaves: 6, envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.1 } }).connect(this.swell);
+    const tom = new Tone.MembraneSynth({ volume: -4, pitchDecay: 0.04, octaves: 2, envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 } }).connect(percBus);
+    const snareWires = new Tone.NoiseSynth({ volume: -4, noise: { type: "white" }, envelope: { attack: 0.001, decay: 0.16, sustain: 0 } });
+    snareWires.chain(new Tone.Filter({ type: "highpass", frequency: 1800 }), percBus);
+    const snareSkin = new Tone.MembraneSynth({ volume: -6, pitchDecay: 0.01, octaves: 2, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 } }).connect(percBus);
+    const rim = new Tone.MembraneSynth({ volume: -8, pitchDecay: 0.002, octaves: 1, envelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.02 } }).connect(percBus);
+    const hatTone = new Tone.Filter({ type: "highpass", frequency: 7000 }).connect(percBus);
+    const hat = new Tone.NoiseSynth({ volume: -10, noise: { type: "white" }, envelope: { attack: 0.001, decay: 0.045, sustain: 0 } }).connect(hatTone);
+    const openHat = new Tone.NoiseSynth({ volume: -12, noise: { type: "white" }, envelope: { attack: 0.001, decay: 0.3, sustain: 0 } }).connect(hatTone);
+    const cymbal = (volume: number, decay: number) => new Tone.MetalSynth({ volume, envelope: { attack: 0.001, decay, release: 0.2 }, harmonicity: 5.1, modulationIndex: 32, resonance: 6000, octaves: 1.5 }).connect(percBus);
+    const crash = cymbal(-20, 1.4);
+    const ride = cymbal(-26, 0.5);
+    const bell = new Tone.MetalSynth({ volume: -20, envelope: { attack: 0.001, decay: 0.16, release: 0.05 }, harmonicity: 1.5, modulationIndex: 4, resonance: 2500, octaves: 0.5 }).connect(percBus);
+    // One voice each, and Tone refuses two hits of one voice at the same moment: nudge the later one.
+    const last = new Map<object, number>();
+    const after = (voice: object, t: number) => {
+      const at = Math.max(t, (last.get(voice) ?? 0) + 0.002);
+      last.set(voice, at);
+      return at;
+    };
+    const drum = (voice: Tone.MembraneSynth | Tone.MetalSynth, note: string, length: string) => (t: number, v: number) => void voice.triggerAttackRelease(note, length, after(voice, t), v);
+    const noise = (voice: Tone.NoiseSynth, length: string) => (t: number, v: number) => void voice.triggerAttackRelease(length, after(voice, t), v);
     this.perc = {
-      69: shake, 70: shake, 82: shake,
-      62: (t, v) => conga.triggerAttackRelease("E4", "16n", t, v),
-      63: (t, v) => conga.triggerAttackRelease("C4", "16n", t, v),
-      64: (t, v) => conga.triggerAttackRelease("G3", "16n", t, v),
-      39: (t, v) => clap.triggerAttackRelease("16n", t, v),
-      54: (t, v) => tamb.triggerAttackRelease("C6", "32n", t, v),
+      36: drum(kick, "C1", "8n"),
+      37: drum(rim, "G5", "32n"),
+      38: (t, v) => {
+        noise(snareWires, "16n")(t, v);
+        drum(snareSkin, "G3", "16n")(t, v);
+      },
+      42: noise(hat, "32n"), 46: noise(openHat, "8n"),
+      45: drum(tom, "G2", "8n"), 47: drum(tom, "C3", "8n"), 50: drum(tom, "F3", "8n"),
+      49: drum(crash, "C5", "2n"), 51: drum(ride, "E5", "8n"), 56: drum(bell, "G#5", "16n"),
+      69: noise(shaker, "32n"), 70: noise(shaker, "32n"), 82: noise(shaker, "32n"),
+      62: drum(conga, "E4", "16n"), 63: drum(conga, "C4", "16n"), 64: drum(conga, "G3", "16n"),
+      39: noise(clap, "16n"), 54: drum(tamb, "C6", "32n"),
     };
 
     const voice = (synth: () => Tone.PolySynth | Tone.Sampler): Voice => ({

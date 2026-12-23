@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PATTERNS } from "../rhythm/player";
+import { PATTERNS, stepsFor } from "../rhythm/player";
 import { BarGrid, METER_BEATS, METERS } from "./meter";
 
 describe("BarGrid", () => {
@@ -21,5 +21,5 @@ describe("BarGrid", () => {
 });
 
 it("every pattern fits inside the bar of every time signature", () => {
-  for (const p of Object.values(PATTERNS)) for (const m of METERS) for (const s of p.steps[m]) expect(s.s).toBeLessThan(4 * METER_BEATS[m] * p.bars);
+  for (const p of Object.values(PATTERNS)) for (const m of METERS) for (const s of stepsFor(p, m)) expect(s.s).toBeLessThan(4 * METER_BEATS[m] * p.bars);
 });

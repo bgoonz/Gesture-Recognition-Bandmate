@@ -30,7 +30,7 @@ Plain MIDI means **nothing to install in Logic**. The browser app sends it direc
 | 4 | **Drone** | Key root + fifth + octave, held | "Drone": evolving Alchemy texture |
 | 5 | **Rhythm bass** | Looping bass pattern (root, fifth, octave of the current chord), 16th-note grid, starts/stops on the bar | "Groove Bass": punchy bass |
 | 6 | **Riff / arp** | Looping arpeggio of the current chord, an octave above the pad | "Riff": pluck, bell or EP |
-| 10 | **Percussion** | Looping hand-percussion patterns, General MIDI drum notes (70 shaker, 62/63/64 congas, 39 clap, 54 tambourine) | "Perc": Drum Machine Designer or Sampler kit laid out to those GM notes |
+| 10 | **Percussion** | Drum beats and hand percussion, General MIDI drum notes (36 kick, 38 snare, 37 rim, 42 hi-hat, 46 open hat, 45/47/50 toms, 49 crash, 51 ride, 56 cowbell, 39 clap, 54 tambourine, 70 shaker, 69 cabasa, 62/63/64 congas) | "Perc": Drum Machine Designer or Sampler kit laid out to those GM notes |
 | 16 | **Control** | Notes 36 to 43 = **trigger Live Loops scenes 1 to 8**. Note 48 = **stop all**. CC 20 to 23 = **macros 1 to 4**: 20 Intensity, 21 Brightness, 22 Space, 23 Movement | Learned controller assignments in Logic. No track listens to ch 16 |
 
 Rules:
@@ -93,7 +93,7 @@ Do this once on the drummer's Mac, about 30 to 45 minutes. Then save it as a tem
    - Keys: **Studio Piano**, **Vintage Electric Piano**, or Studio Strings. Optional **Arpeggiator** MIDI FX (synced, 1/8 or 1/16).
    - Bass / Groove Bass: **Studio Bass**, or a Retro Synth / Alchemy bass patch.
    - Riff: Alchemy pluck/bell, or Vintage Electric Piano.
-   - Perc: **Drum Machine Designer** or **Sampler** with a hand-percussion kit, laid out so shaker = 70, congas = 62/63/64, clap = 39, tambourine = 54. Logic's GM-style kits mostly match. Re-map any pad that doesn't.
+   - Perc: **Drum Machine Designer** or **Sampler** with a kit that has both drums and hand percussion on the General MIDI notes listed for channel 10 above. Logic's GM-style kits mostly match. Re-map any pad that doesn't.
    - Third-party plugins the drummer owns (AU format) work too.
 3. **Make it sound produced**: send all tracks to a bus with **ChromaVerb** or **Space Designer**, add **Tape Delay** on a second send, and put a **Compressor** on a summing Track Stack. High-pass pads around 150 Hz so they don't fight the kick. Mix the bandmate *under* the drums.
 4. **Live Loops for song sections** (Logic's equivalent of Ableton scenes). Open the **Live Loops grid** and fill cells with loops (Apple Loops, recorded MIDI, the drummer's own parts). Each **scene column is a song section**: 1 Intro, 2 Groove A, 3 Groove B, 4 Breakdown, 5 Build, 6 Outro... Set the grid **quantize** to **1 Bar**, so triggers land on the downbeat.

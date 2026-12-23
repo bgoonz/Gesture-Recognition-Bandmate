@@ -38,7 +38,7 @@ export default defineConfig({
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   build: {
     target: "es2022",
-    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], vision: ["@mediapipe/tasks-vision"] } } },
+    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], vision: ["@mediapipe/tasks-vision"], strudel: ["@strudel/core", "@strudel/mini", "acorn"] } } },
   },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });
