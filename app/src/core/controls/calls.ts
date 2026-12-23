@@ -36,11 +36,18 @@ function refusal({ name, args }: Call, source: Source, ctx: ControlContext, late
   return now && cannot(now);
 }
 
-/** Check all the calls of a request without doing anything. `reply` says why not. */
-export function checkCalls(calls: readonly Call[], source: Source, ctx: ControlContext): { ok: boolean; reply: string } {
+/** `reply` says why not, and `refused` which call it is about. */
+export interface Checked {
+  ok: boolean;
+  reply: string;
+  refused?: Call;
+}
+
+/** Check all the calls of a request without doing anything. */
+export function checkCalls(calls: readonly Call[], source: Source, ctx: ControlContext): Checked {
   for (const [i, call] of calls.entries()) {
     const reply = refusal(call, source, ctx, i > 0);
-    if (reply) return { ok: false, reply };
+    if (reply) return { ok: false, reply, refused: call };
   }
   return plan(calls.flatMap((c) => toCommands(c.name, c.args) ?? []), source, ctx);
 }

@@ -250,6 +250,7 @@ export class Bandmate {
       conversation: this.conversation,
       onEvent: (e) => {
         const { kind, text } = e;
+        if (kind === "writing") return this.showCaption(this.lastHeard, text, this.assistant.writeLimitMs);
         if (kind === "error" && e.code) this.kazooLog("code", e.code, "not played, because of the error");
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
         if (kind === "tool") this.log({ kind: "ai", text: `✦ Kazoo: ${text}` });

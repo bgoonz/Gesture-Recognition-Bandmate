@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Assistant, type AssistantEvent, type ChatMessage, type Complete } from "./assistant";
+import type { ControlContext } from "../controls/types";
 import { asTools, fakeTalk } from "./fakeTalk";
 import { localRoute } from "./router";
 
@@ -24,11 +25,11 @@ describe("Assistant", () => {
   const calling = (...tool_calls: ReturnType<typeof toolCall>[]): ChatMessage => ({ role: "assistant", content: null, tool_calls });
 
   /** An assistant whose AI is `complete`, and what it did and reported. */
-  function withAI(complete: Complete) {
+  function withAI(complete: Complete, check: ControlContext["check"] = () => null) {
     const ran: string[] = [];
     const events: AssistantEvent[] = [];
     const a = new Assistant({
-      complete, conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", state: () => ({}), onEvent: (e) => events.push(e), wait: async () => {},
+      complete, conversation: fakeTalk({}, { check }).conversation, hasKey: () => true, model: () => "m", state: () => ({}), onEvent: (e) => events.push(e), wait: async () => {},
       execute: (name, args, run) => {
         ran.push(`${name}:${JSON.stringify(args)} by ${run.source}`);
         return `did ${name}`;
@@ -75,6 +76,71 @@ describe("Assistant", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("music the AI has to write", () => {
+    const part = (code: string) => calling(toolCall("play_part", JSON.stringify({ kind: "bass", name: "funk bass", code })));
+
+    it("gets 12 seconds, and says at once what it is writing", async () => {
+      vi.useFakeTimers();
+      try {
+        const { a, ran, events } = withAI(() => new Promise((r) => setTimeout(() => r(part('n("0")')), 11_000)));
+        const reply = a.ask("write a funky bass line");
+        expect(events).toContainEqual({ kind: "writing", text: "Writing a bass line…" });
+        await vi.advanceTimersByTimeAsync(11_000);
+        expect(await reply).toBe("did play_part");
+        expect(ran).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("but not more", async () => {
+      vi.useFakeTimers();
+      try {
+        const { a, ran } = withAI(() => new Promise((r) => setTimeout(() => r(part('n("0")')), 12_500)));
+        const reply = a.ask("write a funky bass line");
+        await vi.advanceTimersByTimeAsync(13_000);
+        expect(await reply).toMatch(/took too long to write/);
+        expect(ran).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("goes back once when it can't be played, with the reason", async () => {
+      const told: ChatMessage[][] = [];
+      const replies = [part("nonsense("), part('n("0")')];
+      const { a, ran } = withAI(async ({ messages }) => (told.push([...messages]), replies.shift()!), (name, args) => (name === "play_part" && args.code === "nonsense(" ? "that isn't Strudel" : null));
+      expect(await a.ask("write a funky bass line")).toBe("did play_part");
+      expect(ran).toHaveLength(1);
+      expect(told).toHaveLength(2);
+      expect(told[1].at(-1)).toMatchObject({ role: "tool", tool_call_id: "1", content: expect.stringContaining("that isn't Strudel") });
+    });
+
+    it("and only once", async () => {
+      let asked = 0;
+      const { a, ran } = withAI(async () => (asked++, part("nonsense(")), () => "that isn't Strudel");
+      expect(await a.ask("write a funky bass line")).toBe("I can't do that: that isn't Strudel.");
+      expect([asked, ran]).toEqual([2, []]);
+    });
+
+    it("stops at once, and a late one is dropped", async () => {
+      let answerAI: (m: ChatMessage) => void = () => {};
+      const { a, ran } = withAI(() => new Promise((r) => (answerAI = r)));
+      const slow = a.ask("write a funky bass line");
+      a.cancel();
+      answerAI(part('n("0")'));
+      expect(await slow).toBe("Cancelled.");
+      expect(ran).toEqual([]);
+    });
+  });
+
+  it("an ordinary request is refused without a second try", async () => {
+    let asked = 0;
+    const { a } = withAI(async () => (asked++, calling(toolCall("launch_scene", '{"scene":12}'))));
+    await a.ask("something unusual");
+    expect(asked).toBe(1);
   });
 
   it("drops the AI's answer when something newer was asked meanwhile", async () => {

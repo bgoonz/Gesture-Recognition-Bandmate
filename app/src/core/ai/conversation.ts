@@ -15,9 +15,10 @@ import { findAppAction } from "./actionWords";
 import { repair } from "./repair";
 import { controlCalls, localRoute } from "./router";
 import type { ToolCall } from "./tools";
+import { toWrite } from "./writing";
 
-/** answer: only say it; calls: do it; ai: not understood here. */
-export type Meaning = { kind: "answer"; text: string } | { kind: "calls"; calls: ToolCall[] } | { kind: "ai" };
+/** answer: only say it; calls: do it; ai: not understood here. `writing`: the music it asks the AI to write. */
+export type Meaning = { kind: "answer"; text: string } | { kind: "calls"; calls: ToolCall[] } | { kind: "ai"; writing?: string };
 
 /** How long "which one?" waits for an answer that needs no wake word. */
 export const ANSWER_MS = 8000;
@@ -29,8 +30,6 @@ const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it|kill every
 const WHAT_WAS_THAT = /^(?:what was that|what did you (?:just )?(?:do|say|change)|say that again|what just happened|pardon)$/;
 const AGAIN = /^(?:again|do (?:it|that) again|once more|one more time|same again)$/;
 const PUT_BACK = /^(?:put it back|put that back|change it back|set it back)$/;
-/** A part that has to be written: "write a sparse riff". */
-const WRITTEN = /^(?:write|compose|give me|play|make|create)\b.*\b(?:bass ?line|riff|melody|part|beat|groove)$/;
 const ONLY_TELLS = new Set(["status"]);
 
 interface Deps {
@@ -105,8 +104,10 @@ export class Conversation {
     if (said) return calls(said.commands);
     const routed = localRoute(raw, this.d.signs()) ?? localRoute(request, this.d.signs()) ?? this.d.recall?.(raw);
     if (routed) return { kind: "calls", calls: routed };
-    const cantWrite = WRITTEN.test(request) ? actionBlocked(findAction("play_part")!, this.d.context) : null;
-    return cantWrite ? say(cantWrite) : { kind: "ai" };
+    const writing = toWrite(request);
+    if (!writing) return { kind: "ai" };
+    const cantWrite = actionBlocked(findAction("play_part")!, this.d.context);
+    return cantWrite ? say(cantWrite) : { kind: "ai", writing };
   }
 
   /** A question about something other than a control: say what is playing, but never act on it. */

@@ -1,7 +1,7 @@
 // Kazoo: what it understands by itself first, then one question to an LLM, which only translates
 // the request into calls. The app checks them, carries them out and words the reply.
 // The network call is injected (services/openrouter.ts), so this runs in tests without one.
-import type { Call } from "../controls/calls";
+import type { Call, Checked } from "../controls/calls";
 import type { Source } from "../controls/types";
 import type { Undoable } from "../controls/undo";
 import { cannot } from "../controls/wording";
@@ -11,16 +11,18 @@ import { unfinished } from "./unfinished";
 import { SYSTEM_PROMPT, TOOLS, type ToolDef } from "./tools";
 
 export interface ChatMessage {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string | null;
+  /** From a tool: the call this is the result of. */
+  tool_call_id?: string;
   tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
 }
 
 export type Complete = (req: { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal }) => Promise<ChatMessage>;
 
-/** user: the request; route: local or AI; tool: an action and its result; error: why one failed; assistant: the reply. */
+/** user: the request; route: local or AI; writing: what the player has to wait for; tool: an action and its result; error: why one failed; assistant: the reply. */
 export type AssistantEvent =
-  | { kind: "user" | "route" | "tool"; text: string }
+  | { kind: "user" | "route" | "writing" | "tool"; text: string }
   | { kind: "error"; text: string; /** An error about code it wrote: that code. */ code?: string }
   | { kind: "assistant"; text: string; /** The request it answers. */ request: string; /** Something newer was asked meanwhile. */ late: boolean };
 
@@ -71,6 +73,8 @@ export class Assistant {
   maxCalls = 300;
   /** After this, an answer is too late to be of use while playing. */
   limitMs = 2500;
+  /** Music takes longer to write; this includes the second try. */
+  writeLimitMs = 12_000;
   calls = 0;
   private history: ChatMessage[] = [];
   private lastCall = -Infinity;
@@ -109,14 +113,17 @@ export class Assistant {
       const near = nearestCommand(text);
       return near ? `I can't do that. Did you mean "${near}"?` : "I can't do that. Try \"what can you do?\", or add an OpenRouter key in Settings for free-form asks.";
     }
+    const { writing } = meaning;
+    if (writing) this.d.onEvent({ kind: "writing", text: `Writing ${writing}…` });
     if (this.calls >= this.maxCalls) return `AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`;
     const gap = this.minGapMs - (this.now - this.lastCall);
     if (gap > 0) await (this.d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(gap);
     if (outdated()) return CANCELLED;
     this.lastCall = this.now;
     try {
-      const answer = await this.askAI(text);
-      return answer ? this.remember(text, this.follow(answer, run)) : DIDNT_GET_THAT;
+      const reply = await this.askAI(text, run, !!writing);
+      if (reply !== null) return this.remember(text, reply);
+      return writing ? "That took too long to write. Ask again, or for something simpler." : DIDNT_GET_THAT;
     } catch (e) {
       const err = e as Error;
       if (err.name === "AbortError") return CANCELLED;
@@ -125,11 +132,13 @@ export class Assistant {
     }
   }
 
-  /** The AI's answer, or null when it takes too long. Throws an AbortError when it was cancelled. */
-  private async askAI(text: string): Promise<ChatMessage | null> {
+  /**
+   * Do what the AI makes of the request. Music it wrote that can't be played goes back to it once, with the reason.
+   * Null when it takes too long. Throws an AbortError when it was cancelled.
+   */
+  private async askAI(text: string, run: Run, writing: boolean): Promise<string | null> {
     const controller = new AbortController();
     this.busy = controller;
-    this.calls++;
     const messages: ChatMessage[] = [
       { role: "system", content: `${SYSTEM_PROMPT}\nCurrent state: ${JSON.stringify(this.d.state())}` },
       ...this.history,
@@ -140,12 +149,23 @@ export class Assistant {
       timer = setTimeout(() => {
         resolve(null);
         controller.abort();
-      }, this.limitMs);
+      }, writing ? this.writeLimitMs : this.limitMs);
     });
-    try {
+    const complete = async () => {
+      this.calls++;
       const answer = await Promise.race([this.d.complete({ model: this.d.model(), messages, tools: TOOLS, signal: controller.signal }), tooLate]);
       if (answer) controller.signal.throwIfAborted(); // cancelled, but the answer came anyway
       return answer;
+    };
+    try {
+      const first = await complete();
+      if (!first) return null;
+      const { reply, badMusic } = this.follow(first, run);
+      if (!writing || !badMusic) return reply;
+      const results = first.tool_calls!.map((c): ChatMessage => ({ role: "tool", tool_call_id: c.id, content: `Nothing was done. ${reply} Send every call again, corrected.` }));
+      messages.push(first, ...results);
+      const second = await complete();
+      return second && this.follow(second, run).reply;
     } finally {
       clearTimeout(timer);
       if (this.busy === controller) this.busy = null;
@@ -153,13 +173,13 @@ export class Assistant {
   }
 
   /** Do what the AI made of the request: all of it, or none. Only a question or a refusal is shown in its own words. */
-  private follow(answer: ChatMessage, run: Run): string {
+  private follow(answer: ChatMessage, run: Run): { reply: string; badMusic?: boolean } {
     const calls = readCalls(answer);
-    if (calls && !calls.length) return answer.content?.trim() || DIDNT_GET_THAT;
-    const { ok, reply } = calls ? this.d.conversation.check(calls, "ai") : { ok: false, reply: cannot("the AI's answer was garbled") };
-    if (ok) return this.runAll(calls!, { ...run, source: "ai" });
-    this.d.onEvent({ kind: "error", text: `${answer.tool_calls!.map((c) => `${c.function.name}(${c.function.arguments})`).join(", ")}: ${reply}` });
-    return reply;
+    if (calls && !calls.length) return { reply: answer.content?.trim() || DIDNT_GET_THAT };
+    const { ok, reply, refused }: Checked = calls ? this.d.conversation.check(calls, "ai") : { ok: false, reply: cannot("the AI's answer was garbled") };
+    if (ok) return { reply: this.runAll(calls!, { ...run, source: "ai" }) };
+    this.d.onEvent({ kind: "error", text: `${answer.tool_calls!.map((c) => `${c.function.name}(${c.function.arguments})`).join(", ")}: ${reply}`, code: typeof refused?.args.code === "string" ? refused.args.code : undefined });
+    return { reply, badMusic: !calls || refused?.name === "play_part" };
   }
 
   /** The AI sees the last few requests and what came of them, including the ones it wasn't needed for. */
