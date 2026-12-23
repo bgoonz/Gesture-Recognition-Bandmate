@@ -1,5 +1,6 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
-import type { SettingName, SignAction } from "../core/ai/tools";
+import { describeChange, isOn as bool, knobIndex, settingPatch, settingValues, type SettingName } from "../core/ai/settingWords";
+import type { SignAction } from "../core/ai/tools";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
@@ -8,7 +9,7 @@ import { findSign } from "../core/signs/names";
 import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
 import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
 import { newId, REST_ID, type Sign } from "../core/signs/types";
-import type { ChordSigns, Settings } from "../core/settings";
+import type { ChordSigns } from "../core/settings";
 import type { Bandmate } from "./Bandmate";
 
 const num = (v: unknown) => {
@@ -16,15 +17,6 @@ const num = (v: unknown) => {
   if (!Number.isFinite(n)) throw new Error(`"${v}" is not a number`);
   return n;
 };
-const bool = (v: unknown) => v === true || v === "true" || v === "on" || v === "yes";
-
-export function knobIndex(v: unknown): number {
-  if (/nothing|none|off/i.test(String(v))) return -1;
-  const i = KNOBS.findIndex((k) => k.toLowerCase() === String(v).toLowerCase());
-  if (i < 0) throw new Error(`unknown knob ${v}`);
-  return i;
-}
-
 /** A number of bars from a tool's arguments, or undefined when it isn't given. */
 function barCount(v: unknown): number | undefined {
   if (v === undefined) return undefined;
@@ -32,20 +24,6 @@ function barCount(v: unknown): number | undefined {
   if (n < 1 || n > 32) throw new Error("give 1 to 32 bars");
   return n;
 }
-
-const SETTING_PATCH: Record<SettingName, (v: unknown) => Partial<Settings>> = {
-  hold_ms: (v) => ({ dwell: num(v) }),
-  strictness: (v) => ({ strict: num(v) }),
-  motion_limit: (v) => ({ motion: num(v) }),
-  height_knob: (v) => ({ heightKnob: knobIndex(v) }),
-  tilt_knob: (v) => ({ tiltKnob: knobIndex(v) }),
-  knob_sensitivity: (v) => ({ knobGain: num(v) }),
-  chord_changes_land: (v) => ({ quant: /bar/.test(String(v)) ? "bar" : /beat/.test(String(v)) ? "beat" : "none" }),
-  seventh_chords: (v) => ({ sevenths: bool(v) }),
-  metronome: (v) => ({ metro: bool(v) }),
-  chord_signs_during_loop: (v) => ({ chordSigns: String(v) as ChordSigns }),
-  mute_browser_sound: (v) => ({ mute: bool(v) }),
-};
 
 /** The progression in a tool's arguments, or null when they don't say. */
 function namedOrGiven(app: Bandmate, a: Record<string, unknown>): Progression | null {
@@ -214,7 +192,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       const wanted = String(a.name).toLowerCase();
       const all = app.vocabularies();
       const v = all.find((x) => x.name.toLowerCase() === wanted) ?? all.find((x) => x.name.toLowerCase().includes(wanted));
-      if (!v) throw new Error(`no vocabulary called ${a.name}; you have ${all.map((x) => x.name).join(", ")}`);
+      if (!v) throw new Error(`no sign set called ${a.name}; you have ${all.map((x) => x.name).join(", ")}`);
       app.useVocabulary(v.id);
       return `using the ${v.name} signs`;
     }
@@ -323,25 +301,14 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>): strin
       app.runIntent({ type: "STOP_ALL" }, "Kazoo");
       return "stopped everything";
     case "change_setting": {
-      const f = SETTING_PATCH[a.setting as SettingName];
-      if (!f) throw new Error(`no setting ${a.setting}`);
-      const value = () => settingValues(app.settings)[a.setting as SettingName];
-      const was = value();
-      app.updateSettings(f(a.value));
-      return `${String(a.setting).replace(/_/g, " ")}: ${was} → ${value()}`;
+      const patch = settingPatch(String(a.setting), a.value);
+      if (typeof patch === "string") return patch;
+      const before = app.settings;
+      app.updateSettings(patch);
+      return describeChange(a.setting as SettingName, before, app.settings);
     }
   }
   throw new Error(`unknown tool ${name}`);
-}
-
-/** Every setting Kazoo can change, by the name Kazoo knows it. */
-function settingValues(s: Settings): Record<SettingName, string | number | boolean> {
-  return {
-    hold_ms: s.dwell, strictness: s.strict, motion_limit: s.motion,
-    height_knob: KNOBS[s.heightKnob] ?? "nothing", tilt_knob: KNOBS[s.tiltKnob] ?? "nothing",
-    knob_sensitivity: s.knobGain, chord_changes_land: { none: "right away", beat: "next beat", bar: "next bar" }[s.quant],
-    seventh_chords: s.sevenths, metronome: s.metro, chord_signs_during_loop: s.chordSigns, mute_browser_sound: s.mute,
-  };
 }
 
 export function aiState(app: Bandmate) {

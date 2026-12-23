@@ -7,6 +7,7 @@ import { ClockRouter, MidiClock } from "../core/clock/midiClock";
 import { describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
+import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
 import { BandmateMidiEngine } from "../core/midi/engine";
 import { cameraStalled } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
@@ -16,6 +17,7 @@ import { SETTINGS_KEY, sanitizeSettings, type ChordSigns, type Settings } from "
 import { SignClassifier, type Match } from "../core/signs/classifier";
 import { frameHands, type Hand, type HandReading, type Pose } from "../core/signs/features";
 import { GestureGate, MotionMeter } from "../core/signs/gate";
+import { fixSigns, undoFix, type SignProblem } from "../core/signs/tuning";
 import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
 import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, type Sign, type Variant } from "../core/signs/types";
@@ -338,7 +340,7 @@ export class Bandmate {
       this.syncSynth();
       this.internalClock.start();
       this.scheduler.start();
-      await this.setupMidi();
+      if (!this.midi.access) await this.setupMidi(); // Settings may have opened it already
       this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
     }
     this.syncListening();
@@ -388,7 +390,37 @@ export class Bandmate {
     this.info(key.trim() ? "OpenRouter key saved in this browser." : "OpenRouter key removed.");
   }
 
+  /** A "Fix a problem" button: one step stricter or more relaxed, with undo. */
+  fixSigns(problem: SignProblem) {
+    const signFix = fixSigns(problem, this.settings, this.state.signFix);
+    this.updateSettings(signFix.now);
+    this.set({ signFix });
+  }
+
+  undoSignFix() {
+    if (!this.state.signFix) return;
+    const signFix = undoFix(this.state.signFix);
+    this.updateSettings(signFix.now);
+    this.set({ signFix });
+  }
+
   // ================= MIDI ports and the DAW clock =================
+
+  soundFromComputer() {
+    this.set({ soundProblem: null });
+    this.updateSettings(fromComputer());
+  }
+
+  /** Send the sound to Logic: through `port`, or the one that is clearly meant. Without one, nothing changes. */
+  async soundFromLogic(port?: string) {
+    if (!this.midi.access) await this.setupMidi(); // before Start, the ports aren't known yet
+    if (!this.midi.access) return this.set({ soundProblem: { kind: "blocked" } });
+    const connected = this.midi.outputs().map((p) => p.name).filter((n) => this.midi.output(n));
+    const found = logicPort(connected, port ?? this.settings.midiOut);
+    if (found.kind !== "found") return this.set({ soundProblem: found });
+    this.set({ soundProblem: null });
+    this.updateSettings(fromLogic(found.name));
+  }
 
   private async setupMidi() {
     if (!(await this.midi.init())) {
@@ -453,6 +485,8 @@ export class Bandmate {
     this.set({
       midi: {
         supported: this.midi.supported,
+        ready: !!this.midi.access,
+        connected: !!this.midiOut,
         outputs: this.midi.outputs(),
         inputs: this.midi.inputs(),
         following: this.clock.following,
@@ -887,7 +921,7 @@ export class Bandmate {
     this.set({ selectedSignId: null });
     this.gate.reset();
     this.moves.reset();
-    this.info(`Using the vocabulary "${this.vocabulary.name}".`);
+    this.info(`Using the sign set "${this.vocabulary.name}".`);
   }
 
   createVocabulary(name: string, copyCurrent: boolean) {
@@ -1084,7 +1118,9 @@ export class Bandmate {
     this.undid = true;
     // Only what Kazoo may change; the MIDI ports, the clock input and listening stay as they are.
     const keep = { midiOut: this.settings.midiOut, clockIn: this.settings.clockIn, kazoo: this.settings.kazoo };
-    this.updateSettings({ ...s.settings, ...keep });
+    // Muting goes with the MIDI output: undone alone, every note would play twice.
+    const { mute } = s.settings.midiOut === this.settings.midiOut ? s.settings : this.settings;
+    this.updateSettings({ ...s.settings, ...keep, mute });
     s.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
     if (s.progression) {
       if (!sameProgression(s.progression, this.progression.current)) this.playProgression(s.progression, "Kazoo undo");

@@ -131,7 +131,7 @@ test("chord signs join the loop, the band drops out and comes back, and settings
   await expect(sub).toContainText("loop ii V I IV", { timeout: 8_000 });
   await expect(sub).toContainText("congas");
   await say("Kazoo, seventh chords on");
-  await expect(caption).toContainText("seventh chords: false → true");
+  await expect(caption).toContainText("7th chords on");
   await say("Kazoo, blah congas blah");
   await expect(caption).toContainText('Did you mean "bring in the congas"?');
 });

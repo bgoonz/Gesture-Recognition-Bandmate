@@ -9,7 +9,8 @@ export interface Settings {
   tonic: string;
   mode: Mode;
   sevenths: boolean;
-  quant: Quantize;
+  /** When changes land. */
+  quant: Exclude<Quantize, "beat">;
   bpm: number;
   /** Time signature of the rhythm patterns and bar lines. */
   meter: Meter;
@@ -61,7 +62,7 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
   return {
     ...s,
     mode: s.mode === "minor" ? "minor" : "major",
-    quant: (["none", "beat", "bar"] as const).includes(s.quant) ? s.quant : "none",
+    quant: s.quant === "bar" || (s.quant as Quantize) === "beat" ? "bar" : "none", // "next beat" was a choice once
     chordSigns: CHORD_SIGNS.includes(s.chordSigns) ? s.chordSigns : "take over",
     bpm: clamp(s.bpm, 40, 220, 90),
     meter: isMeter(s.meter) ? s.meter : "4/4",

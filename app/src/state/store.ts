@@ -2,8 +2,10 @@
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
+import type { LogicPort } from "../core/midi/soundSource";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
+import type { SignFix } from "../core/signs/tuning";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
 import type { PortInfo } from "../services/midi";
@@ -46,7 +48,7 @@ export interface AppState {
   now: { chord: string; sub: string; next: string };
   knobLive: boolean;
   recording: RecordingStep | null;
-  midi: { supported: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
+  midi: { supported: boolean; ready: boolean; connected: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
   log: LogEntry[];
   showIntents: boolean;
   voice: VoiceState;
@@ -58,6 +60,10 @@ export interface AppState {
   /** Parts Kazoo wrote that were kept. */
   keptParts: Part[];
   settingsOpen: boolean;
+  /** What the last "Fix a problem" button did. */
+  signFix: SignFix | null;
+  /** Why "Sound comes from: Logic" couldn't be set yet: several ports, none, or no MIDI at all. */
+  soundProblem: Exclude<LogicPort, { kind: "found" }> | { kind: "blocked" } | null;
 }
 
 const lib = createLibrary();
@@ -78,7 +84,7 @@ export const useAppStore = create<AppState>()(() => ({
   now: { chord: "—", sub: "silent", next: "" },
   knobLive: false,
   recording: null,
-  midi: { supported: true, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
+  midi: { supported: true, ready: false, connected: false, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
   log: [],
   showIntents: true,
   voice: "off",
@@ -87,6 +93,8 @@ export const useAppStore = create<AppState>()(() => ({
   hasAiKey: false,
   keptParts: [],
   settingsOpen: false,
+  signFix: null,
+  soundProblem: null,
 }));
 
 /** The vocabulary in use. */

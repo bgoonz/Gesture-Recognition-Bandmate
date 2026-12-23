@@ -187,7 +187,7 @@ function routeWords(t: string): ToolCall[] | null {
   if (/\b(?:metronome|click)\b/.test(t)) return setting("metronome", onOff(t));
   const land = t.match(/\b(?:changes?|chords?)(?: should)? (?:land |happen |change )?(?:on |at )?(?:the )?(right away|immediately|next beat|next bar|bar|beat)\b/);
   if (land) return setting("chord_changes_land", /bar/.test(land[1]) ? "next bar" : /beat/.test(land[1]) ? "next beat" : "right away");
-  const vocabulary = t.match(/\b(?:use|switch to|load|open)(?: the| my)? (.+?) (?:vocabulary|signs)\b/);
+  const vocabulary = t.match(/\b(?:use|switch to|load|open)(?: the| my)? (.+?) (?:vocabulary|signs|sign set|set)\b/);
   if (vocabulary) return one("use_vocabulary", { name: vocabulary[1] });
 
   const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
