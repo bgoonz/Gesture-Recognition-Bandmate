@@ -1,12 +1,12 @@
 // The full test suite, as the train runs it.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { MAIN, checkoutTrain, gitOk, short } from "./repo.mjs";
 
-const TIMEOUT_MS = 10 * 60_000;
+const MINUTE = 60_000;
 
 // Checks in a stage run side by side. The browser tests go last, on their own: they are
 // sensitive to timing, and there is no point starting them if something quicker failed.
@@ -38,7 +38,7 @@ function stop(child) {
 }
 
 /** Runs a fixed command line, with its output in a log file. Resolves to true if it exits 0. */
-function run(command, cwd, log, env = {}) {
+function run(command, cwd, log, { env = {}, minutes = 10 } = {}) {
   return new Promise((resolve) => {
     const out = openSync(log, "w");
     const child = spawn(command, {
@@ -49,7 +49,10 @@ function run(command, cwd, log, env = {}) {
       stdio: ["ignore", out, out],
       env: { ...process.env, ...env },
     });
-    const timer = setTimeout(() => stop(child), TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      writeSync(out, `\nStopped by the merge train: still running after ${minutes} minutes.\n`);
+      stop(child);
+    }, minutes * MINUTE);
     const finish = (ok) => {
       clearTimeout(timer);
       closeSync(out);
@@ -73,7 +76,7 @@ async function prepare(repo, logDir) {
   }
   if (installed !== wanted) {
     const log = join(logDir, "install.log");
-    if (!(await run("npm ci --prefer-offline --no-audit --no-fund", app, log))) throw new Error(`Installing packages failed, see ${log}`);
+    if (!(await run("npm ci --prefer-offline --no-audit --no-fund", app, log, { minutes: 40 }))) throw new Error(`Installing packages failed, see ${log}`);
     writeFileSync(stamp, wanted);
   }
   // Fetched once here, so the build and the browser tests don't both try.
@@ -94,7 +97,7 @@ export function createChecker(repo, say) {
     const attempt = async ({ name, dir, command }, tag = "") => {
       const log = join(logDir, `${short(sha)}-${name.replaceAll(" ", "-")}${tag}.log`);
       const started = Date.now();
-      const ok = await run(command, join(repo.trainDir, dir), log, { BANDMATE_PORT: String(await freePort()) });
+      const ok = await run(command, join(repo.trainDir, dir), log, { env: { BANDMATE_PORT: String(await freePort()) } });
       say(`  ${ok ? "pass" : "FAIL"}  ${name} (${Math.round((Date.now() - started) / 1000)} s)`);
       return { name, log, ok };
     };
