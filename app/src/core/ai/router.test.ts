@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { localRoute } from "./router";
+import { asTools } from "./fakeTalk";
+import { localRoute as route } from "./router";
+
+const localRoute = (t: string) => asTools(route(t));
 
 describe("localRoute (what speech recognition actually types)", () => {
   it("hears congas misheard as Congo or Congress", () => {
@@ -15,7 +18,7 @@ describe("localRoute (what speech recognition actually types)", () => {
   it("chords, stop, and leaves the rest to the AI", () => {
     expect(localRoute("go to the five chord")).toEqual([{ name: "set_chord", args: { degree: 5 } }]);
     expect(localRoute("stop")).toEqual([{ name: "stop_all", args: {} }]);
-    expect(localRoute("make tilt control space")).toBeNull();
+    expect(localRoute("make tilt do something wild")).toBeNull();
   });
 });
 

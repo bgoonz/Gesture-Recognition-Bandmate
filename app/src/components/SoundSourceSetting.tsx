@@ -1,6 +1,10 @@
 import { useBandmate } from "../bandmate/context";
+import { control } from "../core/controls/catalogue";
+import type { ChoiceControl } from "../core/controls/types";
 import { describeCustom, soundSource } from "../core/midi/soundSource";
 import { useAppStore } from "../state/store";
+
+const SOURCE = control("sound_source") as ChoiceControl;
 
 /** "Sound comes from": This computer or Logic. Sets the MIDI output, clock and muting together. */
 export function SoundSourceSetting() {
@@ -13,10 +17,9 @@ export function SoundSourceSetting() {
   return (
     <>
       <div className="opt">
-        <span id="sound-source">Sound comes from</span>
+        <span id="sound-source">{SOURCE.label}</span>
         <span className="choice" role="group" aria-labelledby="sound-source">
-          <button aria-pressed={source === "computer"} onClick={() => bandmate.soundFromComputer()}>This computer</button>
-          <button aria-pressed={source === "logic"} onClick={() => void bandmate.soundFromLogic()}>Logic</button>
+          {SOURCE.options.map((o) => <button key={o.value} aria-pressed={source === o.value} onClick={() => bandmate.controls.set(SOURCE.id, o.value)}>{o.label}</button>)}
         </span>
       </div>
       {source === "logic" && (

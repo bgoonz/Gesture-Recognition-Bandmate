@@ -102,3 +102,12 @@ describe("WakeParser with a command said in pieces", () => {
     expect(p.feed("louder", true, 21000)).toEqual({ kind: "command", text: "louder" });
   });
 });
+
+describe("WakeParser after a question from Kazoo", () => {
+  it("takes the answer without the name, and only the answer", () => {
+    const p = new WakeParser({ isAnswer: (t) => t.trim() === "knob" });
+    expect(p.feed("knob", false, 0)).toBeNull();
+    expect(p.feed(" knob", true, 100)).toEqual({ kind: "command", text: "knob" });
+    expect(p.feed("bring in the congas", true, 200)).toBeNull();
+  });
+});

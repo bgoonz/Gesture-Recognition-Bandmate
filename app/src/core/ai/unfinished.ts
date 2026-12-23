@@ -1,6 +1,8 @@
 // Did the speaker stop mid-sentence? Recognizers end a sentence at every pause ("can you play" …
 // "a rhythm in five eight"), so Kazoo waits for the rest of a command that is clearly missing
 // something. A wrong guess here only costs a short wait: what was heard still runs after it.
+import { findName } from "../controls/phrases";
+
 const POLITE = /^(?:(?:ok|okay|so|now|hey|um|uh|please|and|then|also|can you|could you|would you|will you|i want you to|i want|let s|let us)\b ?)+/;
 const VERB = "play|bring|put|add|make|give|start|write|switch|change|set|turn|let|go|call|rename|use|do";
 const BARE_VERB = new RegExp(`^(?:${VERB})(?: me)?$`);
@@ -15,6 +17,6 @@ export function unfinished(raw: string): boolean {
   if (!t) return false;
   const rest = t.replace(POLITE, "").trim();
   if (!rest || BARE_VERB.test(rest) || VERB_AND_IT.test(rest)) return true;
-  if (/\bkey (?:of |to )?a$/.test(rest)) return false; // the key of A
-  return DANGLING.test(rest) || (IN_OR_ON.test(rest) && !PHRASAL.test(rest));
+  if (/\bkey (?:(?:of|to|is) )?a$/.test(rest)) return false; // the key of A
+  return DANGLING.test(rest) || (IN_OR_ON.test(rest) && !PHRASAL.test(rest) && !findName(rest)); // "turn both hands on"
 }

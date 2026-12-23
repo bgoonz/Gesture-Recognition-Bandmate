@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from "./settings";
+import { sanitizeSettings } from "./controls/sanitize";
+import { DEFAULT_SETTINGS, type Settings } from "./settings";
 
 const saved = (x: object) => sanitizeSettings(x as Partial<Settings>);
 
