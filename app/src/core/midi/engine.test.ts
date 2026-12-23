@@ -92,3 +92,29 @@ describe("chords by name and tones", () => {
     expect(e.held.pad).toEqual(pad);
   });
 });
+
+describe("chords changed by a modifier", () => {
+  it("moves only the notes that change, and patterns follow the new chord until the next one", () => {
+    const sent: number[][] = [];
+    const e = new BandmateMidiEngine({ output: { send: (b) => void sent.push(b) } });
+    e.quantize = "none";
+    e.setKey("D", "major");
+    e.setChord(0);
+    sent.length = 0;
+    expect(e.setChord(0, "minor").name).toBe("Dm");
+    expect(sent.filter((b) => b[0] === 0x90)).toHaveLength(1);
+    expect(e.scaleAbove(2)).toBe(3);
+    e.setChord(0);
+    expect(e.scaleAbove(2)).toBe(4);
+  });
+
+  it("survives the DAW port coming back", () => {
+    const later: (() => void)[] = [];
+    const e = new BandmateMidiEngine({ scheduler: { schedule: (_, fn) => fn(), after: (_, fn) => void later.push(fn) } });
+    e.setNamedChord(7, "major", "minor");
+    e.resync();
+    expect(e.currentChord).toBeNull();
+    later.forEach((fn) => fn());
+    expect(e.currentChord?.name).toBe("Gm");
+  });
+});

@@ -32,6 +32,8 @@ describe("Arranger", () => {
   it.each([
     ["by name", (e: BandmateMidiEngine) => e.setNamedChord(11, "minor"), "Bm"],
     ["of the key", (e: BandmateMidiEngine) => e.setChord(4), "G"],
+    ["changed by a modifier", (e: BandmateMidiEngine) => e.setChord(0, "minor"), "Cm"],
+    ["by name, changed by a modifier", (e: BandmateMidiEngine) => e.setNamedChord(11, "minor", "major"), "B"],
   ])("drops out and comes back when only a chord %s is playing", (_, play, name) => {
     const { engine, arranger, runBar } = setUp();
     play(engine);

@@ -31,7 +31,7 @@ const pick = ({ strict, dwell }: SignTuning): SignTuning => ({ strict, dwell });
 export const shownFix = (fix: SignFix | null, s: SignTuning) => (fix && fix.now.strict === s.strict && fix.now.dwell === s.dwell ? fix : null);
 
 /** One modest step against a problem. */
-export function fixSigns(problem: SignProblem, s: SignTuning, last: SignFix | null): SignFix {
+export function fixSigns(problem: SignProblem, s: SignTuning, last: SignFix | null, restName = "Just playing"): SignFix {
   const stricter = problem === "fires while drumming";
   const before = toSensitivity(s.strict);
   const sensitivity = toSensitivity(toStrict(before + (stricter ? -STEP.sensitivity : STEP.sensitivity)));
@@ -44,7 +44,7 @@ export function fixSigns(problem: SignProblem, s: SignTuning, last: SignFix | nu
   const undo = shownFix(last, s)?.undo ?? [];
   if (!changes.length) {
     const text = stricter
-      ? "This is as strict as it goes. Record “Just playing” again in Train, with your normal drumming, so those hand shapes are known."
+      ? `This is as strict as it goes. Record “${restName}” again in Train, with your normal drumming, so those hand shapes are known.`
       : "This is as relaxed as it goes. Open the sign in Train and record it again, the way you make it while playing.";
     return { text, now: pick(s), undo };
   }

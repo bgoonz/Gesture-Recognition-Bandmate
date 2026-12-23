@@ -1,20 +1,19 @@
 // Changes that take several bars: drop out and come back in, build up, fade out.
-import { KNOBS, PATTERN_IDS, type PatternId } from "../core/intents/intents";
-import type { LoopChord, Progression } from "../core/music/progression";
+import { barCount as bars, KNOBS, PATTERN_IDS, type PatternId } from "../core/intents/intents";
+import type { HeldChord } from "../core/midi/engine";
+import type { Progression } from "../core/music/progression";
 import type { Part } from "../core/rhythm/part";
 import { METER_BEATS } from "../core/music/meter";
 import { BarTimer } from "../core/scheduler/barLines";
 import type { Bandmate } from "./Bandmate";
 
 interface Playing {
-  chord: LoopChord | null;
+  chord: HeldChord | null;
   progression: Progression | null;
   drone: boolean;
   rhythms: PatternId[];
   parts: Part[];
 }
-
-const bars = (n: number) => `${n} bar${n === 1 ? "" : "s"}`;
 
 export class Arranger {
   /** What is waiting for a bar line, for the "next" display. */

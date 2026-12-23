@@ -6,6 +6,7 @@
  * root mean squared distance along the best alignment, in the same weighted units as the points.
  */
 export function dtw(a: number[][], b: number[][], band = 3): number {
+  if (a[0]?.length !== b[0]?.length) return Infinity; // one hand against two
   const n = a.length;
   const m = b.length;
   const INF = Infinity;

@@ -26,6 +26,9 @@ export interface Hand extends HandReading {
   palm: number;
   /** Camera width / height, to measure movement in the same units across and up. */
   aspect: number;
+  /** With "Use both hands for signs" on: the second hand, and the shape of the two together. */
+  other?: Hand;
+  both?: Feature;
 }
 
 function palmFrame(lm: Landmark[], aspect: number) {
