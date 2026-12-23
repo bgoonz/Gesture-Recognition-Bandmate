@@ -78,9 +78,30 @@ than on a real laptop. Treat these as causes and proportions, not as the laptop'
 - **The browser synth was heavy.** The audio thread used about 68% of a core with drums and chords,
   28% in silence, mostly from drum synthesizers that never switch off. Each drum sound is now
   recorded once at the start: 48% playing, 7% in silence. The sound buffer is 40 ms instead of 10 ms.
+- **Then the synth was rebuilt on plain Web Audio nodes** (`services/{instrument,effects}.ts`), with
+  the same loudness and tone. Tone.js drives every voice's settings sample by sample, which is what
+  cost so much. Pad, keys, bass and drums together went from 47% of a core to 10%, and with every
+  part playing from 56% to 12%. Tone.js now only makes the drum recordings.
 - **Hand tracking now has its own thread** (item 4 above): `services/visionWorker.ts`, with the page as
   the fallback. MediaPipe 1.5.0 works in a module worker with `FilesetResolver.forVisionTasks(path, true)`;
   without `true` it fails with "ModuleFactory not set".
+
+### On Bryan's laptop (Intel UHD 620)
+
+20-second runs with drums and a chord loop. "Played" is how far the audio clock got; below about
+97% there are audible gaps.
+
+| Version | Hi-hats sent, quiet | Hi-hats sent, 4 busy processes | Played |
+|---|---|---|---|
+| Before the MIDI log fix | 145 of 181 | 139 of 183 | 54% quiet, 68% busy |
+| After it | 180 of 180 | 180 of 180 | 57% quiet, 66% busy |
+
+- **The on-screen MIDI log held up the page.** It drew 400 lines again four times a second, over half
+  of the page's time in a development build. Lines now stay as they are, and it keeps 150.
+- **Hand tracking's first picture takes 10 to 18 s there**, so it now happens while loading.
+- **"Played" was measured on battery**, with the old synth. The same laptop played 98 to 100% earlier
+  while plugged in. A production build was no better (40% and 68%), and neither was turning hand
+  tracking off, which is why the synth was rebuilt.
 
 ## Latency budget: where the time actually goes
 
@@ -115,7 +136,7 @@ noticeable, and for "unquantized" mode.
                 │  Bandmate core (plain TS, no React)                          │ │
                 │   intents ─▶ engine ─▶ Scheduler (lookahead, timestamps) ───▶ Web MIDI out ─▶ IAC "Bandmate" ─▶ Logic
                 │                           ▲           │                     │ │
-                │              ClockRouter ─┘           └──▶ BrowserSynth (Tone.js, only when no DAW)
+                │              ClockRouter ─┘           └──▶ BrowserSynth (only when no DAW)
                 │     ▲ MIDI clock in (IAC "Bandmate Clock")                   │ │
                 │     ▲ ticks from timer worker (never throttled)              │ │
                 └─────┼──────────────────────────────────────────────────────┼─┘

@@ -68,29 +68,34 @@ const SOUNDS: Record<number, Sound> = {
 };
 
 export class DrumKit {
-  private readonly takes = new Map<number, Tone.ToneAudioBuffer[]>();
+  private readonly takes = new Map<number, AudioBuffer[]>();
   private hits = 0;
 
-  constructor(private readonly outputFor: (note: number) => Tone.InputNode) {}
+  constructor(private readonly ctx: AudioContext, private readonly outputFor: (note: number) => AudioNode) {}
 
   /** Record every sound. */
   async load() {
-    const done = new Map<Sound, Tone.ToneAudioBuffer[]>();
+    const done = new Map<Sound, AudioBuffer[]>();
     for (const [note, sound] of Object.entries(SOUNDS)) {
       let takes = done.get(sound);
       if (!takes) {
         takes = [];
-        for (let k = 0; k < (sound.noisy ? TAKES : 1); k++) takes.push(await Tone.Offline(() => sound.hit(Tone.getDestination()), sound.seconds, 1));
+        for (let k = 0; k < (sound.noisy ? TAKES : 1); k++) takes.push((await Tone.Offline(() => sound.hit(Tone.getDestination()), sound.seconds, 1, this.ctx.sampleRate)).get()!);
         done.set(sound, takes);
       }
       this.takes.set(Number(note), takes);
     }
+    // Tone.js opens a sound output of its own as soon as it loads. Only the recordings needed it.
+    if (!Tone.getContext().disposed) Tone.getContext().dispose();
   }
 
   play(note: number, time: number, velocity: number) {
     const takes = this.takes.get(note);
     if (!takes) return;
-    const source = new Tone.ToneBufferSource(takes[this.hits++ % takes.length]).connect(this.outputFor(note));
-    source.start(time, 0, undefined, velocity); // it disposes of itself when it ends
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: takes[this.hits++ % takes.length] });
+    const amp = new GainNode(this.ctx, { gain: velocity });
+    source.connect(amp).connect(this.outputFor(note));
+    source.onended = () => amp.disconnect();
+    source.start(time);
   }
 }
