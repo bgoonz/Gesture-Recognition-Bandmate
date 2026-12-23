@@ -6,7 +6,7 @@ export const tidy = (raw: string) =>
 
 const OPENING = "okay|ok|so|now|hey|um|uh|please|and|then|also|well|just|maybe|actually|kazoo";
 /** Ways to ask for something. A request is a request, however it is phrased. */
-const ASKING = "(?:can|could|would|will) you|(?:can|could|may) (?:i|we)(?: (?:have|get))?|how about|what about|i want you to|i d like you to|i want|i d like|i need|let s|go ahead and|would you mind|(?:are you able|is it possible|would it be possible) (?:for you )?to|do you think you (?:can|could)";
+const ASKING = "(?:would|do) you mind|why don t (?:you|we)|(?:can|won) t you|(?:can|could|would|will) you|(?:can|could|may) (?:i|we)(?: (?:have|get))?|how about|what about|i (?:want|need|d like|would like) you to|(?:i|we) (?:want|need|d like|would like) to|i wanna|(?:i|we) (?:want|need|d like|would like)|let s|go ahead and|(?:are you able|is it possible|would it be possible) (?:for you )?to|do you think you (?:can|could)";
 const LEAD = new RegExp(`^(?:(?:${OPENING}|${ASKING}) )+`);
 const TAIL = /(?: (?:please|for me|thanks|thank you|okay|ok|will you|would you|can you|could you))+$/;
 
@@ -20,6 +20,9 @@ const DOING: Record<string, string> = {
 export function unwrap(t: string): { request: string; asksIfItCan: boolean } {
   return { request: t.replace(TAIL, "").replace(LEAD, "").replace(/^\w+ing\b/, (w) => DOING[w] ?? w).trim(), asksIfItCan: new RegExp(`^(?:(?:${OPENING}) )*(?:(?:can|could) (?:you|i|we)|are you able|is it possible|would it be possible|do you think you) `).test(t) };
 }
+/** What is left when a request only says what is wanted: "how about *some congas*", "let's hear the congas". */
+export const wanted = (t: string) => (isRequest(withoutOpening(t)) ? unwrap(t).request.replace(/^(?:have|hear|get) (?!a break)/, "") : null);
+
 /** "How about…" and "is it possible to…" start like questions, but ask for something. */
 export const isRequest = (t: string) => new RegExp(`^(?:${ASKING}) `).test(t);
 export const withoutOpening = (t: string) => t.replace(TAIL, "").replace(new RegExp(`^(?:(?:${OPENING}) )+`), "").trim();

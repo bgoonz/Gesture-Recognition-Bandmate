@@ -4,6 +4,41 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 
 **Goal.** Bryan says one plain sentence and Kazoo changes any setting or runs any action, or says clearly that it can't. In Play that sentence is all Kazoo ever asks of the drummer.
 
+## Status (Dec 23, 2026)
+
+| Stage | State |
+|---|---|
+| 1. List and gate for settings | Built, live |
+| 2. Local rules and questions | Built, live |
+| 3. Actions in the list | Built on `kazoo-actions` |
+| 4. Stricter AI step, undo per command | Built on `kazoo-actions`; not yet tried with the real AI |
+| 5. Sentence tests | Built on `kazoo-actions` |
+| 6. Model test | **Not done.** Needs Bryan's go-ahead and an OpenRouter key |
+| 7. Learned phrases, sign controls after the redesign | **Not done** |
+
+**Choices made while building stages 3 to 5** (all easy to change):
+
+- Music the AI has to write gets 12 seconds in total, a caption such as "Writing a bass line…" at once, and one retry when the code can't be played. Everything else keeps 2.5 seconds. Which one it is, is decided from the sentence: it names a layer (bass line, riff, drums, melody) or a style ("make it busier").
+- The model's thinking is off for Haiku. Sonnet can't switch it off, so it gets the lowest level.
+- A saved AI model that is no longer in the list becomes the default one.
+- Music can't be started before "Start camera + sound"; Kazoo says so.
+- By voice, an existing modifier can be changed. Adding and recording one is done by hand.
+- "On the next bar" and "right away" in a request count for that request only. "On the next beat" is refused with the two timings that exist. A setting can't wait for the bar.
+- Half a command ("drop out for…") does nothing, even after the wait for the rest.
+- "Let's have a break" goes to the AI; "a break for four bars" drops out.
+- Only a control's name ("metronome") tells how it is set and what to say. It changes nothing.
+- Undo says so when something can't be undone: a cleared log, a scene that has started.
+
+**For the user manual's weekly update:**
+
+- What can be said, by area, and "what can you do with…?"
+- Pause and carry on, against "Kazoo, stop"
+- What only works in Train, and what is only done by hand
+- Going to Train and Play, opening Settings and clearing logs by voice
+- "Signs fire while I drum" and "my signs get missed"
+- "On the next bar" and "right away" in a request
+- What undo puts back, and the "Writing…" caption
+
 ## 1. One control list
 
 Everything a person can change or trigger is described once, in `app/src/core/controls/`. Each entry has:
@@ -72,7 +107,7 @@ Also added: a "pause" and "carry on" action matching the Stop sign, so "stop" by
 ## 5. The AI only translates
 
 - One model call per request. The app words the reply itself: old → new for numbers, "Metronome on" for switches. Never "Done."
-- 2.5 second limit, then "Didn't get that". A late answer is dropped.
+- 2.5 second limit, then "Didn't get that". A late answer is dropped. Music it has to write gets 12 seconds and one retry.
 - The model's extra thinking is off.
 - It is told the last few commands, including local ones.
 - Its arguments are checked against the list. Invalid JSON, unknown words and empty arguments are refused, not run.

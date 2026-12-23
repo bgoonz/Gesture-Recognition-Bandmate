@@ -11,7 +11,7 @@ const ADD = /\b(?:add|bring in|put in|throw in|with)\b/;
 export function findDrums(t: string, onlyFiller: (t: string) => boolean): ToolCall | null {
   const { found, rest } = instrumentsIn(t);
   const named = DRUMS.test(rest);
-  const plain = (s: string) => onlyFiller(s.replace(/\b(?:from|back|up|again|using|only|for|got|get|turn|instruments?|these|like|basic|simple)\b/g, " "));
+  const plain = (s: string) => onlyFiller(s.replace(/\b(?:from|back|up|again|using|only|for|got|get|turn|instruments?|these|like|basic|simple|throw)\b/g, " ").replace(found.length ? /\bmore\b/g : "", " "));
   if (STOP.test(rest)) {
     if (!plain(rest.replace(STOP, " ").replace(DRUMS, " "))) return null;
     if (found.length) return ownWord(found, named) ? { name: "change_drums", args: { remove: found } } : null;

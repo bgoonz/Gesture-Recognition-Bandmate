@@ -5,6 +5,7 @@ import type { Call, Checked } from "../controls/calls";
 import type { Source } from "../controls/types";
 import type { Undoable } from "../controls/undo";
 import { cannot } from "../controls/wording";
+import type { Quantize } from "../clock/clock";
 import type { Conversation } from "./conversation";
 import { nearestCommand } from "./repair";
 import { unfinished } from "./unfinished";
@@ -33,6 +34,8 @@ export interface Run {
   changes: Undoable[];
   /** The actions that were carried out. */
   did: string[];
+  /** When to do it, if the request says so. */
+  when?: Quantize;
 }
 export const newRun = (source: Source): Run => ({ source, changes: [], did: [] });
 
@@ -102,7 +105,7 @@ export class Assistant {
     const meaning = this.d.conversation.understand(text, run.source);
     if (meaning.kind !== "ai") {
       this.d.onEvent({ kind: "route", text: meaning.kind === "calls" ? `understood locally: ${meaning.calls.map((c) => c.name).join(", ")}` : "answered locally" });
-      return this.remember(text, meaning.kind === "calls" ? this.runAll(meaning.calls, run) : meaning.text);
+      return this.remember(text, meaning.kind === "calls" ? this.runAll(meaning.calls, { ...run, when: meaning.when }) : meaning.text);
     }
     if (unfinished(text)) {
       this.d.onEvent({ kind: "route", text: "the sentence breaks off, so nothing was changed" });

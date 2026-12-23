@@ -12,7 +12,7 @@
 import { unfinished } from "./unfinished";
 
 /** "Kazoo", "hey Kazoo", and the ways recognizers tend to spell it. */
-export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kazoo+(?:'?s)?|ka[\s-]?zoo+|kazu+|[ck]a[sz]oo|kuzoo|kezoo|gazoo|car\s?zoo)\b[\s,.!?:;-]*/i;
+export const WAKE_WORD = /\b(?:hey\s+|ok\s+|okay\s+)?(?:kh?azoo+(?:m|'?s)?|kazew|ka[\s-]?zoo+|kazu+|[ck]a[sz]oo|kuzoo|kezoo|gazoo|car\s?zoo)\b[\s,.!?:;-]*/i;
 const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it)[\s.!,]*$/i; // and nothing after it: "stop the drums" stops only those
 
 const NEVER_MIND = /^(?:never ?mind|forget it|cancel)\b/i;

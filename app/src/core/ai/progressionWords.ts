@@ -7,7 +7,7 @@ export const DEGREE: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7,
   "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7,
 };
-/** Degrees as recognizers misspell them; only believed between two real ones. */
+/** Degrees as recognizers misspell them; only believed between two real ones ("won" also at the end). */
 const SOUNDS_LIKE: Record<string, number> = { won: 1, to: 2, too: 2, for: 4, sex: 6 };
 const BETWEEN = new Set(["then", "and", "the", "dash", "chord"]);
 const NAMES: [RegExp, ProgressionName][] = [
@@ -35,7 +35,7 @@ function degreeRun(words: string[], minLength: number) {
       const w = words[k];
       if (DEGREE[w]) degrees.push(DEGREE[w]);
       else if (BETWEEN.has(w) || (w === "to" && words[k + 1] === "the")) continue;
-      else if (SOUNDS_LIKE[w] && DEGREE[words[k + 1]]) degrees.push(SOUNDS_LIKE[w]);
+      else if (SOUNDS_LIKE[w] && (DEGREE[words[k + 1]] || w === "won")) degrees.push(SOUNDS_LIKE[w]);
       else break;
       to = k;
     }

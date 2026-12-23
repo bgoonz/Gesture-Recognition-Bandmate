@@ -14,6 +14,7 @@ import { cameraStalled, PAGE_STALL_MS } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
 import { BarTimer } from "../core/scheduler/barLines";
+import type { Quantize } from "../core/clock/clock";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
 import { SETTINGS_KEY, type ChordSigns, type Settings } from "../core/settings";
 import { sanitizeSettings } from "../core/controls/sanitize";
@@ -82,6 +83,7 @@ export class Bandmate {
   private confirmPending = false;
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
   private undoStack: UndoEntry[] = [];
+  private quantizeOnce: Quantize | undefined;
   /** The last thing Kazoo added, for "put that on sign two". */
   lastAdded: Intent | null = null;
   /** The words of the latest request. */
@@ -210,7 +212,7 @@ export class Bandmate {
       out: this.out,
       clock: this.clock,
       bars: this.bars,
-      immediate: () => this.settings.quant === "none",
+      immediate: () => this.quantize === "none",
       onMeter: (m) => {
         this.info(`Now in ${m}.`);
         this.player.parts().filter((p) => p.kit).forEach((p) => this.logCode(p)); // rewritten for it
@@ -398,10 +400,27 @@ export class Bandmate {
     this.applySettings(this.settings, prev);
   }
 
+  /** When changes land: as set, or as the request being carried out says. */
+  get quantize(): Quantize {
+    return this.quantizeOnce ?? this.settings.quant;
+  }
+
+  /** Do something with its own timing. */
+  timed<T>(when: Quantize | undefined, act: () => T): T {
+    this.quantizeOnce = when;
+    this.engine.quantize = this.quantize;
+    try {
+      return act();
+    } finally {
+      this.quantizeOnce = undefined;
+      this.engine.quantize = this.quantize;
+    }
+  }
+
   private applySettings(s: Settings, prev: Settings | null) {
     this.engine.setKey(s.tonic, s.mode);
     this.engine.sevenths = s.sevenths;
-    this.engine.quantize = s.quant;
+    this.engine.quantize = this.quantize;
     this.internalClock.setBpm(s.bpm);
     this.player.setMeter(s.meter);
     this.gate.dwellMs = s.dwell;
@@ -598,7 +617,7 @@ export class Bandmate {
     if (this.paused) {
       this.resume(this.paused);
       this.paused = null;
-      this.showCaption(stop, this.settings.quant === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
+      this.showCaption(stop, this.quantize === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
     this.paused = this.playing();
@@ -622,7 +641,7 @@ export class Bandmate {
     if (!on && !this.paused) return "nothing is paused";
     this.runIntent({ type: "PAUSE" }, "Kazoo");
     if (on) return "paused: say “carry on” to carry on";
-    return this.settings.quant === "none" ? "carrying on" : "carrying on from the next bar";
+    return this.quantize === "none" ? "carrying on" : "carrying on from the next bar";
   }
 
   runIntent(intent: Intent, source: string) {

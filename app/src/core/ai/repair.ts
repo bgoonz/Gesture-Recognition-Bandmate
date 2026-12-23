@@ -1,6 +1,35 @@
 // Second chances for a command that wasn't understood: fix likely mishearings, and failing
 // that, name the nearest command.
 const MISHEARD: Record<string, string> = { base: "bass", basses: "bass", conga: "congas", cord: "chord", chords: "chords", cards: "chords", temple: "tempo", shaken: "shaker", chaker: "shaker", drowned: "drone", drown: "drone", loader: "louder", writer: "brighter" };
+/** Mishearings that are only believed next to certain words. */
+const IN_CONTEXT: [RegExp, string][] = [
+  [/\b(turn|switch) of\b/g, "$1 off"],
+  [/\bseven chords\b/g, "seventh chords"],
+  [/\bseventh cords\b/g, "seventh chords"],
+  [/\b(?:whole|old) time(?= (?:to |at |up|down|\d))/g, "hold time"],
+  [/\bnob\b/g, "knob"],
+  [/\bscience(?= (?:fire|get|gets|are|keep)\b)/g, "signs"],
+  [/\bre verb\b/g, "reverb"],
+  [/\bseen(?= (?:\d|one|two|three|four|five|six|seven|eight)$)/g, "scene"],
+  [/\bscene (?:for|fore)$/g, "scene four"],
+  [/\bscene (?:to|too)$/g, "scene two"],
+  [/\bthe (?:for|fore) c(?:h)?ord\b/g, "the four chord"],
+  [/\bthe (?:to|too) c(?:h)?ord\b/g, "the two chord"],
+  [/\b(three|four|five|six|seven|twelve) ate\b/g, "$1 eight"],
+  [/\bfate out\b/g, "fade out"],
+  [/\bbrake for\b/g, "break for"],
+  [/^paws$/g, "pause"],
+  [/\bundue(?= (?:that|it|this)$)|^undue$/g, "undo"],
+  [/\b(?:mini|middy|middie|mid e) log\b/g, "midi log"],
+  [/\btemper(?= (?:to|up|down|at|\d))/g, "tempo"],
+];
+/** Letters as words, after "key of". */
+const LETTERS: Record<string, string> = { bee: "b", be: "b", see: "c", sea: "c", dee: "d", gee: "g", eff: "f", ay: "a", hey: "a" };
+
+/** What was surely meant, whatever the rest of the sentence. `t` is lower case, without punctuation. */
+export const mend = (t: string) =>
+  IN_CONTEXT.reduce((s, [re, meant]) => s.replace(re, meant), t).replace(/\bkey of (\w+)\b/g, (all, w: string) => (LETTERS[w] ? `key of ${LETTERS[w]}` : all)).replace(/\b([a-g]|flat|sharp) miner\b/g, "$1 minor");
+
 const WORDS = ["shaker", "congas", "arpeggio", "chord", "chords", "progression", "drone", "louder", "quieter", "softer", "brighter", "darker", "reverb", "tempo", "faster", "slower", "metronome", "intensity", "brightness", "movement", "rhythm", "seventh", "everything"];
 
 /** A few things to say, for hints and "did you mean". */

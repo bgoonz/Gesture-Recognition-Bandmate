@@ -91,7 +91,7 @@ export function answer(t: string, ctx: ControlContext, it?: string): string | nu
   const named = findName(asked);
   let s = bare(named?.rest ?? asked);
   if (told) s = s.replace(/^@$/, "what is @").replace(/^(?:if|whether) @ (?:is|are)\b/, "is @").replace(/^(?:if|whether) /, "is ");
-  if (!named && /^how fast is (?:it|this|that|song|music)$/.test(s)) return answer("what is tempo", ctx);
+  if (!named && /^how fast (?:is (?:it|this|that|song|music)|are (?:we|you))(?: going| playing)?$/.test(s)) return answer("what is tempo", ctx);
   if (!named && it) s = s.replace(/^what (?:is|s) it(?: (?:on|at|set to|now))*$/, "what is @").replace(/^(is|are) (?:it|that|they) (on|off)$/, "$1 @ $2");
   const ids = named?.ids ?? (it ? [it] : []);
   if (!ids.length) return null;
@@ -121,6 +121,9 @@ function ends(c: Extract<Control, { kind: "number" }>, word: string): string {
   if (/^(?:low|slow|short|strict|lowest|minimum|min|slowest)$/.test(word)) return `${c.label} goes down to ${valueText(c, c.min)}`;
   return choices(c);
 }
+
+/** "How do I bring in the congas?": the words after it, which may be a request that works as it is. */
+export const howDoI = (t: string) => t.match(/^how (?:do|can|would|could|should) (?:i|you|we) (.+)$/)?.[1] ?? null;
 
 /** Where to do something that is only done by hand, for someone who asks for it. */
 export const byHand = (t: string): string | null => BY_HAND.find((x) => x.hears.test(t))?.where ?? null;

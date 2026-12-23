@@ -159,10 +159,10 @@ export const toCommands = (name: string, given: Given): Command[] | null => (nam
 
 /** Things that are only done by hand, for someone who asks for them. */
 export const BY_HAND: readonly { id: string; hears: RegExp; where: string }[] = [
-  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|modifiers?|synonyms?)\b|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
-  { id: "record", hears: /^(?:record|re record|teach|learn|add|make|create)(?: \w+)?(?: \w+)? (?:signs?|modifiers?|synonyms?|sign sets?)\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
-  { id: "files", hears: /\b(?:save|load|open|export|import)\b.*\bfiles?\b/, where: "files are saved and loaded by hand, in Train" },
-  { id: "start", hears: /\b(?:start|open|turn on|switch on|stop|turn off)\b.*\bcamera\b/, where: "press “Start camera + sound” at the top" },
+  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget|get rid of)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|modifiers?|synonyms?)\b|\b(?:delete|remove|erase|get rid of)(?: \w+){0,4} sign sets?$|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
+  { id: "record", hears: /^(?:record|re record|teach|learn|add|make|create)(?: \w+){0,3} (?:signs?|modifiers?|synonyms?|sign sets?)\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
+  { id: "files", hears: /\b(?:save|load|open|export|import)\b.*\bfiles?\b|^(?:export|import)\b/, where: "files are saved and loaded by hand, in Train" },
+  { id: "start", hears: /\b(?:start|open|turn on|switch on|stop|turn off|switch off|close)\b.*\bcamera\b/, where: "press “Start camera + sound” at the top" },
   { id: "ai_key", hears: /\b(?:ai|api|open ?router) key\b/, where: "type the AI key in Settings yourself" },
-  { id: "tap_tempo", hears: /^tap(?: (?:the|a|in|in a|in the))? tempo$/, where: "set a tempo instead, for example “tempo 120”" },
+  { id: "tap_tempo", hears: /^(?:let me )?tap(?: (?:the|a|in|in a|in the))? tempo$/, where: "set a tempo instead, for example “tempo 120”" },
 ];

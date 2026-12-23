@@ -8,14 +8,14 @@ type Rule = [RegExp, name: string, args: (m: RegExpMatchArray) => Record<string,
 /** Matched without "the" and "my". */
 const RULES: Rule[] = [
   [/^(?:go|switch|change|move|get|take me|back)(?: back)?(?: over)? (?:to|into) (train|play)(?:ing)?(?: mode| tab| screen)?$|^(?:open )?(train|play) (?:mode|tab|screen)$/, "set_mode", (m) => ({ mode: m[1] ?? m[2] })],
-  [/^(open|show|show me|go to|bring up|close|hide|leave|exit)(?: up)? settings$/, "settings_panel", (m) => ({ open: !/close|hide|leave|exit/.test(m[1]) })],
+  [/^(open|show|show me|go to|bring up|close|hide|leave|exit)(?: up)? settings?$/, "settings_panel", (m) => ({ open: !/close|hide|leave|exit/.test(m[1]) })],
   [/^(show|hide) actions(?: in (?:midi )?log)?$/, "show_actions", (m) => ({ on: m[1] === "show" })],
   [/^(?:turn |switch )?(?:(on|off) )?show actions(?: in (?:midi )?log)?(?: (on|off))?$/, "show_actions", (m) => ({ on: (m[1] ?? m[2]) !== "off" })],
   [/^(?:clear|empty|wipe) (midi|kazoo) (?:out )?log$/, "clear_log", (m) => ({ log: m[1] })],
   [/^signs (?:keep |are )?fir(?:e|ing) (?:while|when) (?:i|i m) (?:drum|play|drumming|playing)$/, "fix_signs", () => ({ problem: "fires while drumming" })],
   [/^signs? (?:get|gets|are|keep getting) missed$|^(?:it|bandmate) (?:keeps missing|misses) signs$/, "fix_signs", () => ({ problem: "gets missed" })],
   [/^undo (?:sign )?fix$/, "undo_sign_fix", () => ({})],
-  [/^pause(?: music| everything| it| band| playing)?$/, "pause", () => ({ on: true })],
+  [/^pause(?: music| everything| it| band| playing)?(?: for (?:one )?(?:second|moment|minute|bit))?$/, "pause", () => ({ on: true })],
   [/^(?:carry on|keep going|resume|unpause|continue)(?: playing| music| with it)?$/, "pause", () => ({ on: false })],
 ];
 

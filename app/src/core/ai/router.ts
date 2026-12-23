@@ -11,7 +11,7 @@ import { findAppAction } from "./actionWords";
 import { findDrums } from "./drumWords";
 import { patternIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
-import { repair } from "./repair";
+import { mend, repair } from "./repair";
 import { findSignCommand } from "./signWords";
 import type { ToolCall } from "./tools";
 
@@ -35,13 +35,13 @@ const METER_WORDS: [RegExp, string][] = [
 ];
 
 /** Words that ask for nothing by themselves. */
-const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|and|on|over|under|top|of|chords?|time signature|makes|sense|everything|music)\b/g;
+const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|try|use|and|on|over|under|top|of|chords?|time signature|makes|sense|everything|music)\b/g;
 const onlyFiller = (t: string) => !t.replace(FILLER, " ").trim();
 const JOINS = /\b(?:and then|and also|then|also|and)\b/;
 
 /** The tool calls for a command, or null when it needs the AI. `signs` are the ones it may talk about. */
 export function localRoute(raw: string, signs: readonly Sign[] = []): ToolCall[] | null {
-  const t = ` ${raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim()} `;
+  const t = ` ${mend(raw.toLowerCase().replace(/[^a-z0-9#\s]/g, " ").replace(/\s+/g, " ").trim())} `;
   return routeSentence(t, signs) ?? routeSentence(repair(t), signs);
 }
 
@@ -72,10 +72,10 @@ function routeParts(t: string): ToolCall[] | null {
   let verb = "play";
   let off = false;
   for (const p of parts) {
-    if (/\b(?:stop|drop|kill|cut|lose)\b/.test(p)) verb = "stop";
+    if (/\b(?:stop|drop|kill|cut|lose|mute|off)\b/.test(p)) verb = "stop";
     else if (/\b(?:start|play|bring|add)\b/.test(p)) verb = "play";
     // "bring in the congas and the shaker", "stop the congas and the metronome": the second part borrows the verb
-    if (!onlyNamed(p.trim())) off = /\b(?:off|stop|drop|kill|cut|lose)\b/.test(p);
+    if (!onlyNamed(p.trim())) off = /\b(?:off|stop|drop|kill|cut|lose|mute)\b/.test(p);
     const c = routeDrums(p) ?? routeMeter(off && onlyNamed(p.trim()) ? ` turn off${p}` : p) ?? (patternIn(p) ? routeWords(` ${verb}${p}`) : null);
     if (c) calls.push(...c);
     else if (!onlyFiller(p)) return null;
@@ -101,7 +101,7 @@ function routeMeter(t: string): ToolCall[] | null {
 }
 
 /** Just the built-in rhythm; any other word ("a funky bass line") describes a part to write or recall. */
-const isPlain = (t: string) => onlyFiller(t.replace(/\b(?:cong\w*|shakers?|bass|arp\w*|groove|line|rhythm|pattern|again|back|up|for|let me hear|hear|got|get|turn)\b/g, " "));
+const isPlain = (t: string) => onlyFiller(t.replace(/\b(?:cong\w*|shakers?|bass|arp\w*|groove|line|rhythm|pattern|again|back|up|for|let me hear|hear|got|get|turn|throw)\b/g, " "));
 
 /** Whole phrases that mean one thing. */
 const PHRASES: [RegExp, ToolCall[]][] = [
@@ -149,13 +149,16 @@ function routeOverBars(t: string): ToolCall[] | null {
   const length = t.match(/\b(?:for|over|in) (\w+)(?: (?:bars?|measures?))?\b/);
   const bars = length && number(length[1]) >= 1 ? { bars: number(length[1]) } : {};
   if (/\bfade (?:it |everything )?out\b/.test(t)) return one("fade_out", bars);
-  if (/\b(?:drop out|lay out|break)\b/.test(t)) return one("drop_out", bars);
+  if (!length && /\b(?:take|have|need) a break\b/.test(t)) return null; // perhaps they are tired
+  if (/\b(?:drop out|lay out|break)\b/.test(t) || (/\b(?:drop|stop) everything\b/.test(t) && length)) return one("drop_out", bars);
   if (/\bbuild\b/.test(t) && length) return one("ramp_knob", { knob: "Intensity", value: 127, ...bars });
   if (/\b(?:bring it down|calm down|die down)\b/.test(t) && length) return one("ramp_knob", { knob: "Intensity", value: 30, ...bars });
   return null;
 }
 
 function routeKnob(t: string): ToolCall[] | null {
+  const turned = t.match(/\b(turn up|raise|increase|boost|turn down|lower|reduce|decrease) (?:the |my )?(intensity|volume|brightness|space|reverb|movement) $/);
+  if (turned) return one("set_knob", { knob: KNOB_WORD[turned[2]], change: /down|lower|reduce|decrease/.test(turned[1]) ? -25 : 25 });
   const m = t.match(/\b(intensity|volume|brightness|space|reverb|movement)\b(?: to| at)?(?: (\d{1,3})\b| (?:all the way |fully )?(up|down)\b| (max|full|zero|off)\b)/);
   if (!m) return null;
   const knob = KNOB_WORD[m[1]];
@@ -173,8 +176,8 @@ function routeWords(t: string): ToolCall[] | null {
   const pat = patternIn(t);
   if (pat) {
     if (pat !== "all" && /\b(?:everything|all)(?: \w+)? (?:but|except)\b|\b(?:just|only) the\b/.test(t)) return one("rhythms_only", { pattern: pat });
-    if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out|off)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
-    if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on)\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
+    if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out|get rid of|remove|off)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
+    if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on|(?:put|bring|throw) .*(?:in|back))\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
     return null;
   }
   const part = t.match(/\b(?:stop|drop|kill|cut|lose|no more) (?:the |that )?(riff|melody|lead|percussion|part)\b/);
@@ -182,7 +185,7 @@ function routeWords(t: string): ToolCall[] | null {
   const vocabulary = t.match(/\b(?:use|switch to|load|open)(?: the| my)? (.+?) (?:vocabulary|signs|sign set|set)\b/);
   if (vocabulary) return one("use_vocabulary", { name: vocabulary[1] });
 
-  const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
+  const chord = t.match(/\bthe (one|two|three|four|five|six|seven|[1-7]) chord\b/) ?? t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);
   if (chord) return one("set_chord", { degree: DEGREE[chord[1]] });
   if (/\bchords? off\b|\bstop the chord\b/.test(t)) return one("chord_off");
   const drone = t.match(/\bdrone (on|off)\b/) ?? t.match(/\b(start|stop|add|play|bring in|lose|drop|(?:turn|switch) (?:on|off)) (?:the |a )?drone\b/);

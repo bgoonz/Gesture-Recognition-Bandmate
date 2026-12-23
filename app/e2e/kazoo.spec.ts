@@ -216,35 +216,68 @@ test("answers a question without acting, does a polite request, and refuses over
   await expect(page.locator(".kazoo-log")).toContainText("I can't do that. Metronome: on or off.");
 });
 
-test("works the app by voice: the screens, Settings, pausing, and what is only done in Train", async ({ page }) => {
+test("goes to Play and back to Train by voice, opens Settings, and undoes it", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  const train = page.getByRole("button", { name: "① Train" });
+  const play = page.getByRole("button", { name: "② Play" });
+
+  await say("Kazoo, go to play");
+  await expect(caption).toContainText("now in Play");
+  await expect(play).toHaveClass(/\bon\b/);
+  await say("Kazoo, can you go back to train mode?");
+  await expect(caption).toContainText("now in Train");
+  await expect(train).toHaveClass(/\bon\b/);
+  await say("Kazoo, open the settings");
+  await expect(page.locator("#settings")).toBeVisible();
+  await say("Kazoo, undo");
+  await expect(page.locator("#settings")).toBeHidden();
+});
+
+test("pauses and carries on like the Stop sign, while stop is for good", async ({ page }) => {
   const say = await fakeSpeech(page);
   await start(page);
   const caption = page.locator(".caption");
   const sub = page.locator(".sub").first();
-  const settings = page.locator("#settings");
-
-  await say("Kazoo, open the settings");
-  await expect(settings).toBeVisible();
-  await say("Kazoo, undo");
-  await expect(settings).toBeHidden();
-
   await say("Kazoo, turn on the drone");
   await expect(sub).toContainText("drone");
   await say("Kazoo, pause");
   await expect(sub).toContainText("silent");
   await say("Kazoo, carry on");
   await expect(sub).toContainText("drone", { timeout: 8000 });
+  await say("Kazoo, stop");
+  await expect(sub).toContainText("silent");
+  await say("Kazoo, carry on");
+  await expect(caption).toContainText("nothing is paused");
+  await expect(sub).toContainText("silent");
+});
 
+test("refuses in Play what is only done in Train, and never reassigns the Stop sign", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  await page.getByRole("button", { name: "+ New sign" }).click();
+  const row = page.locator("#signList tr").nth(2);
+  await expect(row).toContainText("Sign 1");
   await say("Kazoo, stop sign should play the congas");
   await expect(caption).toContainText("always pauses and carries on");
 
   await say("Kazoo, go to play");
   await expect(caption).toContainText("now in Play");
   await say("Kazoo, sign one is called verse");
-  await expect(caption).toContainText("I can't do that");
-  await expect(caption).toContainText("Train");
-  await say("Kazoo, scene three");
+  await expect(caption).toContainText("I can't do that while you play. Go to Train first");
+  await say("Kazoo, go to train");
+  await expect(row).toContainText("Sign 1");
+});
+
+test("does nothing at all when one of two commands is impossible", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  await say("Kazoo, turn on the drone and scene three");
   await expect(caption).toContainText("I can't do that: scenes are in Logic, and it isn't connected.");
+  await expect(page.locator(".sub").first()).toContainText("silent");
 });
 
 test("asks which of two settings is meant, and takes the answer without its name", async ({ page }) => {

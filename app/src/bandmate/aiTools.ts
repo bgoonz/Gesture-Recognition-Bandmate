@@ -71,7 +71,7 @@ function runControls(app: Bandmate, commands: Command[], { source, changes }: Ru
 export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
   const commands = toCommands(name, a);
   if (commands) return runControls(app, commands, run);
-  const result = isSignAction(name) ? runSignAction(app, name, a) : runTool(app, name, a, run);
+  const result = isSignAction(name) ? runSignAction(app, name, a) : app.timed(run.when, () => runTool(app, name, a, run));
   if (name !== "status" && name !== "help") app.controls.touched = null; // "again" and "a bit more" are no longer about a setting
   app.lastAdded = addedBy(app, name, a) ?? app.lastAdded;
   return result;
@@ -104,8 +104,12 @@ function playDrums(app: Bandmate, kit: Instrument[]): string {
   const part = drumPart(kit, { id: newId("part"), meter: app.settings.meter, request: app.request });
   app.playPart(part, "Kazoo");
   app.expectConfirmation();
-  return `${part.name} from the next bar`;
+  return `${part.name} ${from(app)}`;
 }
+
+/** When a rhythm or a part that is changed now will be heard. */
+const at = (app: Bandmate) => (app.quantize === "none" && app.clock.running ? "right away" : "at the next bar");
+const from = (app: Bandmate) => (at(app) === "right away" ? "right away" : "from the next bar");
 
 /** "The drums" means everything a drummer's percussionist plays, built in or written. */
 function stopDrums(app: Bandmate) {
@@ -132,7 +136,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       const part = newPart(app, a);
       app.playPart(part, "Kazoo");
       app.expectConfirmation();
-      return `${part.name} from the next bar`;
+      return `${part.name} ${from(app)}`;
     }
     case "drum_beat": {
       const kit = instruments(a.instruments);
@@ -140,7 +144,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       if (kit.length || !last) return playDrums(app, kit.length ? kit : BASIC_KIT);
       app.playPart(last, "Kazoo");
       app.expectConfirmation();
-      return `${last.name} from the next bar`;
+      return `${last.name} ${from(app)}`;
     }
     case "change_drums": {
       const drums = app.player.parts().find((p) => p.kind === "drums");
@@ -152,20 +156,20 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       if (kit.length) return playDrums(app, kit);
       stopDrums(app);
       app.expectConfirmation();
-      return "drums stop at the next bar";
+      return `drums stop ${at(app)}`;
     }
     case "play_kept_part": {
       const part = app.keptPart(a);
       if (!part) throw new Error(`no kept part called ${a.name}`);
       app.playPart(part, "Kazoo");
       app.expectConfirmation();
-      return `${part.name}, one you kept, from the next bar`;
+      return `${part.name}, one you kept, ${from(app)}`;
     }
     case "stop_part":
       if (a.kind === "drums") stopDrums(app);
       else app.player.stopParts(a.kind === "all" ? undefined : (a.kind as PartKind | undefined));
       app.expectConfirmation();
-      return `${!a.kind || a.kind === "all" ? "everything I wrote" : a.kind} stops at the next bar`;
+      return `${!a.kind || a.kind === "all" ? "everything I wrote" : a.kind} ${a.kind === "drums" ? "stop" : "stops"} ${at(app)}`;
     case "keep_part":
       return app.keepPart();
     case "rhythms_only": {
@@ -173,7 +177,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
       PATTERN_IDS.forEach((p) => (p === id ? app.player.start(p) : app.player.stop(p)));
       app.expectConfirmation();
-      return `just the ${PATTERN_LABELS[id].toLowerCase()} from the next bar`;
+      return `just the ${PATTERN_LABELS[id].toLowerCase()} ${from(app)}`;
     }
     case "drop_out":
       return app.arranger.dropOut(a.bars === 0 ? undefined : barCount(a.bars));
@@ -232,7 +236,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
           PATTERN_IDS.forEach((p) => app.player.start(p));
           app.expectConfirmation();
         }
-        return `all rhythms ${on ? "start" : "stop"} at the next bar`;
+        return `all rhythms ${on ? "start" : "stop"} ${at(app)}`;
       }
       const id = a.pattern as PatternId;
       if (!PATTERN_IDS.includes(id)) throw new Error(`no rhythm ${a.pattern}`);
@@ -241,7 +245,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
         app.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "Kazoo");
         app.expectConfirmation();
       }
-      return `${PATTERN_LABELS[id].toLowerCase()} ${on ? "starts" : "stops"} at the next bar`;
+      return `${PATTERN_LABELS[id].toLowerCase()} ${on ? "start" : "stop"}${id === "congas" ? "" : "s"} ${at(app)}`;
     }
     case "set_knob": {
       const k = knobIndex(a.knob);

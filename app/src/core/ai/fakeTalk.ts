@@ -68,3 +68,7 @@ export function toolsFor(text: string): ToolCall[] | null {
   if (m.text.startsWith("I can't do that")) return asTools(localRoute(text)); // refused: what was asked for
   return [{ name: "answer", args: { text: m.text } }];
 }
+
+/** The same in one line: "name arg arg; name arg". "AI" when it is left to that. */
+export const shortTools = (text: string) =>
+  toolsFor(text)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? (typeof v[0] === "string" ? v.join(",") : v.map((x) => x.degree).join("")) : String(v)))].join(" ")).join("; ") ?? "AI";
