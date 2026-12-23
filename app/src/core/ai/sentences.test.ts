@@ -43,6 +43,10 @@ describe("sentences", () => {
     ["seventh chords on", "change_setting seventh_chords true"],
     ["turn off the metronome", "change_setting metronome false"],
     ["chords should change on the next bar", "change_setting chord_changes_land next bar"],
+    ["changes on the next beat", "change_setting chord_changes_land next beat"], // the answer says which timings exist
+    // sign sets
+    ["use the jazz signs", "use_vocabulary jazz"],
+    ["switch to the jazz night sign set", "use_vocabulary jazz night"],
     // over several bars
     ["drop out", "drop_out"],
     ["drop out for four bars", "drop_out 4"],
