@@ -14,6 +14,13 @@ async function reachable(url: string) {
   }
 }
 
+/** The first picture takes seconds on a busy computer, while the graphics card prepares. Look at an empty one while still loading, so no sign is missed later. */
+function warmUp(landmarker: HandLandmarker) {
+  const blank = new OffscreenCanvas(320, 180);
+  blank.getContext("2d");
+  landmarker.detectForVideo(blank, 0);
+}
+
 /** The model, on the graphics card or else the CPU. `site` is the app's own address, ending in a slash. Throws if neither the local files nor the internet work. */
 export async function loadLandmarker(site: string, where: "page" | "worker"): Promise<HandLandmarker> {
   const inWorker = where === "worker"; // a module worker needs the module build of the runtime
@@ -22,8 +29,8 @@ export async function loadLandmarker(site: string, where: "page" | "worker"): Pr
   const local = await reachable(`${localWasm}/vision_wasm_${inWorker ? "module_" : ""}internal.wasm`);
   const fileset = await FilesetResolver.forVisionTasks(local ? localWasm : CDN_WASM, inWorker);
   const modelAssetPath = (await reachable(localModel)) ? localModel : CDN_MODEL;
-  const make = (delegate: "GPU" | "CPU") =>
-    HandLandmarker.createFromOptions(fileset, {
+  const make = async (delegate: "GPU" | "CPU") => {
+    const landmarker = await HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath, delegate },
       runningMode: "VIDEO",
       numHands: 2,
@@ -31,6 +38,9 @@ export async function loadLandmarker(site: string, where: "page" | "worker"): Pr
       minHandPresenceConfidence: 0.6,
       minTrackingConfidence: 0.5,
     });
+    warmUp(landmarker);
+    return landmarker;
+  };
   try {
     return await make("GPU");
   } catch {
