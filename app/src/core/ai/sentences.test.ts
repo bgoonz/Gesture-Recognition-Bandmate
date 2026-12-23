@@ -3,7 +3,7 @@ import { nearestCommand } from "./repair";
 import { localRoute } from "./router";
 
 /** Compact form: "name arg arg; name arg". */
-const short = (t: string) => localRoute(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? v.map((x) => x.degree).join("") : String(v)))].join(" ")).join("; ") ?? "AI";
+const short = (t: string) => localRoute(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? (typeof v[0] === "string" ? v.join(",") : v.map((x) => x.degree).join("")) : String(v)))].join(" ")).join("; ") ?? "AI";
 
 // What people say, and what recognizers write. Add every real mishearing found in use.
 describe("sentences", () => {
@@ -24,6 +24,24 @@ describe("sentences", () => {
     ["bring in the bass line", "rhythm bassGroove true"],
     ["keep this", "keep_part"],
     ["stop the riff", "stop_part riff"],
+    // drums
+    ["give me a drum beat", "drum_beat"],
+    ["give me a drum beat with kick, snare and hi-hats", "drum_beat kick,snare,hi-hats"],
+    ["give me a drum beat with a kick drum, a clap and a cowbell in 7/8", "set_meter 7/8; drum_beat kick,clap,cowbell"],
+    ["play a beat using congas and shaker", "drum_beat shaker,congas"],
+    ["add a cowbell", "change_drums cowbell"],
+    ["add congas to the drums", "change_drums congas"],
+    ["take out the hi hats", "change_drums hi-hats"],
+    ["kill the drums", "stop_part drums"],
+    ["stop the drums", "stop_part drums"],
+    ["bring the drums back in", "drum_beat"],
+    ["kill the drums and play a one four five", "stop_part drums; play_progression 145"],
+    ["give me a drum beat with kick and snare and a two five one", "drum_beat kick,snare; play_progression 251"],
+    ["give me a funky drum beat with kick and snare", "AI"],
+    ["make the drums busier", "AI"],
+    ["change the time signature", "set_meter"],
+    ["change the time signature to seven eight", "set_meter 7/8"],
+    ["change the time signature to 5/4", "set_meter 5/4"],
     // tempo
     ["a bit faster", "set_tempo 6"],
     ["slow it down", "set_tempo -6"],

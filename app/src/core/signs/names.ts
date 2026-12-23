@@ -22,12 +22,13 @@ export function findSign(signs: readonly Sign[], spoken: string): Sign | undefin
 /** Rename a sign; its earlier names keep working. Throws if another sign has that name. */
 export function renameSign(signs: readonly Sign[], id: string, name: string): Sign[] {
   const clean = name.trim().slice(0, 40);
-  if (!key(clean)) throw new Error("say the new name too");
-  const taken = signs.find((s) => s.id !== id && key(s.name) === key(clean));
+  if (!clean) throw new Error("say the new name too");
+  const same = (n: string) => key(n) || n; // a name of only symbols has no spoken form
+  const taken = signs.find((s) => s.id !== id && same(s.name) === same(clean));
   if (taken) throw new Error(`another sign is already called ${taken.name}`);
   return signs.map((s) => {
     if (s.id !== id) return s;
-    const aliases = [...new Set([...(s.aliases ?? []), s.name])].filter((a) => key(a) !== key(clean));
+    const aliases = [...new Set([...(s.aliases ?? []), s.name])].filter((a) => same(a) !== same(clean));
     return { ...s, name: clean, aliases };
   });
 }

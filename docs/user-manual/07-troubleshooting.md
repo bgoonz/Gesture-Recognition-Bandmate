@@ -4,7 +4,7 @@
 
 **First rule: Esc (or Panic) stops everything.** Fix things after the song.
 
-Bandmate is built to fail quietly. If it loses the camera or the hand model, it says so in a red box over the video, **fades the music out** instead of leaving a chord ringing, and **keeps trying to reconnect on its own**. Usually you only need to fix the cause.
+Bandmate is built to fail quietly. If it loses the camera or the hand model, it says so in a red box over the video, lets go of a held chord or drone instead of leaving it ringing, and **keeps trying to reconnect on its own**. Beats and chord loops carry on meanwhile. Usually you only need to fix the cause.
 
 ![A red box over the video: The camera is blocked for this page](images/13-alert-camera-blocked.png)
 
@@ -15,7 +15,7 @@ Bandmate is built to fail quietly. If it loses the camera or the hand model, it 
 | **The camera is blocked for this page** | Click the camera icon in the address bar and choose **Allow**. It reconnects by itself. |
 | **No camera found** | Plug one in. It reconnects by itself. |
 | **The camera is busy in another app** | Close Zoom, Teams, OBS, Photo Booth… It reconnects by itself. |
-| **The camera was disconnected** / **stopped sending pictures** | Check the cable. Bandmate fades out and reconnects when it's back. |
+| **The camera was disconnected** / **stopped sending pictures** | Check the cable. A beat or loop carries on, and Bandmate reconnects when it's back. |
 | **Couldn't load the hand-tracking model** | It retries every 5 seconds. If it keeps failing, restart the app (`npm run dev`). The buttons and keys still make sound meanwhile. |
 
 ## Signs

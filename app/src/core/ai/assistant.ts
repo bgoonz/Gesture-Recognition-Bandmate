@@ -15,8 +15,11 @@ export interface ChatMessage {
 
 export type Complete = (req: { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal }) => Promise<ChatMessage>;
 
-/** user: the request; route: local or AI; tool: an action and its result; assistant: the reply. */
-export type AssistantEvent = { kind: "user" | "route" | "assistant" | "tool"; text: string };
+/** user: the request; route: local or AI; tool: an action and its result; error: why one failed; assistant: the reply. */
+export type AssistantEvent =
+  | { kind: "user" | "route" | "tool"; text: string }
+  | { kind: "error"; text: string; /** An error about code it wrote: that code. */ code?: string }
+  | { kind: "assistant"; text: string; /** The request it answers. */ request: string; /** Something newer was asked meanwhile. */ late: boolean };
 
 export interface AssistantDeps {
   complete: Complete;
@@ -41,6 +44,7 @@ export class Assistant {
   private history: ChatMessage[] = [];
   private lastCall = -Infinity;
   private busy: AbortController | null = null;
+  private asked = 0;
 
   constructor(private readonly d: AssistantDeps) {}
 
@@ -50,19 +54,26 @@ export class Assistant {
 
   /** Handle one request (typed or spoken). Returns the reply. */
   async ask(text: string): Promise<string> {
+    const n = ++this.asked;
+    const reply = await this.answer(text);
+    this.d.onEvent({ kind: "assistant", text: reply, request: text, late: n !== this.asked });
+    return reply;
+  }
+
+  private async answer(text: string): Promise<string> {
     this.d.onEvent({ kind: "user", text });
     const routed = localRoute(text, this.d.signs?.()) ?? this.d.recall?.(text) ?? null;
     if (!routed && unfinished(text)) {
       this.d.onEvent({ kind: "route", text: "the sentence breaks off, so nothing was changed" });
-      return this.say(`I only heard "${text}". What should I do?`);
+      return `I only heard "${text}". What should I do?`;
     }
     this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
-    if (routed) return this.say(routed.map((c) => this.run(c.name, c.args)).join("; "));
+    if (routed) return routed.map((c) => this.run(c.name, c.args)).join("; ");
     if (!this.d.hasKey()) {
       const near = nearestCommand(text);
-      return this.say(near ? `Didn't catch that. Did you mean "${near}"?` : "I don't know that one yet. Try \"what can I say\", or add an OpenRouter key in Settings for free-form asks.");
+      return near ? `Didn't catch that. Did you mean "${near}"?` : "I don't know that one yet. Try \"what can I say\", or add an OpenRouter key in Settings for free-form asks.";
     }
-    if (this.calls >= this.maxCalls) return this.say(`AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`);
+    if (this.calls >= this.maxCalls) return `AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`;
     const gap = this.minGapMs - (this.now - this.lastCall);
     if (gap > 0) await (this.d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(gap);
     this.lastCall = this.now;
@@ -82,7 +93,7 @@ export class Assistant {
         if (!msg.tool_calls?.length) {
           const reply = (msg.content || "Done.").trim();
           this.history.push({ role: "user", content: text }, { role: "assistant", content: reply });
-          return this.say(reply);
+          return reply;
         }
         for (const tc of msg.tool_calls) {
           let args: Record<string, unknown> = {};
@@ -94,10 +105,12 @@ export class Assistant {
           messages.push({ role: "tool", tool_call_id: tc.id, content: this.run(tc.function.name, args) });
         }
       }
-      return this.say("Done.");
+      return "Done.";
     } catch (e) {
       const err = e as Error;
-      return this.say(err.name === "AbortError" ? "Cancelled." : `AI problem: ${err.message}.`);
+      if (err.name === "AbortError") return "Cancelled.";
+      this.d.onEvent({ kind: "error", text: err.message });
+      return `AI problem: ${err.message}.`;
     } finally {
       this.busy = null;
     }
@@ -113,14 +126,11 @@ export class Assistant {
     try {
       result = this.d.execute(name, args);
     } catch (e) {
-      result = `error: ${(e as Error).message}`;
+      const { message } = e as Error;
+      result = `error: ${message}`;
+      this.d.onEvent({ kind: "error", text: message, code: typeof args.code === "string" ? args.code : undefined });
     }
     this.d.onEvent({ kind: "tool", text: `${name}(${JSON.stringify(args)}) → ${result}` });
     return result;
-  }
-
-  private say(text: string) {
-    this.d.onEvent({ kind: "assistant", text });
-    return text;
   }
 }

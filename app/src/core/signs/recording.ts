@@ -108,7 +108,7 @@ export class RecordingSession implements Recorder {
   tick(now: number, hands: Hand[]): RecordingView {
     const ph = this.phases[this.i];
     const view = {
-      step: `${this.rest ? "Just playing" : this.sign.name} · step ${this.i + 1} of ${this.phases.length}`,
+      step: `${this.sign.name} · step ${this.i + 1} of ${this.phases.length}`,
       title: ph.title,
       sub: ph.sub,
       canSkip: !!ph.skippable || this.phases.length > 1,

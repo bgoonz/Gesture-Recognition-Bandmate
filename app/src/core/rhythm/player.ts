@@ -7,8 +7,12 @@ import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/
 import { PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../intents/intents";
 import { BarGrid, METER_BEATS, type Meter } from "../music/meter";
 import { bassNote } from "../music/theory";
-import { toPattern, type Part, type PartKind } from "./part";
+import { DRUM_SOUNDS } from "../strudel/drums";
+import { inMeter, PART_ROLE, partEvents, upgradePart, type Part, type PartKind } from "./part";
 import { LOOKAHEAD_MS } from "../scheduler/scheduler";
+
+/** A note the page was too busy to send in time still plays if it is no later than this; after that it is left out. */
+const LATE_MS = 40;
 
 export interface Step {
   s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8, 0..9 in 5/8)
@@ -16,7 +20,6 @@ export interface Step {
   len?: number; // in steps
   n?: number; // fixed note (percussion: General MIDI drum note)
   o?: number; // bass: semitones above the chord root
-  scale?: number; // a written part: scale steps above the chord root
   tone?: number; // arp: index into the chord voicing
 }
 
@@ -24,8 +27,20 @@ export interface Pattern {
   name: string;
   role: Role;
   bars: number;
-  /** One bar of steps for each time signature. */
-  steps: Record<Meter, Step[]>;
+  /** One bar of steps for each time signature that has its own; the others are made from these. */
+  steps: Record<WrittenMeter, Step[]>;
+}
+type WrittenMeter = "4/4" | "3/4" | "6/8" | "5/8";
+
+/** One bar of a pattern in any time signature. */
+export function stepsFor(p: Pattern, meter: Meter): Step[] {
+  const again = (from: Step[], shift: number, until: number) => [...from, ...from.map((x) => ({ ...x, s: x.s + shift })).filter((x) => x.s < until)];
+  switch (meter) {
+    case "7/8": return p.steps["4/4"].filter((x) => x.s < 14); // an eighth short of 4/4
+    case "5/4": return again(p.steps["4/4"], 16, 20); // one beat more
+    case "12/8": return again(p.steps["6/8"], 12, 24); // two bars of 6/8
+    default: return p.steps[meter];
+  }
 }
 
 // GM percussion: 62 muted high conga (slap), 63 open high conga, 64 low conga, 70 maracas.
@@ -98,7 +113,9 @@ export interface PlayingChord {
 }
 
 interface Active {
-  pattern: Pattern;
+  name: string;
+  role: Role;
+  pattern?: Pattern;
   part?: Part;
   startStep: number;
   stopStep: number | null;
@@ -109,6 +126,9 @@ interface Active {
 export class PatternPlayer {
   private active = new Map<string, Active>();
   private lastStep = -1;
+  private epoch = -1;
+  /** Notes of a part that fall between 16ths, waiting for their time. */
+  private between: { at: number; note: number; velocity: number; ch: number; ms: number }[] = [];
   private offs: { at: number; bytes: number[] }[] = [];
   private meter: Meter = "4/4";
   private pendingMeter: { meter: Meter; step: number } | null = null;
@@ -160,6 +180,7 @@ export class PatternPlayer {
     this.bars.set(meter, step / 4, this.o.clock.epoch);
     // Patterns carry on from this bar line in the new meter.
     for (const a of this.active.values()) if (a.startStep < step || a.anchor !== undefined) Object.assign(a, { startStep: Math.max(a.startStep, step), anchor: undefined });
+    for (const a of this.active.values()) if (a.part) a.part = inMeter(a.part, meter);
     this.o.onMeter?.(meter);
     this.o.onChange?.();
   }
@@ -180,7 +201,7 @@ export class PatternPlayer {
   /** Patterns waiting for the next bar to start or stop. */
   pendingChanges(): { name: string; starting: boolean }[] {
     const step = this.step;
-    return [...this.active].filter(([, a]) => a.startStep > step || a.stopStep !== null).map(([, a]) => ({ name: a.pattern.name.toLowerCase(), starting: a.stopStep === null }));
+    return [...this.active].filter(([, a]) => a.startStep > step || a.stopStep !== null).map(([, a]) => ({ name: a.name.toLowerCase(), starting: a.stopStep === null }));
   }
 
   private get step() {
@@ -203,11 +224,12 @@ export class PatternPlayer {
     if (this.isOn(id)) return;
     const ending = this.active.get(id);
     if (ending) ending.stopStep = null; // it was about to stop: carry on
-    this.begin(id, ending ?? { pattern: PATTERNS[id], ...this.landing(), stopStep: null });
+    this.begin(id, ending ?? { name: PATTERNS[id].name, role: PATTERNS[id].role, pattern: PATTERNS[id], ...this.landing(), stopStep: null });
   }
 
   /** Start a written part on the next bar, in place of the one of its kind. */
-  startPart(part: Part) {
+  startPart(given: Part) {
+    const part = inMeter(upgradePart(given), this.pendingMeter?.meter ?? this.meter);
     const key = `part:${part.id}`;
     const a = this.active.get(key);
     if (a && a.stopStep === null) return;
@@ -217,7 +239,7 @@ export class PatternPlayer {
       this.o.onChange?.();
       return;
     }
-    this.begin(key, { pattern: toPattern(part), part, ...this.landing(), stopStep: null });
+    this.begin(key, { name: part.name, role: PART_ROLE[part.kind], part, ...this.landing(), stopStep: null });
   }
 
   stopParts(kind?: PartKind) {
@@ -232,7 +254,7 @@ export class PatternPlayer {
 
   private begin(key: string, a: Active) {
     // Bass and riff channels carry one line at a time; percussion layers.
-    if (a.pattern.role !== "perc") for (const other of this.active.values()) if (other !== a && other.pattern.role === a.pattern.role) this.end(other);
+    if (a.role !== "perc") for (const other of this.active.values()) if (other !== a && other.role === a.role) this.end(other);
     this.active.set(key, a);
     this.o.onChange?.();
   }
@@ -265,6 +287,7 @@ export class PatternPlayer {
     const t = this.now;
     this.offs.forEach((o) => this.o.out.send(o.bytes, t));
     this.offs = [];
+    this.between = [];
     this.o.onChange?.();
   }
 
@@ -278,8 +301,10 @@ export class PatternPlayer {
       due.forEach((o) => this.o.out.send(o.bytes, o.at));
     }
     const step = this.step;
-    // The clock jumped (switched to or from the DAW clock, or the DAW restarted): re-base.
-    if (Math.abs(Math.ceil(step) - (this.lastStep + 1)) > 8) {
+    // The clock jumped (switched to or from the DAW clock, or the DAW restarted): re-base. A page
+    // that was only busy for a while is not a jump: everything carries on where the beat is now.
+    if (clock.epoch !== this.epoch || Math.ceil(step) < this.lastStep - 8) {
+      this.epoch = clock.epoch;
       if (this.pendingMeter) this.applyMeter(this.pendingMeter.meter, Math.ceil(step));
       for (const [id, a] of this.active) {
         if (a.stopStep !== null) this.active.delete(id);
@@ -290,7 +315,9 @@ export class PatternPlayer {
     }
     const stepMs = 60000 / clock.bpm / 4;
     const lookahead = step + LOOKAHEAD_MS / stepMs;
-    for (let s = Math.max(this.lastStep + 1, Math.ceil(step)); s <= lookahead; s++) {
+    const first = Math.max(this.lastStep + 1, Math.ceil(step - LATE_MS / stepMs));
+    if (first > this.lastStep + 1) this.o.onChange?.(); // steps were missed, and a start or stop may have been among them
+    for (let s = first; s <= lookahead; s++) {
       const at = clock.timeAt(s / 4);
       if (this.pendingMeter && s >= this.pendingMeter.step) this.applyMeter(this.pendingMeter.meter, s);
       for (const [id, a] of this.active) {
@@ -301,9 +328,44 @@ export class PatternPlayer {
           this.o.onChange?.();
           continue;
         }
-        this.play(a.pattern, s - (a.anchor ?? a.startStep), at, stepMs);
+        const rel = s - (a.anchor ?? a.startStep);
+        if (a.pattern) this.play(a.pattern, rel, at, stepMs);
+        if (a.part) this.playPart(a.part, rel, at, stepMs);
       }
       this.lastStep = s;
+    }
+    // After the 16ths, so a note just after one of them can still go out in this tick.
+    const ready = this.between.filter((x) => x.at <= t + LOOKAHEAD_MS);
+    if (!ready.length) return;
+    this.between = this.between.filter((x) => x.at > t + LOOKAHEAD_MS);
+    ready.forEach((x) => this.note(x.ch, x.note, x.velocity, x.at, x.ms));
+  }
+
+  private note(ch: number, note: number, velocity: number, at: number, ms: number) {
+    // The same note again: end the last one first, or its note-off would arrive after this note-on.
+    const again = this.offs.filter((o) => o.bytes[0] === (NOTE_OFF | ch) && o.bytes[1] === note);
+    if (again.length) {
+      this.offs = this.offs.filter((o) => !again.includes(o));
+      again.forEach((o) => this.o.out.send(o.bytes, Math.min(o.at, at)));
+    }
+    this.o.out.send([NOTE_ON | ch, note, velocity], at);
+    this.offs.push({ at: at + ms * 0.9, bytes: [NOTE_OFF | ch, note, 0] });
+  }
+
+  private playPart(p: Part, rel: number, at: number, stepMs: number) {
+    const role = PART_ROLE[p.kind];
+    for (const e of partEvents(p, rel, this.meter)) {
+      let note: number;
+      if (role === "perc") note = DRUM_SOUNDS[e.sound ?? ""];
+      else {
+        const c = this.o.chord() ?? this.o.home?.();
+        if (!c?.scale || e.n === undefined) continue;
+        note = bassNote(c.rootPc) + (role === "rbass" ? 12 : 24) + c.scale(Math.round(e.n));
+      }
+      if (note === undefined) continue;
+      const ms = e.length * stepMs;
+      if (e.offset === 0) this.note(channelOf(role), note, e.velocity, at, ms);
+      else this.between.push({ at: at + e.offset * stepMs, note, velocity: e.velocity, ch: channelOf(role), ms });
     }
   }
 
@@ -311,19 +373,14 @@ export class PatternPlayer {
     const pos = rel % (4 * METER_BEATS[this.meter] * p.bars);
     const ch = channelOf(p.role);
     const chord = this.o.chord();
-    for (const st of p.steps[this.meter]) {
+    for (const st of stepsFor(p, this.meter)) {
       if (st.s !== pos) continue;
       let note: number;
       if (st.n !== undefined) note = st.n;
-      else if (st.scale !== undefined) {
-        const c = chord ?? this.o.home?.();
-        if (!c?.scale) continue;
-        note = bassNote(c.rootPc) + (p.role === "rbass" ? 12 : 24) + c.scale(st.scale);
-      } else if (!chord) continue; // bass and arp need a chord to follow
+      else if (!chord) continue; // bass and arp need a chord to follow
       else if (st.o !== undefined) note = bassNote(chord.rootPc) + 12 + st.o;
       else note = chord.voicing[(st.tone ?? 0) % chord.voicing.length] + 12;
-      this.o.out.send([NOTE_ON | ch, note, st.v], at);
-      this.offs.push({ at: at + (st.len ?? 1) * stepMs * 0.9, bytes: [NOTE_OFF | ch, note, 0] });
+      this.note(ch, note, st.v, at, (st.len ?? 1) * stepMs);
     }
   }
 }

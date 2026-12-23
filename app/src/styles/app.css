@@ -94,6 +94,11 @@ tr.hot td { background: rgba(111,220,140,.14); }
 tr.cand td { background: rgba(255,204,102,.09); }
 tr.sel td { background: rgba(255,204,102,.14); }
 #signList tr[data-id] { cursor: pointer; }
+.sign-name { background: none; border-color: transparent; padding: 2px 5px; margin-left: -6px; color: inherit; text-align: left; cursor: text; }
+.sign-name:hover, .sign-name:focus-visible { border-color: var(--line); }
+.sign-name-field { display: inline-flex; flex-direction: column; flex: 1; gap: 2px; }
+#signList .sign-name-field input { width: 130px; margin-left: -6px; padding: 2px 5px; }
+.sign-name-field .warn { color: var(--warn); }
 tr.rest td { color: var(--muted); }
 .kbd { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
 .pads { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -208,17 +213,25 @@ button.kazoo.error .dot { background: var(--bad); }
 .kazoo-log summary h2 { margin: 0; }
 .kazoo-log summary h2::before { content: "▸ "; color: var(--muted); }
 .kazoo-log[open] summary h2::before { content: "▾ "; }
-.kazoo-log .log { height: 160px; margin-top: 6px; }
-.kazoo-log .k { color: var(--muted); white-space: pre; }
-.kazoo-log .k-heard { color: var(--muted); }
-.kazoo-log .k-wake, .kazoo-log .k-command { color: var(--warn); }
-.kazoo-log .k-route { color: var(--accent); }
-.kazoo-log .k-reply, .kazoo-log .k-confirm, .kazoo-log .k-tool { color: var(--good); }
-.kazoo-log .k-error { color: var(--bad); }
+.kazoo-log .log { height: 220px; margin-top: 6px; }
+.kazoo-log .exchange { padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.kazoo-log .exchange p { margin: 0 0 2px; }
+.kazoo-log .exchange div { white-space: inherit; }
+.kazoo-log .asked { color: var(--warn); }
+.kazoo-log .answer { color: var(--good); }
+.kazoo-log .exchange summary { display: inline; color: var(--muted); font-size: 11px; }
+.kazoo-log .exchange summary::before { content: "▸ "; }
+.kazoo-log .exchange details[open] > summary::before { content: "▾ "; }
+.kazoo-log .exchange details:not([open]) { display: inline-block; margin-right: 12px; }
+.kazoo-log .k-error, .kazoo-log .k-error summary { color: var(--bad); }
+.kazoo-log pre { margin: 2px 0 6px; white-space: inherit; font-size: 12px; }
 
 /* asking Kazoo by typing, and the one-time microphone question */
 .kazoo-panel form { gap: 6px; }
 .kazoo-panel input[type=text] { flex: 1; min-width: 0; }
+.piece { margin-top: 8px; }
+.piece summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; padding: 3px 0; }
+.piece pre { margin: 2px 0 8px; overflow-x: auto; font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .hint { color: var(--muted); font-size: 12px; }
 .mic-question { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; display: flex; flex-direction: column; gap: 10px; width: min(420px, 90%); padding: 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; text-align: center; }

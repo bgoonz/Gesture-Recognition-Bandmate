@@ -4,6 +4,7 @@
 //   16 control (scenes, stop all, macro CCs 20-23: intensity, brightness, space, movement)
 import * as Tone from "tone";
 import type { MidiSink } from "../core/midi/contract";
+import { DrumKit, KICK } from "./drumKit";
 
 // Fetched into public/ by scripts/fetch-assets.mjs, so the piano works with no internet.
 const SALAMANDER = `${import.meta.env.BASE_URL}samples/salamander/`;
@@ -12,6 +13,8 @@ const PIANO_SAMPLES: Record<string, string> = Object.fromEntries(
     (n) => [n, `${n.replace("#", "s")}.mp3`],
   ),
 );
+
+const BUFFER_SECONDS = 0.04;
 
 interface Playable {
   triggerAttack(note: number, time: number, velocity: number): unknown;
@@ -30,7 +33,7 @@ export class BrowserSynth implements MidiSink {
   private suspended = false;
   private keys!: Tone.Sampler | Tone.PolySynth;
   private voices: Record<number, Voice> = {};
-  private perc: Record<number, (t: number, v: number) => void> = {};
+  private drums!: DrumKit;
   private master!: Tone.Volume;
   private swell!: Tone.Volume;
   private reverb!: Tone.Reverb;
@@ -47,7 +50,9 @@ export class BrowserSynth implements MidiSink {
   /** Must be called from a click: browsers only start audio after a user gesture. */
   async start() {
     if (this.ready) return;
-    if (Tone.getContext().rawContext.state === "closed") Tone.setContext(new Tone.Context()); // after a dispose (hot reload)
+    // A slightly bigger sound buffer than the browser's smallest, so a busy computer doesn't make it crackle.
+    // Browsers take seconds here too; Tone's types only know the named sizes.
+    Tone.setContext(new Tone.Context({ latencyHint: BUFFER_SECONDS as unknown as AudioContextLatencyCategory }));
     await Tone.start();
     Tone.getContext().lookAhead = 0.02; // react fast to gestures
 
@@ -57,7 +62,7 @@ export class BrowserSynth implements MidiSink {
     const comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.02, release: 0.25 });
     this.swell.connect(this.master);
     this.master.chain(comp, limiter);
-    this.reverb = new Tone.Reverb({ decay: 6, preDelay: 0.03, wet: 0.32 });
+    this.reverb = new Tone.Reverb({ decay: 3, preDelay: 0.03, wet: 0.32 });
     await this.reverb.generate();
     this.reverb.connect(this.swell);
     this.delay = new Tone.FeedbackDelay({ delayTime: "8n.", feedback: 0.28, wet: 0.14 }).connect(this.reverb);
@@ -67,7 +72,7 @@ export class BrowserSynth implements MidiSink {
     this.padChorus = new Tone.Chorus({ frequency: 0.3, delayTime: 4, depth: 0.6, wet: 0.5 }).start();
     const pad = new Tone.PolySynth(Tone.Synth, {
       volume: -16,
-      oscillator: { type: "fatsawtooth", count: 3, spread: 28 },
+      oscillator: { type: "fatsawtooth", count: 2, spread: 24 },
       envelope: { attack: 0.8, decay: 0.5, sustain: 0.85, release: 2.8 },
     });
     pad.maxPolyphony = 16;
@@ -126,21 +131,8 @@ export class BrowserSynth implements MidiSink {
     // ch 10 percussion (General MIDI drum notes).
     const percBus = new Tone.Volume(-8).connect(this.swell);
     percBus.connect(this.reverb);
-    const shaker = new Tone.NoiseSynth({ volume: -14, noise: { type: "white" }, envelope: { attack: 0.002, decay: 0.05, sustain: 0 } });
-    shaker.chain(new Tone.Filter({ type: "highpass", frequency: 6500 }), percBus);
-    const conga = new Tone.MembraneSynth({ volume: -4, pitchDecay: 0.012, octaves: 1.4, envelope: { attack: 0.001, decay: 0.22, sustain: 0, release: 0.1 } }).connect(percBus);
-    const clap = new Tone.NoiseSynth({ volume: -10, noise: { type: "pink" }, envelope: { attack: 0.003, decay: 0.12, sustain: 0 } });
-    clap.chain(new Tone.Filter({ type: "bandpass", frequency: 1500, Q: 1.2 }), percBus);
-    const tamb = new Tone.MetalSynth({ volume: -26, envelope: { attack: 0.001, decay: 0.12, release: 0.05 }, harmonicity: 5.1, resonance: 5000, octaves: 1 }).connect(percBus);
-    const shake = (t: number, v: number) => shaker.triggerAttackRelease("32n", t, v);
-    this.perc = {
-      69: shake, 70: shake, 82: shake,
-      62: (t, v) => conga.triggerAttackRelease("E4", "16n", t, v),
-      63: (t, v) => conga.triggerAttackRelease("C4", "16n", t, v),
-      64: (t, v) => conga.triggerAttackRelease("G3", "16n", t, v),
-      39: (t, v) => clap.triggerAttackRelease("16n", t, v),
-      54: (t, v) => tamb.triggerAttackRelease("C6", "32n", t, v),
-    };
+    this.drums = new DrumKit((note) => (note === KICK ? this.swell : percBus));
+    await this.drums.load();
 
     const voice = (synth: () => Tone.PolySynth | Tone.Sampler): Voice => ({
       synth: { triggerAttack: (n, t, v) => synth().triggerAttack(freq(n), t, v), triggerRelease: (n, t) => synth().triggerRelease(freq(n), t) },
@@ -217,7 +209,7 @@ export class BrowserSynth implements MidiSink {
     if (ch === 15) return this.control(type, d1, d2);
     const t = Tone.now() + (timestamp ? Math.max(0, (timestamp - performance.now()) / 1000) : 0);
     if (ch === 9) {
-      if (type === 0x90 && d2 > 0) this.perc[d1]?.(t, d2 / 127);
+      if (type === 0x90 && d2 > 0) this.drums.play(d1, t, d2 / 127);
       return;
     }
     const v = this.voices[ch];
