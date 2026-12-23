@@ -1,6 +1,7 @@
 {
   "name": "bandmate",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "version": "0.2.0",
   "type": "module",
   "description": "Gesture Recognition Bandmate: teach hand signs, play chords, rhythms and knobs over MIDI",

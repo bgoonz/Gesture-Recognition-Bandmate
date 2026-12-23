@@ -16,7 +16,7 @@ Not built: song sections, "on this sign", layer mute signs beyond on/off signs, 
 - Only Strudel's pattern engine is used (`@strudel/core`, `@strudel/mini`). It says what to play when; the app's clock, MIDI and sounds play it, so Logic still works and everything stays in time.
 - AI-written code never runs as JavaScript. `core/strudel/evaluate.ts` parses it and allows only a list of Strudel functions.
 - A plain beat with named instruments, adding or removing one, stopping the drums, and time signatures need no AI.
-- **Licence:** Strudel is AGPL-3.0-or-later. Publishing an app that includes it means offering the app's own source under the same licence. This has to be decided before it goes on the live site.
+- **Licence:** Strudel is AGPL-3.0-or-later. Publishing an app that includes it means offering the app's own source under the same licence. Bryan chose that on Dec 23, 2026: the whole app is AGPL-3.0-or-later (see `LICENSE`), and Settings links to the source.
 - Not tested: a real voice, or how well the AI model writes Strudel (the tests use a made-up reply).
 
 ## Where Kazoo was before this plan

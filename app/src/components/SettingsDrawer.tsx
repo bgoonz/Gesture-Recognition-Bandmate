@@ -134,6 +134,9 @@ function Drawer() {
           </select>
         </Opt>
       </details>
+      <p className="hint">
+        Bandmate is open source under the GNU AGPL, version 3 or later: <a href="https://github.com/bgoonz/Gesture-Recognition-Bandmate" target="_blank" rel="noreferrer">source code</a>. Kazoo's patterns run on <a href="https://strudel.cc" target="_blank" rel="noreferrer">Strudel</a>.
+      </p>
     </aside>
   );
 }
