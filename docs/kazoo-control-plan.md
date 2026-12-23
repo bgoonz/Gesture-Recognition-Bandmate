@@ -30,7 +30,8 @@ These forms are generated from the list, so a new control gets all of them with 
 
 Rules that apply to all of them:
 
-- **Questions are checked before commands, and a plain question never changes anything.** Today "is the metronome on?" turns it on.
+- **A request is a request, however it is phrased** (decided by Bryan, Dec 23, 2026). "Turn on the metronome", "can you turn on the metronome?", "could you…", "would you…" and "how about…" all do it, if Kazoo can.
+- **A question about how things are only gets an answer.** "Is the metronome on?" and "what's the tempo?" ask for nothing to change, so nothing does. These are checked before commands. Today "is the metronome on?" turns it on.
 - **Several in one sentence**: "metronome on and tempo 100". If any part is invalid, nothing is applied.
 - **Follow-ups** refer to the last control touched, by voice or by hand: "a bit more", "more", "again", "put it back", "what was that?".
 - **Out of range**: use the nearest legal value and say so ("Tempo 220, the highest").
