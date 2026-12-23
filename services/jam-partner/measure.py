@@ -31,12 +31,17 @@ def chord_match(stem: np.ndarray, clip: Clip) -> float:
     return float(inside / total) if total else 0.0
 
 
-def beat_lock(stem: np.ndarray, clip: Clip) -> dict[str, float]:
-    """How far note starts fall from the nearest 16th note. Random timing averages a quarter of a 16th."""
+def note_starts(stem: np.ndarray) -> np.ndarray:
+    """When notes begin, in seconds."""
     _, times, magnitude = _spectrum(stem, 1024)
     flux = np.maximum(np.diff(np.log1p(100 * magnitude), axis=1), 0).sum(axis=0)
     peaks, _ = find_peaks(flux, height=flux.mean() + 1.5 * flux.std(), distance=8)
-    onsets = times[1:][peaks]
+    return times[1:][peaks]
+
+
+def beat_lock(stem: np.ndarray, clip: Clip) -> dict[str, float]:
+    """How far note starts fall from the nearest 16th note. Random timing averages a quarter of a 16th."""
+    onsets = note_starts(stem)
     onsets = onsets[onsets > SKIP_SECONDS]
     index = np.arange(len(clip.beats))
     grid = np.interp(np.arange(0, len(index) - 1, 0.25), index, clip.beats)

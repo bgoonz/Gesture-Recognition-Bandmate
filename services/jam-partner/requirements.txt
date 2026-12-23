@@ -1,1 +1,6 @@
 modal==1.7.1
+numpy
+scipy
+soundfile
+aiohttp
+certifi

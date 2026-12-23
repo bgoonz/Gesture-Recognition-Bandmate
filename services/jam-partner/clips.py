@@ -35,8 +35,16 @@ SOURCES = {
 
 @dataclass(frozen=True)
 class Clip:
-    drums: np.ndarray
+    audio: np.ndarray  # what the player played
     beats: np.ndarray  # time of every beat, in seconds
+
+    @property
+    def seconds(self) -> float:
+        return len(self.audio) / RATE
+
+    def first(self, beats: int) -> "Clip":
+        """The clip cut short after this many beats."""
+        return Clip(self.audio[: int(self.beats[beats] * RATE)], self.beats[:beats])
 
 
 class _RemoteFile(io.RawIOBase):
@@ -100,12 +108,12 @@ def load_clips() -> dict[str, Clip]:
 
 def chord_spans(clip: Clip) -> list[tuple[float, float, int]]:
     """(start, end, index into CHORDS) for each chord in the clip."""
-    edges = [*clip.beats[::BEATS_PER_CHORD], SECONDS]
+    edges = [*clip.beats[::BEATS_PER_CHORD], clip.seconds]
     return [(a, b, i % len(CHORDS)) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
 
 
-def chord_pad(clip: Clip) -> np.ndarray:
-    pad = np.zeros(SECONDS * RATE)
+def chord_pad(clip: Clip, peak: float = 0.25, cutoff: int = 2_000) -> np.ndarray:
+    pad = np.zeros(len(clip.audio))
     for start, end, chord in chord_spans(clip):
         first, last = int(start * RATE), min(int(end * RATE), len(pad))
         t = np.arange(last - first) / RATE
@@ -116,5 +124,5 @@ def chord_pad(clip: Clip) -> np.ndarray:
         )
         fade = np.minimum(1, np.minimum(t, t[::-1]) / 0.03)
         pad[first:last] = voice * fade
-    pad = sosfilt(butter(2, 2_000, fs=RATE, output="sos"), pad)
-    return (0.25 * pad / np.max(np.abs(pad))).astype(np.float32)
+    pad = sosfilt(butter(2, cutoff, fs=RATE, output="sos"), pad)
+    return (peak * pad / np.max(np.abs(pad))).astype(np.float32)

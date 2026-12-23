@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live band</title>
+<link rel="stylesheet" href="/static/live.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Live band</h1>
+    <p>You play guitar. The band follows.</p>
+  </header>
+
+  <p class="warning"><strong>Wear headphones.</strong> Through speakers, the band would hear itself.</p>
+
+  <section>
+    <h2>Your guitar</h2>
+    <button id="connect" type="button">Choose input…</button>
+    <label id="input-row" hidden>Input <select id="input"></select></label>
+    <div class="meter" role="img" aria-label="Input level"><div id="level"></div></div>
+    <p id="level-hint" class="hint">Pick your audio interface or microphone. The browser will ask first.</p>
+  </section>
+
+  <section>
+    <h2>The band</h2>
+    <div id="instruments"></div>
+    <p class="hint">Change a style before you press Start. On, off and volume work any time.</p>
+  </section>
+
+  <section>
+    <button id="start" type="button" disabled>Start</button>
+    <p id="status" role="status">Choose your input first.</p>
+    <label><input id="record" type="checkbox" checked> Record this take on this computer</label>
+    <dl>
+      <div><dt>Time</dt><dd id="time">0:00</dd></div>
+      <div><dt>Cost, about</dt><dd id="cost">$0.00</dd></div>
+      <div><dt>Late sound</dt><dd id="late">none</dd></div>
+      <div><dt>Band is behind you by</dt><dd id="behind">–</dd></div>
+    </dl>
+    <p id="price" class="hint"></p>
+  </section>
+
+  <section>
+    <h2>Takes</h2>
+    <div id="takes"><p class="hint">Recorded takes show up here.</p></div>
+  </section>
+</main>
+<script type="module" src="/static/live.js"></script>
+</body>
+</html>
