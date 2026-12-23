@@ -20,6 +20,13 @@ describe("sign names", () => {
     expect(findSign(after, "sign one")?.id).toBe("a");
     expect(() => renameSign(signs, "a", "position 1")).toThrow("already called Position one");
   });
+  it("takes a name of only symbols, and the built-in signs too", () => {
+    const after = renameSign(renameSign(signs, "a", "🤘"), "rest", "Drumming");
+    expect(after.map((s) => s.name)).toEqual(["Drumming", "🤘", "Sign 2", "Position one"]);
+    expect(after[0].id).toBe("rest");
+    expect(() => renameSign(after, "b", "🤘")).toThrow("already called");
+    expect(() => renameSign(after, "b", " ")).toThrow();
+  });
 });
 
 describe("talking about signs", () => {

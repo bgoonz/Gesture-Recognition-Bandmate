@@ -70,6 +70,32 @@ test("waits for the rest of a sentence, plays 5/8, and asks when nothing follows
   await expect(caption).toContainText('I only heard "can you make it"', { timeout: 8000 });
 });
 
+test("builds a piece: a drum beat, chords, a new time signature, then kills only the drums", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  const piece = page.locator(".piece");
+  await say("Kazoo, tempo 200");
+  await say("Kazoo, give me a drum beat with kick, snare and hi-hats");
+  await expect(caption).toContainText("Drums (kick, snare, hi-hats) now playing in 4/4", { timeout: 10_000 });
+  await expect(page.locator("#log")).toContainText("snare", { timeout: 5000 });
+  await expect(piece).toContainText("stack(");
+  // The log is a chat; the code is there, folded away.
+  const asked = page.locator(".kazoo-log .exchange").filter({ hasText: "give me a drum beat" });
+  await expect(asked.locator("pre")).toBeHidden();
+  await asked.getByText("Code", { exact: true }).click();
+  await expect(asked.locator("pre")).toContainText("stack(");
+  await say("Kazoo, play a two five one");
+  await expect(caption).toContainText("chords ii V I now playing", { timeout: 10_000 });
+  await say("Kazoo, change the time signature to seven eight");
+  await expect(caption).toContainText("now playing in 7/8", { timeout: 10_000 });
+  await say("Kazoo, add a cowbell");
+  await expect(caption).toContainText("hi-hats, cowbell) and chords", { timeout: 10_000 });
+  await say("Kazoo, kill the drums");
+  await expect(caption).toContainText("✓ Chords ii V I now playing in 7/8", { timeout: 10_000 });
+  await expect(piece).toHaveCount(0);
+});
+
 test("renames a sign, puts what Kazoo added on it, and undoes both", async ({ page }) => {
   const say = await fakeSpeech(page);
   await start(page);
@@ -139,10 +165,10 @@ test("writes a part with the AI, keeps it, and plays it again without the AI", a
   await page.route("https://openrouter.ai/**", async (route) => {
     const { messages } = route.request().postDataJSON() as { messages: { role: string }[] };
     requests++;
-    const notes = [{ step: 1, tone: 1, length: 2, velocity: 110 }, { step: 7, tone: 8 }, { step: 11, tone: 5 }];
+    const code = 'n("0 _ ~ ~ ~ ~ 7 ~ ~ ~ 4 ~ ~ ~ <6 5> ~")';
     const message = messages.at(-1)!.role === "tool"
       ? { role: "assistant", content: "Sparse funk bass, coming up." }
-      : { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "play_part", arguments: JSON.stringify({ kind: "bass", name: "sparse funk bass", bars: 1, notes }) } }] };
+      : { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "play_part", arguments: JSON.stringify({ kind: "bass", name: "sparse funk bass", code }) } }] };
     await route.fulfill({ json: { choices: [{ message }] } });
   });
   await page.addInitScript(() => localStorage.setItem("bandmate.openrouterKey", "test-key"));

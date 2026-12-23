@@ -16,9 +16,9 @@ function kazooLogFile(): Plugin {
         req.on("data", (c) => (body += c));
         req.on("end", () => {
           try {
-            const e = JSON.parse(body) as { t: string; kind: string; text: string };
+            const e = JSON.parse(body) as { t: string; kind: string; text: string; part?: string };
             mkdirSync(dir, { recursive: true });
-            appendFileSync(new URL("kazoo.log", dir), `${new Date().toISOString()} ${String(e.kind).padEnd(7)} ${String(e.text).replace(/\s+/g, " ").slice(0, 500)}\n`);
+            appendFileSync(new URL("kazoo.log", dir), `${new Date().toISOString()} ${String(e.kind).padEnd(7)} ${`${e.part ? `[${e.part}] ` : ""}${e.text}`.replace(/\s+/g, " ").slice(0, 2500)}\n`);
           } catch {
             /* ignore a bad entry */
           }
@@ -39,9 +39,10 @@ export default defineConfig({
   plugins: [react(), kazooLogFile()],
   server: { host: "127.0.0.1", port, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
+  worker: { format: "es" }, // hand tracking loads its runtime as a module
   build: {
     target: "es2022",
-    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], vision: ["@mediapipe/tasks-vision"] } } },
+    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], strudel: ["@strudel/core", "@strudel/mini", "acorn"] } } },
   },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });

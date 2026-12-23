@@ -66,8 +66,8 @@ export function checkMovement(sign: Sign, variant: number, motion: MotionClassif
   if (lk) advice.push(`Looks like "${lk.name}". Make one of them more different.`);
   if (takes.length < 2) advice.push("Record a few more takes so it's recognized more reliably.");
   else if (recognized < takes.length) advice.push(`Recognized ${recognized} of ${takes.length} takes. Record a few more, done the way you'll do it while playing.`);
-  if (!drummingSeconds) advice.push('Record "Just playing" so your drumming can be checked against this sign.');
-  else if (drummingSeconds < ENOUGH_DRUMMING_S) advice.push(`Checked against ${Math.round(drummingSeconds)} seconds of your drumming. Record more "Just playing" (about 2 minutes in all) for a stronger check.`);
+  if (!drummingSeconds) advice.push(`Record "${motion.restName}" so your drumming can be checked against this sign.`);
+  else if (drummingSeconds < ENOUGH_DRUMMING_S) advice.push(`Checked against ${Math.round(drummingSeconds)} seconds of your drumming. Record more "${motion.restName}" (about 2 minutes in all) for a stronger check.`);
   const ok = !startsLike && !me.drummingHits && !lk && recognized === takes.length && takes.length >= 2;
   if (ok) advice.unshift(`Recognized ${recognized} of ${takes.length}. Never set off by your drumming.`);
   return { takes: takes.length, recognized, drummingHits: me.drummingHits, drummingSeconds, startsLike, lookalike: lk, advice, ok };

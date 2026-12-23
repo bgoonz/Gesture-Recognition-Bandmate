@@ -54,7 +54,7 @@ export function PlayPanel() {
           ))}
           {!signs.length && <tr><td colSpan={3}>Nothing to play yet. Go to <b>① Train</b> and teach a sign first.</td></tr>}
           {signs.length > 0 && restMissing && (
-            <tr><td colSpan={3} className="kbd" style={{ color: "var(--warn)" }}>Tip: record "Just playing" in Train so drumming never triggers a sign.</td></tr>
+            <tr><td colSpan={3} className="kbd" style={{ color: "var(--warn)" }}>Tip: record "{vocab.signs[0].name}" in Train so drumming never triggers a sign.</td></tr>
           )}
         </tbody>
       </table>

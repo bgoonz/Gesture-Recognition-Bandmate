@@ -120,6 +120,11 @@ export class MotionClassifier {
     this.built = null;
   }
 
+  /** What the "just playing" sign is called. */
+  get restName(): string {
+    return this.signs.find((s) => s.id === REST_ID)?.name ?? "Just playing";
+  }
+
   /** The recorded drumming, as stretches of frames. */
   drumming(): MotionTake[] {
     return this.signs.find((s) => s.id === REST_ID)?.variants.flatMap((v) => v.takes ?? []) ?? [];

@@ -78,6 +78,19 @@ describe("chords by name and tones", () => {
     expect(e.currentChord?.name).toBe("Em");
     expect(e.scaleAbove(2)).toBe(3);
   });
+
+  it("remembers the held chord the way it was asked for, so it can be brought back", () => {
+    const e = new BandmateMidiEngine();
+    e.quantize = "none";
+    e.setNamedChord(7, "major");
+    expect(e.chord).toEqual({ root: 7, quality: "major" });
+    expect(e.chordDegree).toBeNull();
+    const { chord, held: { pad } } = e;
+    e.playChordAt(null, 0);
+    expect(e.chord).toBeNull();
+    e.playChordAt(chord, 0);
+    expect(e.held.pad).toEqual(pad);
+  });
 });
 
 describe("chords changed by a modifier", () => {
@@ -93,5 +106,15 @@ describe("chords changed by a modifier", () => {
     expect(e.scaleAbove(2)).toBe(3);
     e.setChord(0);
     expect(e.scaleAbove(2)).toBe(4);
+  });
+
+  it("survives the DAW port coming back", () => {
+    const later: (() => void)[] = [];
+    const e = new BandmateMidiEngine({ scheduler: { schedule: (_, fn) => fn(), after: (_, fn) => void later.push(fn) } });
+    e.setNamedChord(7, "major", "minor");
+    e.resync();
+    expect(e.currentChord).toBeNull();
+    later.forEach((fn) => fn());
+    expect(e.currentChord?.name).toBe("Gm");
   });
 });

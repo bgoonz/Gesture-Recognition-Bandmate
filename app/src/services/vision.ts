@@ -1,6 +1,6 @@
-// What the app needs from hand tracking, and nothing about how it is done. Today the tracker
-// runs on the main thread (handTracker.ts); detect() is async and answers with plain data so it
-// can move to a worker, one frame in flight at a time, without changing its callers.
+// What the app needs from hand tracking, and nothing about how it is done. It runs in a worker
+// (workerHandTracker.ts), or on the page where that isn't possible (handTracker.ts).
+// Ask for one picture at a time.
 import type { HandReading } from "../core/signs/features";
 
 export interface VisionService {

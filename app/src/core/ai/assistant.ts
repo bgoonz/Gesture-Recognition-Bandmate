@@ -15,8 +15,8 @@ export interface ChatMessage {
 
 export type Complete = (req: { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal }) => Promise<ChatMessage>;
 
-/** user: the request; route: local or AI; tool: an action and its result; assistant: the reply. */
-export type AssistantEvent = { kind: "user" | "route" | "assistant" | "tool"; text: string };
+/** user: the request; route: local or AI; tool: an action and its result; error: why one failed; assistant: the reply. */
+export type AssistantEvent = { kind: "user" | "route" | "assistant" | "tool" | "error"; text: string; /** An error about code it wrote: that code. */ code?: string };
 
 export interface AssistantDeps {
   complete: Complete;
@@ -97,7 +97,9 @@ export class Assistant {
       return this.say("Done.");
     } catch (e) {
       const err = e as Error;
-      return this.say(err.name === "AbortError" ? "Cancelled." : `AI problem: ${err.message}.`);
+      if (err.name === "AbortError") return this.say("Cancelled.");
+      this.d.onEvent({ kind: "error", text: err.message });
+      return this.say(`AI problem: ${err.message}.`);
     } finally {
       this.busy = null;
     }
@@ -113,7 +115,9 @@ export class Assistant {
     try {
       result = this.d.execute(name, args);
     } catch (e) {
-      result = `error: ${(e as Error).message}`;
+      const { message } = e as Error;
+      result = `error: ${message}`;
+      this.d.onEvent({ kind: "error", text: message, code: typeof args.code === "string" ? args.code : undefined });
     }
     this.d.onEvent({ kind: "tool", text: `${name}(${JSON.stringify(args)}) → ${result}` });
     return result;

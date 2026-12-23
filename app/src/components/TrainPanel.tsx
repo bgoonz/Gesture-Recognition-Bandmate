@@ -5,6 +5,7 @@ import { canShare, kindOf } from "../core/signs/modifiers";
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, usesBothHands, type Sign, type Variant } from "../core/signs/types";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 import { ActionMenus } from "./ActionMenus";
+import { SignNameCell, SignNameField } from "./SignName";
 import { Modifiers } from "./Modifiers";
 import { SignSets } from "./SignSets";
 
@@ -30,9 +31,9 @@ export function TrainPanel() {
       </div>
       <SignSets />
       <ol className="steps">
-        <li><b>Just playing</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
-        <li><b>Stop</b> (second row): pick a hand shape for "stop". It pauses everything that's playing; make it again to carry on.</li>
-        <li><b>+ New sign</b>: name it, choose what it plays, press <b>Record</b> and follow the prompts on the video. A sign can hold still or move (a flick, a circle, opening your hand): just do it, and the app works out which.</li>
+        <li><b>{vocab.signs[0].name}</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
+        <li><b>{vocab.signs[1].name}</b> (second row): pick a hand shape for "stop". It pauses everything that's playing; make it again to carry on.</li>
+        <li><b>+ New sign</b>: name it, choose what it plays, press <b>Record</b> and follow the prompts on the video. Click a name in the list to change it. A sign can hold still or move (a flick, a circle, opening your hand): just do it, and the app works out which.</li>
         <li><b>+ Add synonym</b>: another way to make the same sign.</li>
         <li><b>+ Add modifier</b>: a move that starts from a sign and changes what it does, such as making a chord minor, or bringing the band back in four bars after a stop.</li>
       </ol>
@@ -73,7 +74,7 @@ export function TrainPanel() {
             const cls = [s.id === selectedId && "sel", isRest && "rest", s.id === candidate && s.id !== selectedId && "cand"].filter(Boolean).join(" ");
             return (
               <tr key={s.id} data-id={s.id} className={cls} onClick={() => bandmate.selectSign(s.id)}>
-                <td>{s.name}</td>
+                <td><SignNameCell sign={s} /></td>
                 <td>{isRest ? "never triggers" : s.id === STOP_ID ? "pauses everything" : describeIntent(s.intent)}</td>
                 <td className="kbd">
                   {n ? (isRest ? "✓" : [`${shapes} way${shapes === 1 ? "" : "s"}`, modifiers && `${modifiers} modifier${modifiers === 1 ? "" : "s"}`].filter(Boolean).join(" · ")) : <span style={{ color: `var(--${builtIn ? "warn" : "bad"})` }}>{isRest ? "record first!" : "record!"}</span>}
@@ -117,7 +118,7 @@ function SignEditor({ sign }: { sign: Sign }) {
     <div className="editor">
       <div className="row">
         <label>Name</label>
-        <input type="text" value={sign.name} disabled={builtIn} onChange={(e) => bandmate.updateSign(sign.id, { name: e.target.value || "Unnamed" })} />
+        <SignNameField key={sign.id} sign={sign} />
       </div>
       {!builtIn && (
         <ActionMenus intent={sign.intent} onPick={(intent) => bandmate.updateSign(sign.id, { intent })} />

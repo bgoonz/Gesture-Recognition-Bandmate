@@ -32,5 +32,6 @@ export const ROLE_BY_CHANNEL: Record<number, Role> = Object.fromEntries(
 
 /** General MIDI drum notes the rhythm patterns use. */
 export const DRUMS: Record<number, string> = {
+  36: "kick", 37: "rim", 38: "snare", 42: "hi-hat", 45: "low tom", 46: "open hat", 47: "mid tom", 49: "crash", 50: "high tom", 51: "ride", 56: "cowbell",
   39: "clap", 54: "tambourine", 62: "conga slap", 63: "conga hi", 64: "conga lo", 69: "cabasa", 70: "shaker", 82: "shaker",
 };
