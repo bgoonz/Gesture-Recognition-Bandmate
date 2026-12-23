@@ -1,5 +1,6 @@
 import type { Intent } from "../intents/intents";
-import type { MotionTake } from "./motion/frames";
+import type { Change } from "./modifiers";
+import { isTwoHanded, type MotionTake } from "./motion/frames";
 
 export interface Landmark {
   x: number;
@@ -7,10 +8,11 @@ export interface Landmark {
   z: number;
 }
 
-/** 63 numbers: 21 landmarks, normalized for position, size, roll and handedness. */
+/** 63 numbers: 21 landmarks, normalized for position, size, roll and handedness. Two hands: both, and their distance. */
 export type Feature = number[];
+export const ONE_HAND = 63;
 
-/** One way of showing a sign: a held hand shape, or a movement. A sign's extra variants are its synonyms. */
+/** One way of showing a sign, held still or moving, as it was recorded. A sign's extra variants are its synonyms. */
 export interface Variant {
   id: string;
   /** Held shape: one feature per recorded frame. Empty for a movement. */
@@ -25,6 +27,17 @@ export interface Variant {
 /** This variant is a movement (it may not have any takes yet). */
 export const isMovement = (v: Variant) => v.takes !== undefined && v.samples.length === 0;
 
+/** A move that starts from a sign and changes what the sign does. */
+export interface Modifier {
+  id: string;
+  change: Change;
+  takes: MotionTake[];
+  /** Leaving the sign the ordinary way, back to drumming: moves that must not set it off. */
+  leaving: MotionTake[];
+  /** It also works on every other sign of the same kind (all chord signs, all rhythm signs). */
+  shared: boolean;
+}
+
 export interface Sign {
   id: string;
   name: string;
@@ -32,7 +45,11 @@ export interface Sign {
   aliases?: string[];
   intent: Intent;
   variants: Variant[];
+  modifiers?: Modifier[];
 }
+
+/** This way of making the sign was recorded with both hands. */
+export const usesBothHands = (v: Variant) => (v.samples.length ? v.samples[0].length > ONE_HAND : !!v.takes?.length && isTwoHanded(v.takes[0].frames));
 
 /** The "just playing" sign: shapes recorded while drumming, which never trigger anything. */
 export const REST_ID = "rest";

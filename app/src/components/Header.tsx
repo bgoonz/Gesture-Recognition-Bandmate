@@ -2,6 +2,7 @@ import { useBandmate } from "../bandmate/context";
 import { METERS, type Meter } from "../core/music/meter";
 import { TONICS, type Mode as KeyMode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
+import { TempoField } from "./TempoField";
 
 const VOICE_LABEL = {
   off: (on: boolean) => (on ? "Kazoo: starts with Start" : "Kazoo: off"),
@@ -18,7 +19,6 @@ export function Header() {
   const settings = useAppStore((s) => s.settings);
   const voice = useAppStore((s) => s.voice);
   const kazooOn = useAppStore((s) => s.settings.kazoo && s.settings.micAsked);
-  const midi = useAppStore((s) => s.midi);
   const isMain = useAppStore((s) => s.activeId === s.library.mainId);
   const vocab = useActiveVocabulary();
 
@@ -50,12 +50,10 @@ export function Header() {
         title="When a sign's change happens: right away, or in time on the next bar. Rhythms come in on the next 16th, in step with the bar. Chord loops always wait for the bar."
         onClick={() => bandmate.updateSettings({ quant: settings.quant === "none" ? "bar" : "none" })}
       >
-        {settings.quant === "none" ? "⚡ Right away" : settings.quant === "beat" ? "⏱ Next beat" : "⏱ Next bar"}
+        {settings.quant === "none" ? "⚡ Right away" : "⏱ Next bar"}
       </button>
-      <button className="tempo" title="Tap tempo (key: T). When the DAW sends its clock and plays, its tempo wins." onClick={() => bandmate.tap()}>
-        {midi.following ? `♩ ${midi.bpm} · DAW` : `♩ ${settings.bpm} · tap`}
-      </button>
-      {!isMain && <span className="kbd" title="Switch vocabularies in Settings">Vocabulary: {vocab.name}</span>}
+      <TempoField />
+      {!isMain && <span className="kbd" title="Switch sign sets in Train">Sign set: {vocab.name}</span>}
       <span className="grow" />
       <button
         className={`kazoo ${voice}`}
@@ -65,7 +63,7 @@ export function Header() {
       >
         <span className="dot" /> {VOICE_LABEL[voice](kazooOn)}
       </button>
-      <button className="danger" title="Esc: stop every note" onClick={() => bandmate.panic()}>Panic</button>
+      <button className="danger" title="Stop every note (Esc, when Settings is closed)" onClick={() => bandmate.panic()}>Panic</button>
       <button onClick={() => useAppStore.setState({ settingsOpen: true })}>⚙ Settings</button>
     </header>
   );

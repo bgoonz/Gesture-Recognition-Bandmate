@@ -1,0 +1,41 @@
+// Loads MediaPipe's hand landmark model, on the page or in a worker. The files come from public/
+// (fetched at install, so it works offline at a gig), or from the internet if they are missing.
+import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from "@mediapipe/tasks-vision";
+import type { HandReading } from "../core/signs/features";
+
+const CDN_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
+const CDN_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+async function reachable(url: string) {
+  try {
+    return (await fetch(url, { method: "HEAD" })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The model, on the graphics card or else the CPU. `site` is the app's own address, ending in a slash. Throws if neither the local files nor the internet work. */
+export async function loadLandmarker(site: string, where: "page" | "worker"): Promise<HandLandmarker> {
+  const inWorker = where === "worker"; // a module worker needs the module build of the runtime
+  const localWasm = `${site}mediapipe/wasm`;
+  const localModel = `${site}models/hand_landmarker.task`;
+  const local = await reachable(`${localWasm}/vision_wasm_${inWorker ? "module_" : ""}internal.wasm`);
+  const fileset = await FilesetResolver.forVisionTasks(local ? localWasm : CDN_WASM, inWorker);
+  const modelAssetPath = (await reachable(localModel)) ? localModel : CDN_MODEL;
+  const make = (delegate: "GPU" | "CPU") =>
+    HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath, delegate },
+      runningMode: "VIDEO",
+      numHands: 2,
+      minHandDetectionConfidence: 0.6,
+      minHandPresenceConfidence: 0.6,
+      minTrackingConfidence: 0.5,
+    });
+  try {
+    return await make("GPU");
+  } catch {
+    return make("CPU");
+  }
+}
+
+export const readingsOf = (r: HandLandmarkerResult): HandReading[] => r.landmarks.map((lm, i) => ({ lm, handedness: r.handedness[i]?.[0]?.categoryName ?? "Right" }));

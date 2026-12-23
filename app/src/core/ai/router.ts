@@ -4,6 +4,7 @@
 import { TONICS } from "../music/theory";
 import { kindIn } from "../rhythm/part";
 import type { Sign } from "../signs/types";
+import { findDrums } from "./drumWords";
 import { patternIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
 import { repair } from "./repair";
@@ -19,12 +20,15 @@ const one = (name: string, args: Record<string, unknown> = {}): ToolCall[] => [{
 const METER_WORDS: [RegExp, string][] = [
   [/\b(?:in |to )?(?:6 8|68|six (?:eight|eighths?))(?: time)?\b/, "6/8"],
   [/\b(?:in |to )?(?:5 8|58|five (?:eight|eighths?))(?: time)?\b/, "5/8"],
+  [/\b(?:in |to )?(?:7 8|78|seven (?:eight|eighths?))(?: time)?\b/, "7/8"],
+  [/\b(?:in |to )?(?:12 8|128|twelve (?:eight|eighths?))(?: time)?\b/, "12/8"],
+  [/\b(?:in |to )?(?:5 4|54|five four|five quarters?)(?: time)?\b/, "5/4"],
   [/\b(?:in |to )?(?:3 4|34|three four|waltz)(?: time)?\b/, "3/4"],
   [/\b(?:in |to )?(?:4 4|44|four four|common time)(?: time)?\b/, "4/4"],
 ];
 
 /** Words that ask for nothing by themselves. */
-const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|and|on|over|under|top|of|chords?|makes|sense|everything|music)\b/g;
+const FILLER = /\b(?:a|an|the|it|them|those|that|this|me|you|we|i|can|could|please|now|okay|ok|so|just|some|play|put|make|give|bring|go|do|switch|change|add|start|loop|set|let|s|in|to|with|and|on|over|under|top|of|chords?|time signature|makes|sense|everything|music)\b/g;
 const onlyFiller = (t: string) => !t.replace(FILLER, " ").trim();
 const JOINS = /\b(?:and then|and also|then|also|and)\b/;
 
@@ -45,7 +49,16 @@ function routeSentence(t: string, signs: readonly Sign[]): ToolCall[] | null {
   return rest ? [...rest, progression.call] : null;
 }
 
+/** A request about the drums, with or without a time signature: "a beat in 7/8 with kick and snare". */
+function routeDrums(t: string): ToolCall[] | null {
+  const meter = METER_WORDS.find(([re]) => re.test(t));
+  const drums = findDrums(meter ? t.replace(meter[0], " ").replace(/\s+/g, " ") : t, onlyFiller);
+  return drums && [...(meter ? one("set_meter", { meter: meter[1] }) : []), drums];
+}
+
 function routeParts(t: string): ToolCall[] | null {
+  const drums = routeDrums(t); // before splitting: "kick, snare and hats" is one request
+  if (drums) return drums;
   const parts = t.split(JOINS).map((p) => ` ${p.trim()} `).filter((p) => p.trim());
   if (parts.length < 2) return routeMeter(t);
   const calls: ToolCall[] = [];
@@ -54,7 +67,7 @@ function routeParts(t: string): ToolCall[] | null {
     if (/\b(?:stop|drop|kill|cut|lose)\b/.test(p)) verb = "stop";
     else if (/\b(?:start|play|bring|add)\b/.test(p)) verb = "play";
     // "bring in the congas and the shaker": the second part borrows the verb
-    const c = routeMeter(p) ?? (patternIn(p) ? routeWords(` ${verb}${p}`) : null);
+    const c = routeDrums(p) ?? routeMeter(p) ?? (patternIn(p) ? routeWords(` ${verb}${p}`) : null);
     if (c) calls.push(...c);
     else if (!onlyFiller(p)) return null;
   }
@@ -86,7 +99,8 @@ const PHRASES: [RegExp, ToolCall[]][] = [
   [/^(?:come |bring it |everybody )?back in$|^come back$|^bring it back$/, one("come_back")],
   [/^(?:what can i say|what can you do|help|help me)$/, one("help")],
   [/^(?:what s|what is) (?:playing|on|going on)$/, one("status")],
-  [/^(?:play|start|bring in|add|give me|put on) (?:me )?(?:a|some) (?:rhythm|beat|groove)$/, one("rhythm", { pattern: "congas", on: true })],
+  [/^(?:(?:change|switch|set) (?:the |to a different )?|(?:a )?(?:new|different) )time signature$/, one("set_meter")],
+  [/^(?:play|start|bring in|add|give me|put on) (?:me )?(?:a|some) (?:rhythm|groove)$/, one("rhythm", { pattern: "congas", on: true })],
   [/^(?:stop listening|listening off|go to sleep)$/, one("stop_listening")],
   [/^(?:bring|put) (?:it|everything) all in$|^(?:play|start|bring in) (?:everything|all the rhythms|all rhythms)$/, one("rhythm", { pattern: "all", on: true })],
   [/^(?:let me add (?:my )?chords|add my chords|add (?:the )?chords i (?:show|sign|play))(?: to (?:the loop|that|it))?$/, one("chord_signs", { do: "add" })],
@@ -166,14 +180,14 @@ function routeWords(t: string): ToolCall[] | null {
     if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on)\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
     return null;
   }
-  const part = t.match(/\b(?:stop|drop|kill|cut|lose|no more) (?:the |that )?(riff|melody|lead|percussion|beat|part)\b/);
+  const part = t.match(/\b(?:stop|drop|kill|cut|lose|no more) (?:the |that )?(riff|melody|lead|percussion|part)\b/);
   if (part) return one("stop_part", part[1] === "part" ? {} : { kind: kindIn(part[1]) });
   if (/\b(?:7th|seventh|sevenths|7ths)\b/.test(t)) return setting("seventh_chords", onOff(t));
   if (/\bplain chords\b/.test(t)) return setting("seventh_chords", "false");
   if (/\b(?:metronome|click)\b/.test(t)) return setting("metronome", onOff(t));
   const land = t.match(/\b(?:changes?|chords?)(?: should)? (?:land |happen |change )?(?:on |at )?(?:the )?(right away|immediately|next beat|next bar|bar|beat)\b/);
   if (land) return setting("chord_changes_land", /bar/.test(land[1]) ? "next bar" : /beat/.test(land[1]) ? "next beat" : "right away");
-  const vocabulary = t.match(/\b(?:use|switch to|load|open)(?: the| my)? (.+?) (?:vocabulary|signs)\b/);
+  const vocabulary = t.match(/\b(?:use|switch to|load|open)(?: the| my)? (.+?) (?:vocabulary|signs|sign set|set)\b/);
   if (vocabulary) return one("use_vocabulary", { name: vocabulary[1] });
 
   const chord = t.match(/\b(?:chord|to the|go to|play the)\s+(one|two|three|four|five|six|seven|[1-7]|i{1,3}|iv|vi{0,2}|v)\b/);

@@ -23,10 +23,25 @@ export function App() {
     };
     const onKeyUp = (e: KeyboardEvent) => e.key.toLowerCase() === "k" && bandmate.releaseToTalk();
     const onBlur = () => bandmate.releaseToTalk();
+    // A menu, checkbox or slider changed with the mouse would keep the keyboard, so the next
+    // shortcut would change it again. Changed from the keyboard, it keeps its focus.
+    let byPointer = false;
+    const onPointer = () => (byPointer = true);
+    const onChange = (e: Event) => {
+      const el = e.target;
+      if (byPointer && (el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && ["checkbox", "range"].includes(el.type)))) el.blur();
+    };
+    const onKeyCapture = () => (byPointer = false);
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKeyCapture, true);
+    document.addEventListener("change", onChange);
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKeyCapture, true);
+      document.removeEventListener("change", onChange);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);

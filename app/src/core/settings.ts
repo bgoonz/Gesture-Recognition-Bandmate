@@ -9,7 +9,8 @@ export interface Settings {
   tonic: string;
   mode: Mode;
   sevenths: boolean;
-  quant: Quantize;
+  /** When changes land. */
+  quant: Exclude<Quantize, "beat">;
   bpm: number;
   /** Time signature of the rhythm patterns and bar lines. */
   meter: Meter;
@@ -18,6 +19,8 @@ export interface Settings {
   /** ms a sign must be held before it counts */
   dwell: number;
   strict: number;
+  /** A sign can take both hands; otherwise only the hand closest to the camera counts. */
+  bothHands: boolean;
   /** palm lengths per second; faster hands are ignored */
   motion: number;
   /** name of the MIDI output port ("" = browser sound only) */
@@ -44,7 +47,7 @@ export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
-  dwell: 200, strict: 1, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
+  dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
   kazoo: true, micAsked: false, localSpeech: false,
@@ -61,12 +64,13 @@ export function sanitizeSettings(raw: Partial<Settings> | null | undefined): Set
   return {
     ...s,
     mode: s.mode === "minor" ? "minor" : "major",
-    quant: (["none", "beat", "bar"] as const).includes(s.quant) ? s.quant : "none",
+    quant: s.quant === "bar" || (s.quant as Quantize) === "beat" ? "bar" : "none", // "next beat" was a choice once
     chordSigns: CHORD_SIGNS.includes(s.chordSigns) ? s.chordSigns : "take over",
     bpm: clamp(s.bpm, 40, 220, 90),
     meter: isMeter(s.meter) ? s.meter : "4/4",
     dwell: clamp(s.dwell, 0, 1500, 200),
     strict: clamp(s.strict, 0.6, 2, 1),
+    bothHands: s.bothHands === true,
     motion: clamp(s.motion, 0.5, 20, 3),
     heightKnob: Math.round(clamp(s.heightKnob, -1, 3, 0)),
     tiltKnob: Math.round(clamp(s.tiltKnob, -1, 3, 1)),

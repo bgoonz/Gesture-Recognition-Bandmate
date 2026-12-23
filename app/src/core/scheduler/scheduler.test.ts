@@ -26,9 +26,9 @@ describe("Scheduler", () => {
     const got: (number | undefined)[] = [];
     time.t = 100;
     scheduler.schedule("bar", (at) => got.push(at));
-    time.t = 1900;
+    time.t = 2000 - LOOKAHEAD_MS - 5;
     scheduler.tick();
-    expect(got).toEqual([]); // 100 ms before the bar: still outside the look-ahead window
+    expect(got).toEqual([]); // still outside the look-ahead window
     time.t = 2000 - LOOKAHEAD_MS + 5;
     scheduler.tick();
     scheduler.tick();
@@ -140,10 +140,10 @@ describe("BandmateMidiEngine through the scheduler", () => {
     time.t = 100;
     e.setChord(0);
     e.droneOn();
-    time.t = 1900;
+    time.t = 2000 - LOOKAHEAD_MS - 5;
     scheduler.tick();
     expect(out.sent).toEqual([]);
-    time.t = 1945;
+    time.t = 2000 - LOOKAHEAD_MS + 5;
     scheduler.tick();
     expect(out.sent.length).toBe(10); // 3 pad + 3 keys + 1 bass + 3 drone
     expect(out.sent.every((m) => m.at === 2000)).toBe(true);

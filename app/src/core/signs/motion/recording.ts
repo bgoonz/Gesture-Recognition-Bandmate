@@ -1,15 +1,15 @@
-// Guided recording of a movement, one take at a time: "Get ready… Go!", then the app keeps
-// the part where the hand moved. Then a few takes with a stick, then a few thrown in while
-// drumming, which is how the movement will really look.
+// Guided recording of a sign that moves, one take at a time: "Get ready… Go!", then the app
+// keeps the part where the hand moved. Then a few takes with a stick, then a few thrown in
+// while drumming, which is how it will really look. Modifiers are recorded the same way, but
+// end with leaving the sign, which must not set them off.
 import type { Hand } from "../features";
 import type { Recorder, RecordingView } from "../recording";
-import type { Sign, Variant } from "../types";
+import type { Modifier, Sign, Variant } from "../types";
 import { bestSegment, limitForTakes } from "./classifier";
 import { shapeOf, type MotionTake } from "./frames";
-import { busiest, trimTake, type Capture } from "./takes";
-import { HandTracks } from "./tracks";
+import { busiest, Captures, takeFrom, trimTake, type Capture } from "./takes";
 
-type Kind = "plain" | "stick" | "groove";
+type Kind = "plain" | "stick" | "groove" | "leave";
 
 interface Step {
   kind: Kind;
@@ -25,9 +25,21 @@ export const GROOVE_TAKES = 4;
 
 export function movementSteps(name: string, { plain = PLAIN_TAKES, stick = STICK_TAKES, groove = GROOVE_TAKES } = {}): Step[] {
   const steps: Step[] = [];
-  for (let i = 0; i < plain; i++) steps.push({ kind: "plain", title: `Do "${name}" once`, sub: "The whole movement, the way you'll do it on stage. Then hold still.", ready: i ? 1500 : 3000, ms: 2500 });
+  for (let i = 0; i < plain; i++) steps.push({ kind: "plain", title: `Do "${name}" once`, sub: "The whole move, the way you'll do it on stage. Then hold still.", ready: i ? 1500 : 3000, ms: 2500 });
   for (let i = 0; i < stick; i++) steps.push({ kind: "stick", title: `Do "${name}" with a stick in your hand`, sub: "If you'll do it holding a stick. Otherwise press Skip.", ready: i ? 1500 : 3000, ms: 2500 });
-  for (let i = 0; i < groove; i++) steps.push({ kind: "groove", title: `Keep playing, and do "${name}" now`, sub: "Play a groove. When this says now, throw the movement in, then carry on playing.", ready: i ? 2500 : 4000, ms: 3000 });
+  for (let i = 0; i < groove; i++) steps.push({ kind: "groove", title: `Keep playing, and do "${name}" now`, sub: "Play a groove, or tap one with your hands. When this says now, throw it in, then carry on playing.", ready: i ? 2500 : 4000, ms: 3000 });
+  return steps;
+}
+
+const LEAVE_TAKES = 3;
+
+/** What to do for each take of a modifier. `from`: the sign it starts on; `moves`: that sign moves itself. */
+export function modifierSteps(from: string, moves: boolean, { plain = PLAIN_TAKES, stick = STICK_TAKES, leave = LEAVE_TAKES } = {}): Step[] {
+  const begin = moves ? `Hold your hand where "${from}" ends` : `Hold "${from}"`;
+  const steps: Step[] = [];
+  for (let i = 0; i < plain; i++) steps.push({ kind: "plain", title: `${begin}, then add the move`, sub: "Show it now. When this turns red, wait a moment, make the move, then hold still.", ready: i ? 2000 : 4000, ms: 2500 });
+  for (let i = 0; i < stick; i++) steps.push({ kind: "stick", title: `${begin}, then add the move, with a stick in your hand`, sub: "If you'll do it holding a stick. Otherwise press Skip.", ready: i ? 2000 : 3000, ms: 2500 });
+  for (let i = 0; i < leave; i++) steps.push({ kind: "leave", title: `${begin}, then drop your hand or go back to playing`, sub: "No extra move this time. This teaches the app what isn't the modifier.", ready: i ? 2000 : 4000, ms: 2500 });
   return steps;
 }
 
@@ -36,13 +48,14 @@ const GROOVE_SLACK = 1.6;
 
 export class MovementRecordingSession implements Recorder {
   readonly takes: MotionTake[] = [];
+  /** Leaving the sign the ordinary way (modifiers only). */
+  readonly leaving: MotionTake[] = [];
   done = false;
   private i = 0;
   private stage: "ready" | "capture" = "ready";
   private until: number;
   private start = 0;
-  private readonly tracks = new HandTracks({ historyMs: 1 });
-  private captures = new Map<number, Capture>();
+  private readonly captures = new Captures();
   /** What happened to the last take, shown until the next one starts. */
   private note = "";
 
@@ -51,8 +64,11 @@ export class MovementRecordingSession implements Recorder {
     readonly variant: Variant,
     readonly steps: Step[],
     now: number,
+    /** Takes already recorded in the same go. */
+    first: MotionTake[] = [],
   ) {
     this.until = now + steps[0].ready;
+    this.takes.push(...first);
   }
 
   get capturing() {
@@ -90,19 +106,12 @@ export class MovementRecordingSession implements Recorder {
         this.stage = "capture";
         this.start = now;
         this.until = now + st.ms;
-        this.tracks.reset();
-        this.captures.clear();
+        this.captures.reset();
       }
       const n = Math.max(1, Math.ceil((this.until - now) / 1000));
       return { ...view, title: st.kind === "groove" ? `Keep playing… ${n}` : view.title, capturing: false, progress: 0, count: `${this.note ? `${this.note} · ` : ""}Get ready… ${n}` };
     }
-    this.tracks.update(hands, now).forEach((t, k) => {
-      let c = this.captures.get(t.id);
-      if (!c) this.captures.set(t.id, (c = { hand: t.hand, frames: [], features: [] }));
-      c.frames.push(t.frames[t.frames.length - 1]);
-      c.features.push(hands[k].feature);
-      c.hand = t.hand;
-    });
+    this.captures.add(hands, now);
     if (now >= this.until) {
       this.keep(st.kind, plainCount);
       this.i++;
@@ -113,12 +122,18 @@ export class MovementRecordingSession implements Recorder {
   }
 
   private keep(kind: Kind, plainCount: number) {
-    const captures = [...this.captures.values()];
+    const captures = this.captures.list();
+    if (kind === "leave") {
+      const kept = captures.filter((c) => c.frames.length > 5).map(({ hand, frames }) => ({ hand, frames }));
+      this.leaving.push(...kept);
+      this.note = kept.length ? "Got it" : "Didn't see your hand, that one wasn't kept";
+      return;
+    }
     if (kind !== "groove") {
       const c = busiest(captures);
       const t = c && trimTake(c);
       if (t) this.takes.push(t);
-      this.note = t ? "Got it" : "Didn't see a movement, that take wasn't kept";
+      this.note = t ? "Got it" : "Didn't see a move, that take wasn't kept";
       return;
     }
     // In the groove: find the stretch that best matches the takes so far, on any hand.
@@ -135,7 +150,7 @@ export class MovementRecordingSession implements Recorder {
       if (s && (!best || s.distance < best.distance)) best = { c, ...s };
     }
     if (best && best.distance <= limit) {
-      this.takes.push({ hand: best.c.hand, frames: best.c.frames.slice(best.from, best.to), start: best.c.features[best.from] });
+      this.takes.push(takeFrom(best.c, best.from, best.to));
       this.note = "Got it";
     } else this.note = "Couldn't pick it out of the drumming, that take wasn't kept";
   }
@@ -144,5 +159,39 @@ export class MovementRecordingSession implements Recorder {
     if (!this.takes.length) return null;
     const variant: Variant = { ...this.variant, samples: [], takes: [...(this.variant.takes ?? []), ...this.takes] };
     return { variant, message: `Kept ${this.takes.length} take${this.takes.length === 1 ? "" : "s"} of "${this.sign.name}".` };
+  }
+}
+
+/** Records a modifier of a sign: the takes and the ways of leaving the sign are added to what it had. */
+export class ModifierRecordingSession implements Recorder {
+  private readonly moves: MovementRecordingSession;
+
+  constructor(
+    readonly sign: Sign,
+    readonly modifier: Modifier,
+    steps: Step[],
+    now: number,
+  ) {
+    this.moves = new MovementRecordingSession(sign, { id: modifier.id, samples: [], takes: modifier.takes }, steps, now);
+  }
+
+  get done() {
+    return this.moves.done;
+  }
+  get capturing() {
+    return this.moves.capturing;
+  }
+  next(now: number) {
+    this.moves.next(now);
+  }
+  tick(now: number, hands: Hand[]) {
+    return this.moves.tick(now, hands);
+  }
+
+  result() {
+    const { takes, leaving } = this.moves;
+    if (!takes.length && !leaving.length) return null;
+    const modifier: Modifier = { ...this.modifier, takes: [...this.modifier.takes, ...takes], leaving: [...this.modifier.leaving, ...leaving] };
+    return { modifier, message: `Kept ${takes.length} take${takes.length === 1 ? "" : "s"} of the modifier on "${this.sign.name}".` };
   }
 }

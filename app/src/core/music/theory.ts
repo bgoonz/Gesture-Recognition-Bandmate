@@ -66,6 +66,45 @@ export function namedChord(rootPc: number, quality: Mode, { sevenths = false } =
   return { name, numeral: name, pitchClasses: intervals.map((i) => pc(root + i)), rootPc: root };
 }
 
+/** What a modifier can make of a chord. */
+export const CHORD_CHANGES = ["swap", "minor", "major", "augmented", "diminished", "seventh"] as const;
+export type ChordChange = (typeof CHORD_CHANGES)[number];
+
+/**
+ * A chord with its quality changed, on the same root. A chord that already has a seventh keeps
+ * one (except augmented). `withSeventh` is what "seventh" gives: it depends on where the chord came from.
+ */
+export function changeChord(plain: Chord, change: ChordChange, withSeventh: Chord): Chord {
+  if (change === "seventh") return withSeventh;
+  const { rootPc } = plain;
+  const isMinor = pc(plain.pitchClasses[1] - rootPc) === 3;
+  const quality = change === "swap" ? (isMinor ? "major" : "minor") : change;
+  const sevenths = plain.pitchClasses.length > 3;
+  const byName = plain.numeral === plain.name; // a named chord has no numeral of its own
+  const numeral = plain.numeral.replace("°", "");
+  const on = (intervals: number[], suffix: string) => ({ name: TONICS[rootPc] + suffix, pitchClasses: intervals.map((i) => pc(rootPc + i)), rootPc });
+  const [chord, sign] =
+    quality === "augmented" ? [on([0, 4, 8], "aug"), numeral.toUpperCase() + "+"] as const
+    : quality === "diminished" ? [on(sevenths ? [0, 3, 6, 10] : [0, 3, 6], sevenths ? "m7b5" : "dim"), numeral.toLowerCase() + "°"] as const
+    : [namedChord(rootPc, quality, { sevenths }), quality === "major" ? numeral.toUpperCase() : numeral.toLowerCase()] as const;
+  return { ...chord, numeral: byName ? chord.name : sign };
+}
+
+/** What "seventh" makes of a chord picked by name: A gives A7, Am gives Am7. */
+export function namedSeventh(rootPc: number, quality: Mode): Chord {
+  if (quality === "minor") return namedChord(rootPc, quality, { sevenths: true });
+  const root = pc(rootPc);
+  const name = `${TONICS[root]}7`;
+  return { name, numeral: name, pitchClasses: [0, 4, 7, 10].map((i) => pc(root + i)), rootPc: root };
+}
+
+/** A scale step above a chord's root (as chordScale gives), moved onto the chord's own third, fifth or seventh. */
+export function fitScale(chord: Chord, n: number, plain: number): number {
+  const tone = [0, 2, 4, 6].indexOf(((n % 7) + 7) % 7);
+  const note = chord.pitchClasses[tone];
+  return tone < 0 || note === undefined ? plain : 12 * Math.floor(n / 7) + pc(note - chord.rootPc);
+}
+
 /**
  * A voicing near the previous one (smooth voice leading) inside [low, high]: every
  * placement is tried, scored by movement from the previous voicing plus a pull to the center.

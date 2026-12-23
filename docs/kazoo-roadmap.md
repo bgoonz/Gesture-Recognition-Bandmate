@@ -12,6 +12,15 @@ Built on Dec 21, 2026 and tested with unit tests and simulated speech, not yet w
 
 Not built: song sections, "on this sign", layer mute signs beyond on/off signs, swing, knobs that follow the newest layer, renaming kept parts, and stage 7.
 
+**Dec 23, 2026: one evolving piece, in Strudel.** Bryan asked for Kazoo to build a piece with the Strudel language, where each request changes one layer and the rest keeps playing. This reverses the "own step grid" decision below.
+
+- Each layer (drums, percussion, bass, riff) is one line of Strudel; one cycle is one bar. The chord progression, the drone and the built-in rhythms are layers beside them.
+- Only Strudel's pattern engine is used (`@strudel/core`, `@strudel/mini`). It says what to play when; the app's clock, MIDI and sounds play it, so Logic still works and everything stays in time.
+- AI-written code never runs as JavaScript. `core/strudel/evaluate.ts` parses it and allows only a list of Strudel functions.
+- A plain beat with named instruments, adding or removing one, stopping the drums, and time signatures need no AI.
+- **Licence:** Strudel is AGPL-3.0-or-later. Publishing an app that includes it means offering the app's own source under the same licence. Bryan chose that on Dec 23, 2026: the whole app is AGPL-3.0-or-later (see `LICENSE`), and Settings links to the source.
+- Not tested: a real voice, or how well the AI model writes Strudel (the tests use a made-up reply).
+
 ## Where Kazoo was before this plan
 
 Kazoo listens for its name, runs about a dozen commands through hand-written rules, and sends anything else to an AI model that may only call a fixed list of actions. It confirms on the video and has undo.
