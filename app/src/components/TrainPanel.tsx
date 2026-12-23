@@ -4,11 +4,11 @@ import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, type Sign, type Variant } from "../core/signs/types";
 import { ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { useActiveVocabulary, useAppStore } from "../state/store";
+import { SignSets } from "./SignSets";
 
 export function TrainPanel() {
   const bandmate = useBandmate();
   const vocab = useActiveVocabulary();
-  const library = useAppStore((s) => s.library);
   const selectedId = useAppStore((s) => s.selectedSignId);
   const candidate = useAppStore((s) => s.hud.candidate);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -25,15 +25,8 @@ export function TrainPanel() {
     <div className="card">
       <div className="row">
         <h2 style={{ margin: 0 }}>Train: teach hand signs</h2>
-        <label title="Manage vocabularies in Settings">
-          Vocabulary
-          <select value={vocab.id} onChange={(e) => bandmate.useVocabulary(e.target.value)}>
-            {library.vocabularies.map((v) => (
-              <option key={v.id} value={v.id}>{v.name}{v.id === library.mainId ? " ★ Main" : ""}</option>
-            ))}
-          </select>
-        </label>
       </div>
+      <SignSets />
       <ol className="steps">
         <li><b>Just playing</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
         <li><b>Stop</b> (second row): pick a hand shape for "stop". It pauses everything that's playing; make it again to carry on.</li>
@@ -47,8 +40,8 @@ export function TrainPanel() {
           <button onClick={() => bandmate.newSign(true)} title="A sign you make by moving your hand">+ New movement</button>
         </span>
         <span>
-          <button onClick={() => bandmate.exportVocabulary()} title="Save this vocabulary to a file">Save to file</button>{" "}
-          <button onClick={() => fileRef.current?.click()} title="Load a vocabulary file (added as a new vocabulary)">Load file</button>{" "}
+          <button onClick={() => bandmate.exportVocabulary()} title="Save this sign set to a file">Save to file</button>{" "}
+          <button onClick={() => fileRef.current?.click()} title="Load a sign set file (added as a new set)">Load file</button>{" "}
           <button
             className="danger"
             disabled={!userSigns.length && !sampleCount(vocab.signs[0])}
