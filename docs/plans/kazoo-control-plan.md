@@ -50,8 +50,8 @@ The answer comes from the list, never from the AI's opinion. The AI may only mat
 |---|---|
 | In the list, allowed by voice | **"Yes."** plus one thing to say, such as *Yes. Say "tempo 120" or "faster".* |
 | Allowed, but not ready | **"Not right now"** plus the reason: *tempo is following Logic.* |
-| In the list, not allowed by voice | **"No"** plus where to do it: *No. Delete a sign in Train.* |
-| Not in the list | **"No"** plus the nearest thing it can do |
+| In the list, not allowed by voice | **"I can't do that"** plus where to do it: *I can't do that: deleting is only done by hand, in Train.* |
+| Not in the list | **"I can't do that"** plus the nearest thing it can do |
 
 "What can you do?" answers by area (music, settings, signs, the app), and "what can you do with tempo?" lists the forms above.
 
