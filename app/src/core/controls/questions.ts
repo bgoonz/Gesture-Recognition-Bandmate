@@ -2,7 +2,7 @@
 import { control, CONTROLS } from "./catalogue";
 import { findName, optionFor } from "./phrases";
 import type { Control, ControlContext, Value } from "./types";
-import { choices, fact, notByVoice, onlyInTrain, orList, valueText } from "./wording";
+import { cannot, choices, fact, notByVoice, onlyInTrain, orList, valueText } from "./wording";
 import { bare, digits, isRequest } from "./words";
 
 /** Starts like a question about how things are, so it never means "do it". */
@@ -25,19 +25,20 @@ function forms(c: Control): string {
   return `${choices(c)}. Say ${quoted([...examples(c), ...more])}.`;
 }
 
-/** Why it can't be changed by voice now, or null. */
-function blocked(c: Control, ctx: ControlContext): string | null {
+/** Why it can't be changed by voice now, or null. `asked`: it was a question, not a request. */
+function blocked(c: Control, ctx: ControlContext, asked = true): string | null {
   if (c.voice === "never") return notByVoice(c);
   if (c.voice === "train" && ctx.mode === "play") return onlyInTrain(c);
   const reason = c.ready?.(ctx, c.get(ctx));
-  return reason ? `Not right now: ${reason}.` : null;
+  if (!reason) return null;
+  return asked ? `Not right now: ${reason}.` : cannot(reason);
 }
 
 /** "Can you change the tempo?", or "change the tempo" without saying to what. */
 export function howToChange(id: string, ctx: ControlContext, asked: boolean): string {
   const c = control(id);
   const say = `Say ${quoted(examples(c))}.`;
-  return blocked(c, ctx) ?? (asked ? `Yes. ${say}` : `${fact(c, c.get(ctx))}. ${say}`);
+  return blocked(c, ctx, asked) ?? (asked ? `Yes. ${say}` : `${fact(c, c.get(ctx))}. ${say}`);
 }
 
 const AREAS = {

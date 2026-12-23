@@ -2,6 +2,7 @@
 // The network call is injected (services/openrouter.ts), so this runs in tests without one.
 import type { Source } from "../controls/types";
 import type { Undoable } from "../controls/undo";
+import { cannot } from "../controls/wording";
 import type { Conversation } from "./conversation";
 import { nearestCommand } from "./repair";
 import { unfinished } from "./unfinished";
@@ -162,7 +163,7 @@ export class Assistant {
       result = this.d.execute(name, args, run);
     } catch (e) {
       const { message } = e as Error;
-      result = `error: ${message}`;
+      result = run.source === "ai" ? `error: ${message}` : cannot(message); // the AI words its own reply; this one is shown as it is
       this.d.onEvent({ kind: "error", text: message, code: typeof args.code === "string" ? args.code : undefined });
     }
     this.d.onEvent({ kind: "tool", text: `${name}(${JSON.stringify(args)}) → ${result}` });

@@ -81,7 +81,7 @@ export class Conversation {
     const question = withoutOpening(t);
     const reply = [question, request, repair(question)].map((q) => answer(q, this.d.context, it)).find(Boolean);
     if (reply) return say(reply);
-    if (isQuestion(question)) return this.otherQuestion(raw);
+    if (isQuestion(question)) return this.otherQuestion(question);
     if (NOT.test(t)) return this.negated(raw);
 
     const hand = byHand(request);
@@ -98,8 +98,10 @@ export class Conversation {
   }
 
   /** A question about something other than a control: say what is playing, but never act on it. */
-  private otherQuestion(raw: string): Meaning {
-    const routed = localRoute(raw, this.d.signs());
+  private otherQuestion(question: string): Meaning {
+    // "Are the congas on?" is about what "the congas on" would do.
+    const about = question.replace(/^(?:is|are) /, "").replace(/ playing$/, " on");
+    const routed = localRoute(question, this.d.signs()) ?? localRoute(about, this.d.signs());
     if (!routed) return { kind: "ai" };
     return { kind: "calls", calls: routed.every((c) => ONLY_TELLS.has(c.name)) ? routed : [{ name: "status", args: {} }] };
   }

@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CONTROLS } from "../src/core/controls/catalogue";
 
 /** Stands in for the computer's MIDI ports. */
 const fakeMidi = (page: Page, outputs: string[]) =>
@@ -108,9 +107,14 @@ test("the tempo can be typed exactly in the top bar", async ({ page }) => {
 test("every setting in the control list is on screen under its own name", async ({ page }) => {
   const settings = await openSettings(page);
   await settings.getByText("Exact numbers", { exact: true }).click();
-  for (const c of CONTROLS.filter((x) => x.section !== "top bar" && x.id !== "local_speech")) { // not every browser has local speech
-    await expect(settings.getByLabel(c.label).first(), c.label).toBeVisible();
-  }
+  const labels = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { CONTROLS } = await load("/src/core/controls/catalogue.ts");
+    const inSettings = (CONTROLS as { id: string; label: string; section: string }[]).filter((x) => x.section !== "top bar" && x.id !== "local_speech"); // not every browser has local speech
+    return inSettings.map((x) => x.label);
+  });
+  expect(labels.length).toBeGreaterThan(10);
+  for (const label of labels) await expect(settings.getByLabel(label).first(), label).toBeVisible();
 });
 
 test("undo keeps what was changed by hand since", async ({ page }) => {

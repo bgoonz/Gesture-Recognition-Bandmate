@@ -47,10 +47,16 @@ export function digits(t: string): string {
     if (words[next] === "thousand" || words[next] === "hundred") {
       n *= words[next++] === "thousand" ? 1000 : 100;
       const rest = small(words, next);
-      if (rest) ({ next } = rest), (n += rest.n);
+      if (rest) {
+        n += rest.n;
+        next = rest.next;
+      }
     } else if (n > 0 && n < 10) {
       const rest = words[next] === "oh" && one(words[next + 1]) > 0 ? { n: one(words[next + 1]), next: next + 2 } : ten(words[next]) > 0 || one(words[next]) >= 10 ? small(words, next) : null; // "one oh five", "one twenty"
-      if (rest) ({ next } = rest), (n = n * 100 + rest.n);
+      if (rest) {
+        n = n * 100 + rest.n;
+        next = rest.next;
+      }
     }
     if (words[next] === "point" && one(words[next + 1]) >= 0) {
       n = Number(`${n}.${one(words[next + 1])}`);

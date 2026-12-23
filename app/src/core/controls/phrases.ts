@@ -97,8 +97,8 @@ function choice(c: ChoiceControl, s: string): Omit<Command, "control"> | null {
   const after = s.match(new RegExp(`^${VERB}@(${LINK}) (.+)$`));
   const before = s.match(new RegExp(`^${VERB}(?:to |in )?(.+) @$`));
   // LINK may have eaten the start of the option ("on the next bar"), so try with and without.
-  const value = [after?.[2], after && `${after[1]} ${after[2]}`, before?.[1]].map((w) => w && optionFor(c, w)).find(Boolean);
-  if (value) return { do: "set", value };
+  const value = [after?.[2], after && `${after[1]} ${after[2]}`, before?.[1]].map((w) => (w ? optionFor(c, w) : undefined)).find((v) => v !== undefined); // "" is a value: no MIDI port
+  if (value !== undefined) return { do: "set", value };
   const step = s.match(new RegExp(`^${VERB}@ (?:BIT |LOT )?(up|down|higher|lower)$|^${VERB}(up|down) @$`));
   if (step) return { do: "nudge", by: /up|higher/.test(step[1] ?? step[2]) ? 1 : -1 };
   // "Set X to purple": a value that doesn't exist. The gate says which ones do.
@@ -117,7 +117,7 @@ function forControl(c: Control, t: string): Omit<Command, "control"> | "how" | n
   if (on === "toggle") return { do: "toggle" };
   if (on !== null) return { do: "set", value: on };
   // "Turn the metronome down" is about the metronome, but it only goes on or off: the gate says so.
-  if (new RegExp(`^${VERB}@ (?:(?:BIT|LOT|FULL) )?(?:${UP}|${DOWN}|louder|quieter|softer|faster|slower)$|^${VERB}(?:BIT |LOT )?(?:${UP}|${DOWN}|louder|quieter|softer) @$`).test(s)) return { do: "nudge" };
+  if (new RegExp(`^${VERB}@ (?:(?:BIT|LOT|FULL) )?(?:${UP}|${DOWN}|louder|quieter|softer|faster|slower)(?: BIT| LOT)?$|^${VERB}(?:BIT |LOT )?(?:${UP}|${DOWN}|louder|quieter|softer) @(?: BIT| LOT)?$`).test(s)) return { do: "nudge" };
   return unknown(s);
 }
 

@@ -88,6 +88,14 @@ describe("Assistant", () => {
     expect(await a.ask("blah congas blah")).toBe('I can\'t do that. Did you mean "bring in the congas"?');
   });
 
+  it("says it can't, and why, when a command it understood by itself fails", async () => {
+    const a = new Assistant({ complete: async () => ({ role: "assistant", content: "" }), conversation: fakeTalk().conversation, hasKey: () => false, model: () => "m", state: () => ({}), onEvent: () => {},
+      execute: () => {
+        throw new Error("no sign set called jazz; you have Main");
+      } });
+    expect(await a.ask("use the jazz signs")).toBe("I can't do that: no sign set called jazz; you have Main.");
+  });
+
   const toolCall = (name: string, args: string): ChatMessage => ({ role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name, arguments: args } }] });
 
   it.each([

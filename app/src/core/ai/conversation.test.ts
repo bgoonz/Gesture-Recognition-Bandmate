@@ -38,7 +38,7 @@ describe("a question only gets an answer", () => {
   });
 
   it("about music says what is playing, and starts nothing", () => {
-    expect(talk().say("are the congas on")).toBe("music: status");
+    for (const text of ["are the congas on", "is the bass playing", "is the drone on", "are the drums on"]) expect(talk().say(text)).toBe("music: status");
     expect(talk().say("why did you stop the drums")).toBe("AI"); // it answers, or asks
   });
 
@@ -51,16 +51,36 @@ describe("a question only gets an answer", () => {
   });
 });
 
+describe("the metronome never comes on by mistake", () => {
+  it.each([
+    "is the metronome on", "is the metronome on please", "is the metronome turned on", "so is the metronome on or off", "why is the metronome on", "did you turn on the metronome", "the metronome is on",
+    "turn the metronome down", "turn down the metronome", "can you turn the metronome down?", "turn the metronome down a bit", "turn the metronome all the way down", "make the metronome quieter", "less metronome",
+    "can you change the metronome?",
+  ])("%s", (text) => {
+    for (const metro of [false, true]) {
+      const t = talk({ metro });
+      t.say(text);
+      expect(t.app.settings.metro).toBe(metro);
+    }
+  });
+});
+
 describe("can you change it?", () => {
   it.each([
     ["can you change the tempo?", 'Yes. Say “tempo 108” or “faster”.'],
     ["can you control the metronome", "Yes. Say “metronome on” or “metronome off”."],
     ["change the tempo", "Tempo is 90. Say “tempo 108” or “faster”."],
     ["can you change the MIDI output", "I can't do that: use “Sound comes from” in Settings."],
-  ])("%s", (text, answer) => expect(talk({ bpm: 90 }).say(text)).toBe(answer));
+  ])("%s", (text, answer) => {
+    const t = talk({ bpm: 90 });
+    const before = t.app.settings;
+    expect(t.say(text)).toBe(answer);
+    expect(t.app.settings).toBe(before);
+  });
 
   it("says why not right now", () => {
     expect(talk({}, { followingLogic: true }).say("can you change the tempo")).toBe("Not right now: the tempo is following Logic.");
+    expect(talk({}, { followingLogic: true }).say("change the tempo")).toBe("I can't do that: the tempo is following Logic."); // told, not asked
     expect(talk({}, { mode: "play" }).say("can you change the AI model")).toMatch(/^I can't do that while you play\./);
   });
 
@@ -74,6 +94,8 @@ describe("can you change it?", () => {
 describe("a refusal says why, and changes nothing", () => {
   it.each([
     ["turn the metronome down", "I can't do that. Metronome: on or off."],
+    ["turn the metronome down a bit", "I can't do that. Metronome: on or off."],
+    ["send midi to nothing", "I can't do that: use “Sound comes from” in Settings."],
     ["set the time signature to purple", "I can't do that. Time signature: 4/4, 3/4, 6/8, 5/8, 7/8, 5/4 or 12/8."],
     ["mute browser sound", "I can't do that: use “Sound comes from” in Settings."],
     ["delete sign one", "I can't do that: deleting is only done by hand, in Train."],
