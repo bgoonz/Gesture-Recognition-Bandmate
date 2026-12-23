@@ -1,14 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Stands in for the browser's speech recognition: say() delivers a finished sentence. */
+/** Stands in for the browser's speech recognition: say() delivers a sentence word by word, then the finished one. */
 async function fakeSpeech(page: Page) {
   await page.addInitScript(() => {
     class FakeRecognition {
       onresult: ((e: unknown) => void) | null = null;
       onend: (() => void) | null = null;
       start() {
-        (window as unknown as { say: (t: string) => void }).say = (t) =>
-          this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] });
+        const hear = (t: string, isFinal: boolean) => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal })] });
+        (window as unknown as { say: (t: string) => void }).say = (t) => {
+          const words = t.split(" ");
+          words.forEach((_, i) => hear(words.slice(0, i + 1).join(" ").toLowerCase().replace(/[,?]/g, ""), false));
+          hear(t, true);
+        };
       }
       stop() {}
       abort() {}
@@ -190,4 +194,38 @@ test("writes a part with the AI, keeps it, and plays it again without the AI", a
   await say("Kazoo, give me a funky bass line");
   await expect(sub).toContainText("sparse funk bass", { timeout: 5000 });
   expect(requests).toBe(before);
+});
+
+test("answers a question without acting, does a polite request, and refuses over the video", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const metronome = page.getByRole("checkbox", { name: "Metronome", exact: true });
+  await expect(metronome).not.toBeChecked();
+
+  await say("Kazoo, is the metronome on?");
+  await expect(caption).toContainText("No. Metronome is off.");
+  await expect(metronome).not.toBeChecked();
+
+  await say("Kazoo, can you turn on the metronome?");
+  await expect(caption).toContainText("Metronome on");
+  await expect(metronome).toBeChecked();
+
+  await say("Kazoo, turn the metronome down");
+  await expect(caption).toContainText("I can't do that. Metronome: on or off.");
+  await expect(metronome).toBeChecked();
+  await expect(page.locator(".kazoo-log")).toContainText("I can't do that. Metronome: on or off.");
+});
+
+test("asks which of two settings is meant, and takes the answer without its name", async ({ page }) => {
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  await say("Kazoo, sensitivity up");
+  await expect(caption).toContainText("Signs fire, or knob sensitivity?");
+  await say("we should play that again");
+  await expect(caption).toContainText("Signs fire, or knob sensitivity?");
+  await say("the knob one");
+  await expect(caption).toContainText("Knob sensitivity 1 → 1.2");
 });

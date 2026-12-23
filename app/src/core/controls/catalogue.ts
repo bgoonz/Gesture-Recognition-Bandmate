@@ -85,7 +85,8 @@ export const CONTROLS: readonly Control[] = [
   number("bpm", {
     id: "tempo", label: "Tempo", says: ["tempo", "bpm", "speed"], section: "top bar", voice: "always", where: TOP_BAR,
     help: "Beats per minute.",
-    min: 40, max: 220, step: 1, unit: "", nudge: 6,
+    min: 40, max: 220, step: 1, unit: "", nudge: 6, scales: true, alone: true,
+    up: ["faster", "quicker", "speed up", "speed it up"], down: ["slower", "slow down", "slow it down"],
     ready: (ctx) => (ctx.followingLogic ? "the tempo is following Logic" : null),
   }),
   key,
@@ -98,7 +99,7 @@ export const CONTROLS: readonly Control[] = [
     { value: "right away", label: "right away", says: ["immediately", "instantly", "now", "straight away"], saved: "none" },
     { value: "next bar", label: "on the next bar", says: ["the next bar", "on the bar", "bar"], saved: "bar", once: "beat" }, // "next beat" was a choice once
   ], {
-    id: "chord_changes_land", label: "Changes land", says: ["changes land", "changes", "chord changes"], section: "top bar", voice: "always", where: TOP_BAR,
+    id: "chord_changes_land", label: "Changes land", says: ["changes land", "changes should land", "changes should happen", "changes", "chord changes", "chords change", "chords should change", "chords land"], section: "top bar", voice: "always", where: TOP_BAR,
     help: "When a sign's change happens: right away, or in time on the next bar.",
   }),
   onOff("kazoo", {
@@ -113,19 +114,19 @@ export const CONTROLS: readonly Control[] = [
   number("strict", {
     id: "sign_sensitivity", label: "Signs fire", says: ["signs fire", "sign sensitivity", "sensitivity"], section: "everyday", voice: "always", where: EVERYDAY,
     help: "How easily signs fire. Lower is strict: fewer accidental signs. Higher is relaxed: fewer missed signs.",
-    ...SENSITIVITY, unit: "%", nudge: 10, slider: { low: "strict", high: "relaxed" },
+    ...SENSITIVITY, unit: "%", nudge: 10, alone: true, up: ["more relaxed", "looser"], down: ["stricter", "more strict"], slider: { low: "strict", high: "relaxed" },
   }, { shown: toSensitivity, saved: toStrict }),
   onOff("bothHands", {
-    id: "both_hands", label: "Use both hands for signs", says: ["use both hands for signs", "both hands", "two hands"], section: "everyday", voice: "always", where: EVERYDAY,
+    id: "both_hands", label: "Use both hands for signs", says: ["use both hands for signs", "both hands", "two hands"], opposite: ["one hand", "one hand for signs"], section: "everyday", voice: "always", where: EVERYDAY,
     help: "A sign can take both hands. When this is off, only the hand closest to the camera counts.",
     hint: (s) => (s.bothHands ? "Keep both hands in view while you record a two-handed sign." : "Only the hand closest to the camera counts. The other one is ignored."),
   }),
   onOff("sevenths", {
-    id: "seventh_chords", label: "7th chords", says: ["seventh chords", "7th chords", "sevenths", "7ths"], plural: true, section: "everyday", voice: "always", where: EVERYDAY,
+    id: "seventh_chords", label: "7th chords", says: ["seventh chords", "7th chords", "sevenths", "7ths", "seventh chord", "7th chord", "seventh", "7th"], opposite: ["plain chords"], plural: true, section: "everyday", voice: "always", where: EVERYDAY,
     help: "Adds the seventh to every chord.",
   }),
   onOff("metro", {
-    id: "metronome", label: "Metronome", says: ["metronome", "click", "click track"], section: "everyday", voice: "always", where: EVERYDAY,
+    id: "metronome", label: "Metronome", says: ["metronome", "metro nome", "metro gnome", "click", "click track"], section: "everyday", voice: "always", where: EVERYDAY,
     help: "A click on every beat.",
   }),
   choice("heightKnob", knobOptions, {
@@ -158,14 +159,14 @@ export const CONTROLS: readonly Control[] = [
 
   // ----- Settings: Exact numbers -----
   number("dwell", {
-    id: "hold_ms", label: "Hold before a sign counts", says: ["hold before a sign counts", "hold time", "sign hold", "hold"], section: "exact numbers", voice: "always", where: EXACT,
+    id: "hold_ms", label: "Hold before a sign counts", says: ["hold before a sign counts", "hold time", "sign hold"], section: "exact numbers", voice: "always", where: EXACT,
     help: "How long a sign must be held before it counts.",
-    min: 0, max: 1500, step: 25, unit: " ms", nudge: 50,
+    min: 0, max: 1500, step: 25, unit: " ms", nudge: 50, up: ["longer"], down: ["shorter"],
   }),
   number("motion", {
     id: "motion_limit", label: "Ignore hands moving faster than", says: ["ignore hands moving faster than", "motion limit", "hand speed limit", "hand speed"], section: "exact numbers", voice: "always", where: EXACT,
     help: "Hands moving faster than this are not read as signs.",
-    min: 0.5, max: 20, step: 0.5, unit: " palms/s", nudge: 1,
+    min: 0.5, max: 20, step: 0.5, unit: " palms/s", nudge: 1, up: ["faster"], down: ["slower"],
   }),
   number("knobGain", {
     id: "knob_sensitivity", label: "Knob sensitivity", says: ["knob sensitivity", "sensitivity"], section: "exact numbers", voice: "always", where: EXACT,

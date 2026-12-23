@@ -1,5 +1,7 @@
 // Gives the control list (core/controls) this app to work on.
+import { control } from "../core/controls/catalogue";
 import { run, type Outcome } from "../core/controls/gate";
+import { touch, type Touched } from "../core/controls/touched";
 import type { Command, ControlContext, Source, Value } from "../core/controls/types";
 import { logicPort } from "../core/midi/soundSource";
 import { localSpeechSupported } from "../services/speech";
@@ -33,6 +35,8 @@ function contextFor(app: Bandmate): ControlContext {
 
 export class Controls {
   readonly context: ControlContext;
+  /** The control that was changed last. */
+  touched: Touched | null = null;
 
   constructor(app: Bandmate) {
     this.context = contextFor(app);
@@ -40,11 +44,13 @@ export class Controls {
 
   /** Every change to a control goes through here: all of the commands, or none. */
   run(commands: readonly Command[], source: Source): Outcome {
-    return run(commands, source, this.context);
+    const outcome = run(commands, source, this.context);
+    this.touched = touch(this.touched, commands, source, outcome, performance.now(), (id) => control(id).get(this.context));
+    return outcome;
   }
 
   /** From a button, field or menu on screen. */
-  set(control: string, value: Value) {
-    this.run([{ do: "set", control, value }], "screen");
+  set(id: string, value: Value) {
+    this.run([{ do: "set", control: id, value }], "screen");
   }
 }

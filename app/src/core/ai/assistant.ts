@@ -2,11 +2,10 @@
 // The network call is injected (services/openrouter.ts), so this runs in tests without one.
 import type { Source } from "../controls/types";
 import type { Undoable } from "../controls/undo";
-import type { Sign } from "../signs/types";
+import type { Conversation } from "./conversation";
 import { nearestCommand } from "./repair";
-import { localRoute } from "./router";
 import { unfinished } from "./unfinished";
-import { SYSTEM_PROMPT, TOOLS, type ToolCall, type ToolDef } from "./tools";
+import { SYSTEM_PROMPT, TOOLS, type ToolDef } from "./tools";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -35,10 +34,8 @@ export interface AssistantDeps {
   model: () => string;
   execute: (name: string, args: Record<string, unknown>, run: Run) => string;
   state: () => object;
-  /** A last look before asking the AI, e.g. for a part that was kept. */
-  recall?: (text: string) => ToolCall[] | null;
-  /** The signs a command may name. */
-  signs?: () => readonly Sign[];
+  /** Understands what doesn't need the AI. */
+  conversation: Conversation;
   onEvent: (e: AssistantEvent) => void;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
@@ -81,22 +78,28 @@ export class Assistant {
   async ask(text: string, run: Run = { source: "typed", changes: [] }): Promise<string> {
     const n = ++this.asked;
     const reply = await this.answer(text, run);
+    if (n === this.asked) this.d.conversation.said(reply);
     this.d.onEvent({ kind: "assistant", text: reply, request: text, late: n !== this.asked });
     return reply;
   }
 
   private async answer(text: string, run: Run): Promise<string> {
     this.d.onEvent({ kind: "user", text });
-    const routed = localRoute(text, this.d.signs?.()) ?? this.d.recall?.(text) ?? null;
-    if (!routed && unfinished(text)) {
+    const meaning = this.d.conversation.understand(text, run.source);
+    if (meaning.kind !== "ai") {
+      this.d.onEvent({ kind: "route", text: meaning.kind === "calls" ? `understood locally: ${meaning.calls.map((c) => c.name).join(", ")}` : "answered locally" });
+      const reply = meaning.kind === "calls" ? meaning.calls.map((c) => this.run(c.name, c.args, run)).join("; ") : meaning.text;
+      this.remember(text, reply);
+      return reply;
+    }
+    if (unfinished(text)) {
       this.d.onEvent({ kind: "route", text: "the sentence breaks off, so nothing was changed" });
       return `I only heard "${text}". What should I do?`;
     }
-    this.d.onEvent({ kind: "route", text: routed ? `understood locally: ${routed.map((c) => c.name).join(", ")}` : this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
-    if (routed) return routed.map((c) => this.run(c.name, c.args, run)).join("; ");
+    this.d.onEvent({ kind: "route", text: this.d.hasKey() ? `asking the AI (${this.d.model()})` : "needs the AI, but there is no OpenRouter key" });
     if (!this.d.hasKey()) {
       const near = nearestCommand(text);
-      return near ? `Didn't catch that. Did you mean "${near}"?` : "I don't know that one yet. Try \"what can I say\", or add an OpenRouter key in Settings for free-form asks.";
+      return near ? `I can't do that. Did you mean "${near}"?` : "I can't do that. Try \"what can you do?\", or add an OpenRouter key in Settings for free-form asks.";
     }
     if (this.calls >= this.maxCalls) return `AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`;
     const gap = this.minGapMs - (this.now - this.lastCall);
@@ -107,7 +110,7 @@ export class Assistant {
     this.busy = controller;
     const messages: ChatMessage[] = [
       { role: "system", content: `${SYSTEM_PROMPT}\nCurrent state: ${JSON.stringify(this.d.state())}` },
-      ...this.history.slice(-6),
+      ...this.history,
       { role: "user", content: text },
     ];
     try {
@@ -117,7 +120,7 @@ export class Assistant {
         messages.push(msg);
         if (!msg.tool_calls?.length) {
           const reply = (msg.content || "Done.").trim();
-          this.history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+          this.remember(text, reply);
           return reply;
         }
         for (const tc of msg.tool_calls) {
@@ -133,6 +136,11 @@ export class Assistant {
     } finally {
       this.busy = null;
     }
+  }
+
+  /** The AI sees the last few requests, including the ones it wasn't needed for. */
+  private remember(text: string, reply: string) {
+    this.history = [...this.history, { role: "user", content: text } as const, { role: "assistant", content: reply } as const].slice(-6);
   }
 
   /** A stop always wins: cancel a request in flight so a late reply can't start music. */

@@ -87,7 +87,7 @@ function ExactNumbers() {
   return (
     <details className="advanced">
       <summary>Exact numbers</summary>
-      <p className="hint">Kazoo can change everything under Everyday, your instrument and these numbers, but not “Sound, one by one”. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
+      <p className="hint">Kazoo can change everything under Everyday, your instrument and these numbers, but not “Sound, one by one”. None of that needs the AI key: say “hold time 300”, “metronome off” or “what can you do?”.</p>
       <Section name="exact numbers" />
 
       <h3>Sound, one by one</h3>

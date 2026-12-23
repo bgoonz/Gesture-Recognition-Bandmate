@@ -33,6 +33,7 @@ const amount = (v: unknown) => (v === undefined ? undefined : Number(v));
 /** What a tool call asks of the controls, or null when it is about something else. */
 export function toCommands(name: string, a: Record<string, unknown>): Command[] | null {
   switch (name) {
+    case "control": return [a as unknown as Command]; // from the local rules, which speak in commands
     case "change_setting": return [{ do: "set", control: String(a.setting), value: a.value }];
     case "set_tempo": return [a.bpm !== undefined ? { do: "set", control: "tempo", value: a.bpm } : { do: "nudge", control: "tempo", by: amount(a.change), times: amount(a.times) }];
     case "set_key": return [{ do: "set", control: "key", value: a.mode === undefined ? a.tonic : `${a.tonic} ${a.mode}` }];

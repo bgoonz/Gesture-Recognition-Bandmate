@@ -2,6 +2,7 @@
 // It owns everything real-time (frame loop, clocks, MIDI) outside React, and publishes what
 // the UI needs to the store. Components call its methods; nothing else writes the store.
 import { Assistant } from "../core/ai/assistant";
+import { ANSWER_MS, Conversation } from "../core/ai/conversation";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
 import { barCount, describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, sameIntent, type Intent, type PatternId, type RhythmIntent, type StopIntent } from "../core/intents/intents";
@@ -104,6 +105,16 @@ export class Bandmate {
   readonly tapTempo = new TapTempo();
   readonly assistant: Assistant;
   readonly controls = new Controls(this);
+  private readonly conversation = new Conversation({
+    context: this.controls.context,
+    touched: () => this.controls.touched,
+    signs: () => this.signs,
+    recall: (text) => {
+      const part = findKept(this.keptParts(), text);
+      return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
+    },
+    now: () => performance.now(),
+  });
 
   macroVals = [64, 64, 50, 40];
   droneOn = false;
@@ -150,7 +161,7 @@ export class Bandmate {
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
-  private readonly wake = new WakeParser();
+  private readonly wake = new WakeParser({ isAnswer: (text) => this.conversation.answers(text) });
   /** K is held (or was a moment ago). */
   private talking = false;
   private talkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -234,11 +245,7 @@ export class Bandmate {
       model: () => this.settings.aiModel,
       execute: (name, args, run) => executeTool(this, name, args, run),
       state: () => aiState(this),
-      signs: () => this.signs,
-      recall: (text) => {
-        const part = findKept(this.keptParts(), text);
-        return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
-      },
+      conversation: this.conversation,
       onEvent: (e) => {
         const { kind, text } = e;
         if (kind === "error" && e.code) this.kazooLog("code", e.code, "not played, because of the error");
@@ -247,7 +254,7 @@ export class Bandmate {
         if (kind === "assistant") {
           this.log({ kind: "ai", text: `✦ Kazoo heard “${e.request}”: ${text}` });
           if (e.late) return; // the caption is about the newer request
-          this.showCaption(this.lastHeard, text, 6000);
+          this.showCaption(this.lastHeard, text, this.conversation.waiting ? ANSWER_MS : 6000);
           if (this.state.voice === "thinking") this.setVoice(this.stopListening ? "listening" : "off");
         }
       },

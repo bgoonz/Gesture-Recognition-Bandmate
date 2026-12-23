@@ -55,6 +55,8 @@ interface Base {
 
 export interface OnOffControl extends Base {
   kind: "on/off";
+  /** What people ask for instead when they want it off. */
+  opposite?: string[];
 }
 
 export interface NumberControl extends Base {
@@ -68,6 +70,13 @@ export interface NumberControl extends Base {
   unit: string;
   /** How far "up" or "a bit more" goes. */
   nudge: number;
+  /** Other words for more and less of it. */
+  up?: string[];
+  down?: string[];
+  /** Those words mean this control even when it isn't named. */
+  alone?: true;
+  /** It can be halved and doubled. */
+  scales?: true;
   /** Shown as a slider, if given; with a word at each end. */
   slider?: { low?: string; high?: string };
 }

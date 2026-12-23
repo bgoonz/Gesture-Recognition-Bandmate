@@ -7,7 +7,6 @@ import { record } from "../core/controls/undo";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, pickProgression, PROGRESSION_NAMES, type Progression, type ProgressionName } from "../core/music/progression";
 import { ROMAN } from "../core/music/theory";
-import { METERS } from "../core/music/meter";
 import { findSign } from "../core/signs/names";
 import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
 import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
@@ -116,10 +115,10 @@ function runControls(app: Bandmate, commands: Command[], { source, changes }: Ru
 }
 
 export function executeTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
-  if (name === "set_meter" && a.meter === undefined) return `Which one? Say for example "change it to 6/8". I know ${METERS.join(", ")}`;
   const commands = toCommands(name, a);
   if (commands) return runControls(app, commands, run);
   const result = runTool(app, name, a);
+  if (name !== "status" && name !== "help") app.controls.touched = null; // "again" and "a bit more" are no longer about a setting
   app.lastAdded = addedBy(app, name, a) ?? app.lastAdded;
   return result;
 }
