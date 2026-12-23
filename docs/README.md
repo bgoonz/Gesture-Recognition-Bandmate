@@ -35,7 +35,6 @@ The app itself is in [`../app/`](../app/README.md) (`cd app`, `npm install`, `np
 | — | [Merge train](merge-train.md) | How finished branches are merged together, tested once and landed on `main` |
 | — | [Hosting with Music Lab](music-lab-hosting-plan.md) | Whether to join this repo with Music Lab: share an address first, keep two repos, and when and how to join them later |
 | — | [Partner access](partner-access-plan.md) | How a partner can sign in and use Bryan's OpenRouter and Modal without seeing the keys: options compared, spending caps, and the steps |
-| — | [Small-model jam partner](small-model-jam-partner.md) | Can a small AI model listen to the drums and play along? Magenta RealTime 3 and others, where they could run (Mac, PC, rented GPU), and a listening test to try first |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never
 makes sound itself, a DAW/VST host does". Docs 04 and 07 suggest starting with an in-browser
