@@ -21,6 +21,7 @@ export function SettingsDrawer() {
       <h3>Everyday</h3>
       <Section name="everyday" />
       <h3>Set up once</h3>
+      <ControlField id="instrument" />
       <SoundSourceSetting />
       <KazooSetup />
       <h3>Fix a problem</h3>
@@ -67,7 +68,7 @@ function FixAProblem() {
   return (
     <>
       <div className="fixes">
-        <button onClick={() => bandmate.fixSigns("fires while drumming")}>Signs fire while I drum</button>
+        <button onClick={() => bandmate.fixSigns("fires while drumming")}>Signs fire while I play</button>
         <button onClick={() => bandmate.fixSigns("gets missed")}>My signs get missed</button>
       </div>
       {fix && (
@@ -86,7 +87,7 @@ function ExactNumbers() {
   return (
     <details className="advanced">
       <summary>Exact numbers</summary>
-      <p className="hint">Kazoo can change everything under Everyday and these numbers too, but not “Sound, one by one”. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
+      <p className="hint">Kazoo can change everything under Everyday, your instrument and these numbers, but not “Sound, one by one”. “Seventh chords on” and “metronome off” work without the AI key; most others need it.</p>
       <Section name="exact numbers" />
 
       <h3>Sound, one by one</h3>
@@ -97,7 +98,7 @@ function ExactNumbers() {
       <p className="hint">
         {midi.clockName ? `Clock input: ${midi.clockName}. ${midi.following ? `Following Logic at ${midi.bpm} BPM.` : "Logic isn't playing, so the app uses its own tempo."}` : "No clock input: the app uses its own tempo."}
       </p>
-      <p className="hint">Knobs are sent on MIDI channel 16: CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement. Setting up Logic: docs/logic-integration.md.</p>
+      <p className="hint">Knobs are sent on MIDI channel 16: CC 20 Intensity, 21 Brightness, 22 Space, 23 Movement. Setting up Logic: docs/integrations/logic-integration.md.</p>
     </details>
   );
 }

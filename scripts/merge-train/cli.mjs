@@ -1,5 +1,5 @@
 // Merge train: merges the branches that are ready together and tests them once, as a set.
-// How to use it: docs/merge-train.md
+// How to use it: docs/guides/merge-train.md
 import { constants, setPriority } from "node:os";
 import { createChecker } from "./lib/checks.mjs";
 import { git, openRepo, shaOf, short, unmergedBranches } from "./lib/repo.mjs";

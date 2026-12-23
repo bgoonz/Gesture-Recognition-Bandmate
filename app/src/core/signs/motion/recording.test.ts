@@ -26,7 +26,7 @@ const swipeTake = (seed: number, t0: number) => [...part(STILL, { ms: 600, t0, s
 
 describe("MovementRecordingSession", () => {
   it("keeps the moving part of each take, and picks it out of drumming", () => {
-    const steps = movementSteps("Swipe", { plain: 4, stick: 0, groove: 2 });
+    const steps = movementSteps("Swipe", "drums", { plain: 4, inHandTakes: 0, groove: 2 });
     const rec = record(steps, (kind, i, t0) => {
       if (kind === "plain") return swipeTake(i + 1, t0);
       // Drum, swipe, drum.
@@ -44,7 +44,7 @@ describe("MovementRecordingSession", () => {
   });
 
   it("doesn't keep a take with no movement", () => {
-    const rec = record(movementSteps("Swipe", { plain: 2, stick: 0, groove: 0 }), (_, i, t0) => part(STILL, { ms: 2400, t0, seed: i }));
+    const rec = record(movementSteps("Swipe", "drums", { plain: 2, inHandTakes: 0, groove: 0 }), (_, i, t0) => part(STILL, { ms: 2400, t0, seed: i }));
     expect(rec.result()).toBeNull();
   });
 });

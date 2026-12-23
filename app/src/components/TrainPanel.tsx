@@ -14,6 +14,7 @@ export function TrainPanel() {
   const vocab = useActiveVocabulary();
   const selectedId = useAppStore((s) => s.selectedSignId);
   const candidate = useAppStore((s) => s.hud.candidate);
+  const hasInstrument = useAppStore((s) => s.settings.instrument !== "none");
   const fileRef = useRef<HTMLInputElement>(null);
   const selected = vocab.signs.find((s) => s.id === selectedId) ?? null;
   const userSigns = vocab.signs.filter((s) => !isBuiltIn(s.id));
@@ -31,7 +32,7 @@ export function TrainPanel() {
       </div>
       <SignSets />
       <ol className="steps">
-        <li><b>{vocab.signs[0].name}</b> (first row): record 30 seconds of normal drumming and resting, so those hand shapes never trigger anything.</li>
+        <li><b>{vocab.signs[0].name}</b> (first row): record 30 seconds of {hasInstrument ? "normal playing and resting" : "moving your hands normally"}, so those hand shapes never trigger anything.</li>
         <li><b>{vocab.signs[1].name}</b> (second row): pick a hand shape for "stop". It pauses everything that's playing; make it again to carry on.</li>
         <li><b>+ New sign</b>: name it, choose what it plays, press <b>Record</b> and follow the prompts on the video. Click a name in the list to change it. A sign can hold still or move (a flick, a circle, opening your hand): just do it, and the app works out which.</li>
         <li><b>+ Add synonym</b>: another way to make the same sign.</li>
@@ -127,7 +128,7 @@ function SignEditor({ sign }: { sign: Sign }) {
         {sign.variants.map((v, i) => (
           <div className="variant" key={v.id}>
             <span className="vname">{shapeName(i)}</span>
-            <span className="kbd">{isMovement(v) ? `moves · done ${v.takes!.length} time${v.takes!.length === 1 ? "" : "s"}` : v.samples.length ? `${isRest ? "" : "holds still · "}${v.samples.length} samples` : "not recorded yet"}{isRest && v.takes?.length ? ` · ${Math.round(playingSeconds(v))} s of drumming` : ""}{!isRest && usesBothHands(v) ? " · both hands" : ""}</span>
+            <span className="kbd">{isMovement(v) ? `moves · done ${v.takes!.length} time${v.takes!.length === 1 ? "" : "s"}` : v.samples.length ? `${isRest ? "" : "holds still · "}${v.samples.length} samples` : "not recorded yet"}{isRest && v.takes?.length ? ` · ${Math.round(playingSeconds(v))} s of playing` : ""}{!isRest && usesBothHands(v) ? " · both hands" : ""}</span>
             {!isRest && !bothHands && usesBothHands(v) && <span className="hint">Turn on “Use both hands for signs” in Settings to use this.</span>}
             <span className="spacer" />
             <button className="rec small" disabled={recording} onClick={() => bandmate.startRecording(sign.id, v.id)}>

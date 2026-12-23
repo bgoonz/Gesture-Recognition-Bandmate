@@ -44,7 +44,7 @@ export function fixSigns(problem: SignProblem, s: SignTuning, last: SignFix | nu
   const undo = shownFix(last, s)?.undo ?? [];
   if (!changes.length) {
     const text = stricter
-      ? `This is as strict as it goes. Record “${restName}” again in Train, with your normal drumming, so those hand shapes are known.`
+      ? `This is as strict as it goes. Record “${restName}” again in Train, the way you normally play, so those hand shapes are known.`
       : "This is as relaxed as it goes. Open the sign in Train and record it again, the way you make it while playing.";
     return { text, now: pick(s), undo };
   }

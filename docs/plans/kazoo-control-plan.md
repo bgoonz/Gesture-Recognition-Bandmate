@@ -1,6 +1,6 @@
 # Kazoo controls the whole app
 
-Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](voice-control-architecture.md) and extends [kazoo-roadmap.md](kazoo-roadmap.md). It assumes `simple-settings` and `strudel` are on main; building in Kazoo's files starts only then.
+Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../architecture/voice-control-architecture.md) and extends [kazoo-roadmap.md](kazoo-roadmap.md). It assumes `simple-settings` and `strudel` are on main; building in Kazoo's files starts only then.
 
 **Goal.** Bryan says one plain sentence and Kazoo changes any setting or runs any action, or says clearly that it can't. In Play that sentence is all Kazoo ever asks of the drummer.
 

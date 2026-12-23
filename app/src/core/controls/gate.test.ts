@@ -37,6 +37,8 @@ describe("a change says what it did, in the words on screen", () => {
     [{ do: "nudge", control: "tempo", times: 0.5 }, "Tempo 90 → 45"],
     [{ do: "nudge", control: "knob_sensitivity", by: 0.2 }, "Knob sensitivity 1 → 1.2"],
     [{ do: "toggle", control: "metronome" }, "Metronome on"],
+    [set("instrument", "guitar"), "I play Guitar"],
+    [set("instrument", "none"), "I play No instrument"],
     [set("sound_source", "logic"), "Sound comes from Logic"],
   ])("%j", (command, reply) => expect(ask(command)).toMatchObject({ ok: true, reply }));
 
@@ -74,6 +76,7 @@ describe("refusals change nothing", () => {
     ["no value", { do: "set", control: "metronome" }, "I can't do that. Metronome: on or off."],
     ["not a number", set("hold_ms", "long"), "I can't do that. Hold before a sign counts: 0 ms to 1500 ms."],
     ["an unknown choice", set("chord_changes_land", "next beat"), "I can't do that. Changes land: right away or on the next bar."],
+    ["an unknown instrument", set("instrument", "tuba"), "I can't do that. I play: Drums, Guitar, Bass, Keys, Another instrument or No instrument."],
     ["an unknown key", set("key", "H"), "I can't do that. Key: any note from C to B, major or minor."],
     ["on, for a number", { do: "toggle", control: "tempo" }, "I can't do that. Tempo: 40 to 220."],
     ["up, for a choice", { do: "nudge", control: "time_signature", by: 1 }, "I can't do that. Time signature: 4/4, 3/4, 6/8, 5/8, 7/8, 5/4 or 12/8."],

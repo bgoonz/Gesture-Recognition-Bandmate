@@ -73,7 +73,7 @@ Web MIDI and IAC buses.
 `setChord(notes, when)`, `droneNote(note, when)`, `stopAll()`, `trigger(controlId)`,
 `setIntensity(0..1)`, plus a clock source. Two implementations:
 - `MidiEngine`: speaks the MIDI contract defined in
-  [logic-integration.md](logic-integration.md) (the source of truth for channels, note
+  [logic-integration.md](../integrations/logic-integration.md) (the source of truth for channels, note
   and CC numbers). Code: `BandmateMidiEngine` in `tools/midi-bridge/midiEngine.js`.
 - `ToneEngine`: in-browser fallback so the app runs without Logic (Bryan's Windows dev
   machine), using its own internal clock.

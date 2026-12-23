@@ -4,6 +4,7 @@ import { soundSource } from "../midi/soundSource";
 import { METERS, type Meter } from "../music/meter";
 import { TONICS, type Mode, type Tonic } from "../music/theory";
 import { DEFAULT_SETTINGS, type ChordSigns, type Settings } from "../settings";
+import { INSTRUMENT_WORDS, INSTRUMENTS, type Instrument } from "../signs/instruments";
 import { SENSITIVITY, toSensitivity, toStrict } from "../signs/tuning";
 import { choice, number, onOff } from "./build";
 import type { ChoiceControl, Control, Option } from "./types";
@@ -50,6 +51,10 @@ const key: ChoiceControl = {
 const METER_WORDS: Record<Meter, string[]> = {
   "4/4": ["four four", "44", "common time"], "3/4": ["three four", "34", "waltz"], "6/8": ["six eight", "68"], "5/8": ["five eight", "58"],
   "7/8": ["seven eight", "78"], "5/4": ["five four", "54"], "12/8": ["twelve eight", "128"],
+};
+
+const INSTRUMENT_SAYS: Record<Instrument, string[]> = {
+  drums: ["the drums"], guitar: ["the guitar"], bass: ["the bass", "bass guitar"], keys: ["the keys", "keyboard", "piano", "the piano"], other: ["something else"], none: ["nothing"],
 };
 
 const knobOptions = [
@@ -134,6 +139,14 @@ export const CONTROLS: readonly Control[] = [
   }),
 
   // ----- Settings: Set up once -----
+  choice("instrument", INSTRUMENTS.map((i) => ({ value: i, label: INSTRUMENT_WORDS[i].label, says: INSTRUMENT_SAYS[i] })), {
+    id: "instrument", label: "I play", says: ["i play", "my instrument", "instrument"], section: "set up once", voice: "always", where: SETUP,
+    help: "What you play, so that training asks for each sign with it in your hands.",
+    hint: ({ instrument }) => {
+      const { inHand } = INSTRUMENT_WORDS[instrument];
+      return `${inHand ? `Training also asks for each sign ${inHand}.` : "Training skips the steps that need an instrument."} Signs you've already taught keep working.`;
+    },
+  }),
   soundComesFrom,
   onOff("localSpeech", {
     id: "local_speech", label: "Recognize speech on this computer", says: ["recognize speech on this computer", "speech on this computer", "local speech"], section: "set up once", voice: "train", where: SETUP,

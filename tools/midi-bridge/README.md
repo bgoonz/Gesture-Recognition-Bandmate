@@ -1,6 +1,6 @@
 # Bandmate MIDI bridge test page
 
-A standalone page that speaks the bandmate's MIDI contract to **Logic Pro** on the drummer's Mac. Use it to build and check the Logic project (tracks, Live Loops scenes, Learned controls) before any camera code is involved. Full contract and Logic setup: [docs/logic-integration.md](../../docs/logic-integration.md).
+A standalone page that speaks the bandmate's MIDI contract to **Logic Pro** on the drummer's Mac. Use it to build and check the Logic project (tracks, Live Loops scenes, Learned controls) before any camera code is involved. Full contract and Logic setup: [docs/integrations/logic-integration.md](../../docs/integrations/logic-integration.md).
 
 ## Run
 

@@ -113,7 +113,7 @@ Bandmate also limits itself to one AI request every 2 seconds and 300 per sessio
 
 ## Coming later
 
-Planned, not built yet. Details in [the Kazoo roadmap](../kazoo-roadmap.md).
+Planned, not built yet. Details in [the Kazoo roadmap](../plans/kazoo-roadmap.md).
 
 - **Song sections:** "save this as the chorus", then "go to the chorus".
 - **"On this sign":** show a sign instead of saying its name.

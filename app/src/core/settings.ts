@@ -1,11 +1,14 @@
 import type { Quantize } from "./clock/clock";
 import type { Meter } from "./music/meter";
 import type { Mode } from "./music/theory";
+import type { Instrument } from "./signs/instruments";
 
 export const CHORD_SIGNS = ["take over", "add", "swap"] as const;
 export type ChordSigns = (typeof CHORD_SIGNS)[number];
 
 export interface Settings {
+  /** What the player plays: training shows each sign with it in hand. */
+  instrument: Instrument;
   tonic: string;
   mode: Mode;
   sevenths: boolean;
@@ -46,6 +49,7 @@ export interface Settings {
 export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
+  instrument: "drums",
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",

@@ -48,7 +48,7 @@ One agent does this at a time (a lock makes sure of it).
 4. **Tell people.** Let the threads know what landed and what was held, and why. Delete landed
    branches only if their threads are finished with them.
 5. **Publish.** Push `main` once per train, after it has landed: `git push origin main`. That updates
-   the live site (see [hosting-plan.md](hosting-plan.md)). Bryan has said finished work can go out
+   the live site (see [hosting-plan.md](../plans/hosting-plan.md)). Bryan has said finished work can go out
    without asking. Never force-push `main`.
 
 ## When something goes wrong
@@ -70,7 +70,7 @@ tests run alone because they are sensitive to timing. Everything else gives way 
 and whatever else is open, but the browser tests need normal priority. On a busy PC they fail at
 random, so start a train when nobody is playing or measuring sound and few other threads are testing. Each run uses its own port, set through
 `BANDMATE_PORT`, so it can't test the code of a dev server that is already open on 5174. The list
-is `STAGES` in [`scripts/merge-train/lib/checks.mjs`](../scripts/merge-train/lib/checks.mjs).
+is `STAGES` in [`scripts/merge-train/lib/checks.mjs`](../../scripts/merge-train/lib/checks.mjs).
 
 The first run installs packages in `.worktrees/train`, which takes a few minutes. Later runs
 only do that when `package-lock.json` changes. Logs and the list of ready branches are kept in

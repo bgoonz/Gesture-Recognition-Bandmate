@@ -1,6 +1,6 @@
 # Kazoo roadmap: fully featured and easy to use
 
-Dec 21, 2026. Research and build plan. It builds on [kazoo-voice-plan.md](kazoo-voice-plan.md) and item 10 of [ux-research.md](ux-research.md), and changes two decisions from the voice plan (marked **Changed**).
+Dec 21, 2026. Research and build plan. It builds on [kazoo-voice-plan.md](kazoo-voice-plan.md) and item 10 of [ux-research.md](../ux/ux-research.md), and changes two decisions from the voice plan (marked **Changed**).
 
 Dec 23, 2026: the plan for Kazoo controlling every setting and action is in [kazoo-control-plan.md](kazoo-control-plan.md).
 
