@@ -17,6 +17,10 @@ export function fakeApp(settings: Partial<Settings> = {}, rest: Partial<Omit<Con
     followingLogic: false,
     logic: "found",
     localSpeechSupported: true,
+    started: true,
+    dawConnected: true,
+    hasAiKey: true,
+    check: () => null,
     update: (patch) => {
       app.settings = sanitizeSettings({ ...app.settings, ...patch });
     },

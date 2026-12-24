@@ -39,25 +39,52 @@ const formsOf = (c: OnOffControl | NumberControl | ChoiceControl, n: string) => 
 
 const rows = CONTROLS.flatMap((c) => names(c.id).flatMap((n) => formsOf(c, n).map(([text, command]) => [text, { ...command, control: c.id }] as const)));
 
-describe("every form changes the right control, and says so", () => {
+/** The same request as an order and as a question. */
+const phrasings = (text: string) => (/^(?:can|could|please)/.test(text) ? [text] : [text, `can you ${text}?`]);
+
+describe("every form, told and asked, changes the right control in Train, and in Play when it may", () => {
   it.each(rows)("%s", (text, command) => {
-    const { app, say } = fakeTalk();
-    const expected = fakeApp();
-    const { reply } = run([command], "voice", expected);
-    expect(say(text)).toBe(reply);
-    expect(app.settings).toEqual(expected.settings);
+    for (const mode of ["train", "play"] as const)
+      for (const said of phrasings(text)) {
+        const { app, say } = fakeTalk({}, { mode });
+        const expected = fakeApp({}, { mode });
+        const { ok, reply } = run([command], "voice", expected);
+        expect([mode, said, say(said)]).toEqual([mode, said, reply]);
+        expect(app.settings).toEqual(expected.settings);
+        if (mode === "play" && control(command.control).voice !== "always") expect([ok, app.settings]).toEqual([false, fakeApp().settings]);
+      }
   });
 });
 
-const questions = CONTROLS.flatMap((c) => names(c.id).flatMap((n) => [`what is the ${n}`, `what are the choices for ${n}`, ...(c.kind === "on/off" ? [`is the ${n} on?`, `is ${n} off?`] : []), ...(c.kind === "number" ? [`how high can ${n} go?`] : [])].map((q) => [q, c.id] as const)));
+const asked = (c: (typeof CONTROLS)[number], n: string) => [
+  `what is the ${n}`,
+  `what are the choices for ${n}`,
+  ...(c.kind === "on/off" ? [`is the ${n} on?`, `is ${n} off?`] : []),
+  ...(c.kind === "number" ? [`how high can ${n} go?`] : []),
+];
+const questions = CONTROLS.flatMap((c) => names(c.id).flatMap((n) => asked(c, n).map((q) => [q, c.id] as const)));
 
-describe("every question is answered, and changes nothing", () => {
+describe("every question is answered in Train and in Play, and changes nothing", () => {
   it.each(questions)("%s", (text, id) => {
-    const { app, say } = fakeTalk();
-    const before = app.settings;
-    const reply = say(text);
-    expect(reply).toContain(control(id).label);
-    if (text.startsWith("what is")) expect(reply).toBe(`${fact(control(id), control(id).get(app))}.`);
-    expect(app.settings).toBe(before);
+    for (const mode of ["train", "play"] as const) {
+      const { app, say } = fakeTalk({}, { mode });
+      const before = app.settings;
+      const reply = say(text);
+      expect(reply).toContain(control(id).label);
+      if (text.startsWith("what is")) expect(reply).toBe(`${fact(control(id), control(id).get(app))}.`);
+      expect(app.settings).toBe(before);
+    }
+  });
+});
+
+describe("“can you change…” without a value only gets an answer", () => {
+  it.each(CONTROLS.flatMap((c) => names(c.id).map((n) => [n, c.id] as const)))("%s", (n, id) => {
+    for (const mode of ["train", "play"] as const) {
+      const { app, say } = fakeTalk({}, { mode });
+      const before = app.settings;
+      const { voice } = control(id);
+      expect(say(`can you change the ${n}?`)).toMatch(voice === "always" || (voice === "train" && mode === "train") ? /^Yes\. Say “/ : /^I can't do that/);
+      expect(app.settings).toBe(before);
+    }
   });
 });

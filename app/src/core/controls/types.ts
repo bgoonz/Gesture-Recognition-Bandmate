@@ -13,6 +13,12 @@ export interface ControlContext {
   /** Whether Logic can be reached; "choose" when several connections could be it. */
   readonly logic: "found" | "choose" | "none" | "blocked" | "not started";
   readonly localSpeechSupported: boolean;
+  /** "Start camera + sound" was pressed. */
+  readonly started: boolean;
+  readonly dawConnected: boolean;
+  readonly hasAiKey: boolean;
+  /** What only the app knows: why this action can't be done now, or null. `earlier`: what comes before it in the request, which may change that. */
+  check(name: string, args: Record<string, unknown>, earlier: readonly { name: string; args: Record<string, unknown> }[]): string | null;
   update(patch: Partial<Settings>): void;
   setChordSigns(how: ChordSigns): void;
   soundFrom(source: "computer" | "logic"): void;

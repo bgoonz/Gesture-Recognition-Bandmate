@@ -1,34 +1,42 @@
 // Works out what a sentence means before any AI is asked: a question gets an answer, a request
 // becomes tool calls, "a bit more" is about the last thing changed, and a name that fits two
 // controls gets a question back. What it doesn't fully understand goes to the AI as a whole.
+import { ACTIONS, findAction } from "../controls/actions";
+import { actionBlocked, checkCalls, type Call } from "../controls/calls";
 import { control } from "../controls/catalogue";
-import { plan } from "../controls/gate";
-import { sentence } from "../controls/phrases";
-import { answer, byHand, howToChange, isQuestion } from "../controls/questions";
+import { findName, sentence } from "../controls/phrases";
+import { answer, byHand, howDoI, howToChange, howToDo, isQuestion } from "../controls/questions";
 import type { Touched } from "../controls/touched";
-import { toCommands } from "../controls/tools";
 import type { Command, ControlContext, Source } from "../controls/types";
 import { cannot } from "../controls/wording";
-import { tidy, unwrap, withoutOpening } from "../controls/words";
+import { bare, tidy, unwrap, wanted, withoutOpening } from "../controls/words";
 import type { Sign } from "../signs/types";
-import { repair } from "./repair";
+import { findAppAction } from "./actionWords";
+import type { Quantize } from "../clock/clock";
+import { mend, repair } from "./repair";
 import { controlCalls, localRoute } from "./router";
+import { timed } from "./timing";
 import type { ToolCall } from "./tools";
+import { unfinished } from "./unfinished";
+import { toWrite } from "./writing";
 
-/** answer: only say it; calls: do it; ai: not understood here. */
-export type Meaning = { kind: "answer"; text: string } | { kind: "calls"; calls: ToolCall[] } | { kind: "ai" };
+/** answer: only say it; calls: do it, `when` it says to; ai: not understood here. `writing`: the music it asks the AI to write. */
+export type Meaning = { kind: "answer"; text: string } | { kind: "calls"; calls: ToolCall[]; when?: Quantize } | { kind: "ai"; writing?: string };
 
 /** How long "which one?" waits for an answer that needs no wake word. */
 export const ANSWER_MS = 8000;
 /** After this, "a bit more" no longer means the last control. */
 const FOLLOW_UP_MS = 60_000;
 
-const NOT = /\b(?:don t|dont|do not|does not|doesn t|not|never(?! mind))\b/;
-const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it|kill everything)$/;
+const NOT = /\b(?:don t|dont|do not|does not|doesn t|didn t|did not|can t|cannot|won t|shouldn t|not|never(?! mind))\b/;
+const STOP = /^(?:stop|stop it|stop all|stop everything|panic|kill it|kill everything|stop (?:all )?(?:the |all the )?(?:music|sound)|stop playing)$/;
 const WHAT_WAS_THAT = /^(?:what was that|what did you (?:just )?(?:do|say|change)|say that again|what just happened|pardon)$/;
-const AGAIN = /^(?:again|do (?:it|that) again|once more|one more time|same again)$/;
+const AGAIN = /^(?:and )?(?:again|do (?:it|that) again|once more|one more time|same again)$/;
 const PUT_BACK = /^(?:put it back|put that back|change it back|set it back)$/;
-const ONLY_TELLS = new Set(["status"]);
+/** "A bit more" after "louder". */
+const MORE = /^(?:and )?(?:a (?:little |tiny )?bit |a little |a lot |even |some )?(more|less)$/;
+const WHAT_PLAYS = /^what (?:are you|are we|is it|is kazoo|s it) playing$/;
+const onlyTells = (calls: readonly ToolCall[]) => calls.every((c) => c.name === "status");
 
 interface Deps {
   context: ControlContext;
@@ -44,6 +52,8 @@ export class Conversation {
   /** "Signs fire, or knob sensitivity?": the commands to choose from. */
   private which: { commands: Command[]; until: number } | null = null;
   private lastReply = "";
+  /** The knob that was nudged last, for "again" and "a bit more". */
+  private knob: { call: ToolCall; at: number } | null = null;
 
   constructor(private readonly d: Deps) {}
 
@@ -61,17 +71,24 @@ export class Conversation {
   answers = (raw: string) => !!this.chosen(tidy(raw));
 
   understand(raw: string, source: Source): Meaning {
-    const t = tidy(raw);
+    const t = mend(tidy(raw));
     const chosen = this.chosen(t);
     this.which = null; // answered, or something else was asked
-    const meaning = chosen ? calls([chosen]) : this.meaning(t, raw);
+    const meaning = chosen ? calls([chosen]) : this.meaning(t);
     if (meaning.kind !== "calls") return meaning;
-    // All or none: one control that can't be changed stops the whole sentence, music included.
-    const { ok, reply } = plan(meaning.calls.flatMap((c) => toCommands(c.name, c.args) ?? []), source, this.d.context);
-    return ok ? meaning : say(reply);
+    // Half a command can be another command: "drop out for…" would drop out for good.
+    if (unfinished(repair(t)) && !onlyTells(meaning.calls)) return say(`I only heard "${raw}". What should I do?`);
+    const { ok, reply } = this.check(meaning.calls, source);
+    if (!ok) return say(reply);
+    const [call, ...others] = meaning.calls;
+    this.knob = call.name === "set_knob" && !others.length && call.args.change !== undefined ? { call, at: this.d.now() } : null;
+    return meaning;
   }
 
-  private meaning(t: string, raw: string): Meaning {
+  /** All or none: one thing that can't be done stops the whole request. */
+  check = (calls: readonly Call[], source: Source) => checkCalls(calls, source, this.d.context);
+
+  private meaning(t: string): Meaning {
     const { request, asksIfItCan } = unwrap(t);
     if (STOP.test(request)) return { kind: "calls", calls: [{ name: "stop_all", args: {} }] };
     if (WHAT_WAS_THAT.test(request)) return say(this.lastReply || "I haven't done anything yet.");
@@ -82,34 +99,65 @@ export class Conversation {
     const reply = [question, request, repair(question)].map((q) => answer(q, this.d.context, it)).find(Boolean);
     if (reply) return say(reply);
     if (isQuestion(question)) return this.otherQuestion(question);
-    if (NOT.test(t)) return this.negated(raw);
+    if (NOT.test(request)) return this.negated(request);
 
     const hand = byHand(request);
     if (hand) return say(cannot(hand));
+    const at = timed(request);
+    if (at && !findName(repair(request))?.ids.includes("chord_changes_land")) return this.at(at.when, at.rest);
+
+    const knob = this.knob && this.d.now() - this.knob.at < FOLLOW_UP_MS && (last?.at ?? -Infinity) < this.knob.at ? this.knob.call : null;
+    if (knob && AGAIN.test(request)) return { kind: "calls", calls: [knob] };
+    const more = knob && request.match(MORE);
+    if (more) return { kind: "calls", calls: [{ ...knob, args: { ...knob.args, change: Math.abs(Number(knob.args.change)) * (more[1] === "more" ? 1 : -1) } }] };
     if (last && AGAIN.test(request)) return calls([last.command]);
     if (last?.source === "screen" && PUT_BACK.test(request)) return calls([{ do: "set", control: last.command.control, value: last.old }]);
+
+    const own = findAppAction(request);
+    if (own) return { kind: "calls", calls: [own] };
 
     const said = sentence(request, it) ?? sentence(repair(request), it);
     if (said && "how" in said) return say(howToChange(said.how, this.d.context, asksIfItCan));
     if (said && "which" in said) return this.ask(said.which);
     if (said) return calls(said.commands);
-    const routed = localRoute(raw, this.d.signs()) ?? localRoute(request, this.d.signs()) ?? this.d.recall?.(raw);
-    return routed ? { kind: "calls", calls: routed } : { kind: "ai" };
+    const about = ACTIONS.find((a) => a.asks?.test(bare(request)));
+    if (about) return say(howToDo(about, this.d.context, asksIfItCan));
+
+    const want = wanted(t);
+    const routed = localRoute(t, this.d.signs()) ?? localRoute(request, this.d.signs()) ?? (want && localRoute(`play ${want}`, this.d.signs())) ?? this.d.recall?.(t);
+    if (routed) return { kind: "calls", calls: routed };
+    const writing = toWrite(request);
+    if (!writing) return { kind: "ai" };
+    const cantWrite = actionBlocked(findAction("play_part")!, this.d.context);
+    return cantWrite ? say(cantWrite) : { kind: "ai", writing };
+  }
+
+  /** A request with its own timing. */
+  private at(when: Quantize, rest: string): Meaning {
+    if (when === "beat") return say(cannot("changes land right away or on the next bar, not on a beat"));
+    const meaning = this.meaning(rest);
+    if (meaning.kind !== "calls") return meaning;
+    const waits = (c: ToolCall) => findAction(c.name)?.area === "music" || (c.args.control ?? "") === "time_signature" || c.name === "set_meter";
+    if (when === "bar" && !meaning.calls.every(waits)) return say(cannot("only the music can wait for the next bar"));
+    return { ...meaning, when };
   }
 
   /** A question about something other than a control: say what is playing, but never act on it. */
   private otherQuestion(question: string): Meaning {
+    const words = howDoI(question);
+    if (words && localRoute(words, this.d.signs())) return say(`Say “${words}”.`);
+    if (WHAT_PLAYS.test(question)) return { kind: "calls", calls: [{ name: "status", args: {} }] };
     // "Are the congas on?" is about what "the congas on" would do.
     const about = question.replace(/^(?:is|are) /, "").replace(/ playing$/, " on");
     const routed = localRoute(question, this.d.signs()) ?? localRoute(about, this.d.signs());
     if (!routed) return { kind: "ai" };
-    return { kind: "calls", calls: routed.every((c) => ONLY_TELLS.has(c.name)) ? routed : [{ name: "status", args: {} }] };
+    return { kind: "calls", calls: onlyTells(routed) ? routed : [{ name: "status", args: {} }] };
   }
 
   /** "Don't turn on the metronome" is not "turn on the metronome". */
-  private negated(raw: string): Meaning {
-    const rest = tidy(raw).replace(new RegExp(NOT, "g"), " ").replace(/ +/g, " ").trim();
-    return localRoute(rest, this.d.signs()) ? say("OK, nothing changed.") : { kind: "ai" };
+  private negated(request: string): Meaning {
+    const rest = request.replace(new RegExp(NOT, "g"), " ").replace(/^ *(?:i|you|we)\b|\b(?:say|said|want(?: you)?(?: to)?|yet|any ?more)\b/g, " ").replace(/ +/g, " ").trim();
+    return [rest, `play ${rest}`].some((r) => findAppAction(r) || localRoute(r, this.d.signs())) ? say("OK, nothing changed.") : { kind: "ai" };
   }
 
   private recent(): Touched | null {

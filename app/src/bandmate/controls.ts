@@ -7,6 +7,7 @@ import { logicPort } from "../core/midi/soundSource";
 import { localSpeechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import type { Bandmate } from "./Bandmate";
+import { toolProblem } from "./aiTools";
 
 function contextFor(app: Bandmate): ControlContext {
   return {
@@ -26,6 +27,16 @@ function contextFor(app: Bandmate): ControlContext {
     get localSpeechSupported() {
       return localSpeechSupported();
     },
+    get started() {
+      return useAppStore.getState().phase !== "idle";
+    },
+    get dawConnected() {
+      return app.dawConnected;
+    },
+    get hasAiKey() {
+      return useAppStore.getState().hasAiKey;
+    },
+    check: (name, args, earlier) => toolProblem(app, name, args, earlier),
     update: (patch) => app.updateSettings(patch),
     setChordSigns: (how) => app.setChordSigns(how),
     soundFrom: (source) => (source === "logic" ? void app.soundFromLogic() : app.soundFromComputer()),

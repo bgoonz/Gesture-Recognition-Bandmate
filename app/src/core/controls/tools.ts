@@ -1,7 +1,7 @@
-// The controls as the AI sees them, and the tool calls that are really commands to a control.
+// The controls as the AI sees them.
 import type { Settings } from "../settings";
 import { CONTROLS } from "./catalogue";
-import type { Command, Control, Value } from "./types";
+import type { Control, Value } from "./types";
 import { valueText } from "./wording";
 
 /** These have a tool of their own. */
@@ -27,20 +27,3 @@ export const settingValues = (settings: Settings): Record<string, Value> =>
     const v = c.get({ settings });
     return [c.id, c.kind === "choice" ? valueText(c, v) : v];
   }));
-
-const amount = (v: unknown) => (v === undefined ? undefined : Number(v));
-
-/** What a tool call asks of the controls, or null when it is about something else. */
-export function toCommands(name: string, a: Record<string, unknown>): Command[] | null {
-  switch (name) {
-    case "control": return [a as unknown as Command]; // from the local rules, which speak in commands
-    case "change_setting": return [{ do: "set", control: String(a.setting), value: a.value }];
-    case "set_tempo": return [a.bpm !== undefined ? { do: "set", control: "tempo", value: a.bpm } : { do: "nudge", control: "tempo", by: amount(a.change), times: amount(a.times) }];
-    case "set_key": return [{ do: "set", control: "key", value: a.mode === undefined ? a.tonic : `${a.tonic} ${a.mode}` }];
-    case "transpose": return [{ do: "nudge", control: "key", by: amount(a.semitones) }];
-    case "set_meter": return [{ do: "set", control: "time_signature", value: a.meter }];
-    case "chord_signs": return [{ do: "set", control: "chord_signs_during_loop", value: a.do }];
-    case "stop_listening": return [{ do: "set", control: "kazoo_listening", value: false }];
-    default: return null;
-  }
-}

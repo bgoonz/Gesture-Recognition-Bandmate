@@ -63,7 +63,7 @@ describe("saved settings", () => {
     expect(saved({ strict: 9 }).strict).toBe(2);
   });
 
-  it("an AI model from an earlier version stays", () => expect(saved({ aiModel: "some/model" }).aiModel).toBe("some/model"));
+  it("an AI model that isn't in the list becomes the default", () => expect(saved({ aiModel: "some/model" }).aiModel).toBe(DEFAULT_SETTINGS.aiModel));
 });
 
 describe("what the AI is told", () => {

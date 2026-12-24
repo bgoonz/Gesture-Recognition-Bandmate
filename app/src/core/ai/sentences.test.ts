@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toolsFor } from "./fakeTalk";
+import { shortTools } from "./fakeTalk";
 import { nearestCommand } from "./repair";
-
-/** Compact form: "name arg arg; name arg". */
-const short = (t: string) => toolsFor(t)?.map((c) => [c.name, ...Object.values(c.args).map((v) => (Array.isArray(v) ? (typeof v[0] === "string" ? v.join(",") : v.map((x) => x.degree).join("")) : String(v)))].join(" ")).join("; ") ?? "AI";
 
 // What people say, and what recognizers write. Add every real mishearing found in use.
 describe("sentences", () => {
@@ -88,7 +85,7 @@ describe("sentences", () => {
     // left to the AI
     ["it keeps firing by accident", "AI"],
     ["something sad in four chords", "AI"],
-  ])("%s", (text, calls) => expect(short(text)).toBe(calls));
+  ])("%s", (text, calls) => expect(shortTools(text)).toBe(calls));
 
   it("names the nearest command after a miss", () => {
     expect(nearestCommand("do something with congas")).toBe("bring in the congas");

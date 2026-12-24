@@ -43,7 +43,7 @@ function onOff(c: OnOffControl, s: string): boolean | "toggle" | null {
   if (/^(?:enable|activate|unmute) @$/.test(s)) return true;
   if (/^(?:stop|kill|disable|deactivate|no|no more|without|lose|drop|cut|remove|take out|get rid of|end) @$/.test(s)) return false;
   // Only words that ask for it: "with seventh chords", "give me a click".
-  if (/^(?:(?:give|me|us|with|use|using|play|playing|put|add|start|have|let|bring|in|get|back|again) )*@(?: (?:in|back|again))*$/.test(s)) return true;
+  if (/^(?:(?:give|me|us|with|use|using|play|playing|put|add|start|have|let|bring|in|get|back|again) )+@(?: (?:in|back|again))*$/.test(s)) return true;
   return c.opposite?.some((w) => new RegExp(`^(?:(?:give|me|use|play|just|only|with|using) )*${w}$`).test(s)) ? false : null;
 }
 
@@ -97,7 +97,8 @@ function choice(c: ChoiceControl, s: string): Omit<Command, "control"> | null {
   const after = s.match(new RegExp(`^${VERB}@(${LINK}) (.+)$`));
   const before = s.match(new RegExp(`^${VERB}(?:to |in )?(.+) @$`));
   // LINK may have eaten the start of the option ("on the next bar"), so try with and without.
-  const value = [after?.[2], after && `${after[1]} ${after[2]}`, before?.[1]].map((w) => (w ? optionFor(c, w) : undefined)).find((v) => v !== undefined); // "" is a value: no MIDI port
+  const used = s.match(/^(?:use|pick|choose|have) (.+?) (?:for|as) @$/);
+  const value = [used?.[1], after?.[2], after && `${after[1]} ${after[2]}`, before?.[1]].map((w) => (w ? optionFor(c, w) : undefined)).find((v) => v !== undefined); // "" is a value: no MIDI port
   if (value !== undefined) return { do: "set", value };
   const step = s.match(new RegExp(`^${VERB}@ (?:BIT |LOT )?(up|down|higher|lower)$|^${VERB}(up|down) @$`));
   if (step) return { do: "nudge", by: /up|higher/.test(step[1] ?? step[2]) ? 1 : -1 };
@@ -113,6 +114,7 @@ function forControl(c: Control, t: string): Omit<Command, "control"> | "how" | n
   if (/^(?:set|put|change|switch|make|turn|move|adjust|control|alter|tweak|different|new)(?: to)? @$/.test(s)) return "how";
   if (c.kind === "number") return number(c, s) ?? unknown(s);
   if (c.kind === "choice") return choice(c, amounts(t));
+  if (s === "@") return "how"; // only its name
   const on = onOff(c, s);
   if (on === "toggle") return { do: "toggle" };
   if (on !== null) return { do: "set", value: on };
@@ -136,7 +138,7 @@ const inRange = ({ control: id, value }: Command) => {
 
 /** One clause about a control. `it`: the control touched last. */
 export function clause(raw: string, it?: string): Said | null {
-  const s = shorten(raw.replace(/^(?:go|make it|make them|play|play it) (?=.*\b(?:faster|slower)$)/, ""));
+  const s = shorten(raw.replace(/^(?:go|do|do it|make it|make them|play|play it|in) (?=(?:.*\b(?:faster|slower)|(?:half|double) time)$)/, ""));
   for (const c of COMPARED) {
     const own = [...(c.up ?? []), ...(c.down ?? []), ...(c.scales ? ["half time", "double time"] : [])];
     const x = new RegExp(`\\b(?:${own.join("|")})\\b`).test(s) && (number(c, `@ ${s}`) ?? number(c, s));
