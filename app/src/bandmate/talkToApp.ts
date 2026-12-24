@@ -13,6 +13,9 @@ const { useAppStore } = await import("../state/store");
 const fresh = useAppStore.getState();
 
 export function talkToApp({ mode = "train", daw = true, key = true, settings = {} }: { mode?: "train" | "play"; daw?: boolean; key?: boolean; settings?: Partial<Settings> } = {}) {
+  // The apps share one store, so a timer an earlier one left behind would change this one's reply.
+  // This starts a new clock, without those timers, and time passes only when a test says so.
+  vi.useFakeTimers();
   kept.clear();
   if (key) kept.set("bandmate.openrouterKey", "test-key");
   useAppStore.setState({ ...fresh, mode: "train", phase: "running", hasAiKey: key }, true);
@@ -35,7 +38,7 @@ export function talkToApp({ mode = "train", daw = true, key = true, settings = {
       askedAI = false;
       app.assistant.minGapMs = 0;
       app.ask(text, "voice");
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
       return askedAI ? "AI" : (useAppStore.getState().caption?.text ?? "");
     },
   };
