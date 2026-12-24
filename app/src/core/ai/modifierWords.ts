@@ -90,6 +90,7 @@ export function findModifierRequest(request: string, signs: readonly Sign[]): Mo
   const on = t.match(CHANGE_ON);
   if (on) {
     const [sign, rest] = split(on[2]);
+    if (/^(?:is|are|was|were|does|do|did|will|should) /.test(t)) return { call: tell(sign, "has") }; // "is the minor modifier on sign two a seventh?"
     return change(sign, on[1], rest);
   }
 

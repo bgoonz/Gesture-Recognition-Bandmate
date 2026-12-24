@@ -1425,7 +1425,7 @@ export class Bandmate {
         parts: this.player.parts(),
         levels: { ...this.player.levels },
       },
-      signs: this.signs.map(({ id, name, aliases, intent, modifiers }) => ({ id, name, aliases, intent, modifiers })),
+      signs: this.vocabularies().flatMap((v) => v.signs.map(({ id, name, aliases, intent, modifiers }) => ({ set: v.id, id, name, aliases, intent, modifiers }))),
       view: { mode, settingsOpen, showIntents },
       signSet: activeId,
       kept: this.keptParts(),
@@ -1450,10 +1450,12 @@ export class Bandmate {
       this.useVocabulary(u.signSet.old);
       said.push(`using the ${this.vocabulary.name} signs again`);
     }
-    if (u.signs.length) {
-      const back = u.signs.map((change) => signBack(this.signs, change));
-      this.commitSigns(this.signs.map((x) => ({ ...x, ...back.find((b) => b?.sign.id === x.id)?.sign })));
-      said.push(...back.flatMap((b) => (b ? [b.said] : [])));
+    for (const change of u.signs) {
+      const set = V.findVocabulary(this.state.library, change.old.set); // maybe not the one in use now
+      const back = set && signBack(set.signs, change);
+      if (!back) continue;
+      this.commitLibrary(V.setSigns(this.state.library, set.id, set.signs.map((x) => (x.id === back.sign.id ? back.sign : x))));
+      said.push(set.id === this.state.activeId ? back.said : `in the ${set.name} signs, ${back.said}`);
     }
     if (u.kept.length) {
       said.push(...u.kept.map(({ id, was }) => (was ? `the kept part is called "${was.name}" again` : `"${this.keptPart({ id })?.name}" is no longer kept`)));

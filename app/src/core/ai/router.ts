@@ -86,7 +86,9 @@ function routeParts(t: string, signs: readonly Sign[]): ToolCall[] | null {
 
 function routeMeter(t: string, signs: readonly Sign[]): ToolCall[] | null {
   const { request } = unwrap(tidy(t));
-  const own = findAppAction(request) ?? findModifierRequest(request, signs)?.call ?? findSignCommand(request, signs);
+  const modifier = findModifierRequest(request, signs);
+  if (modifier?.unclear) return null; // don't do only the other parts
+  const own = findAppAction(request) ?? modifier?.call ?? findSignCommand(request, signs);
   if (own) return [own];
   const said = clause(request); // before time signatures: "tempo 128" is not 12/8
   if (said) return "commands" in said ? controlCalls(said.commands) : null;

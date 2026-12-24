@@ -23,7 +23,8 @@ export interface Music {
   levels: Levels;
 }
 
-type SignPart = Pick<Sign, "id" | "name" | "aliases" | "intent" | "modifiers">;
+/** `set`: the sign set it is in. Signs in two sets can have the same id. */
+type SignPart = Pick<Sign, "id" | "name" | "aliases" | "intent" | "modifiers"> & { set: string };
 /** A sign before and after a command. */
 export interface SignChange {
   old: SignPart;
@@ -33,6 +34,7 @@ export interface SignChange {
 /** The app before or after a command, apart from the controls: the gate keeps track of those. */
 export interface Snapshot {
   music: Music;
+  /** Of every sign set. */
   signs: SignPart[];
   view: Pick<AppState, "mode" | "settingsOpen" | "showIntents">;
   /** The sign set in use. */
@@ -89,8 +91,7 @@ export function undoFor(before: Snapshot, after: Snapshot, { changes, did }: Run
     settings: changes,
     music: music ? before.music : null,
     planned,
-    // Another sign set has other signs; those weren't changed.
-    signs: newSet ? [] : before.signs.flatMap((b) => after.signs.filter((s) => s.id === b.id && !same(s, b)).map((s) => ({ old: b, new: s }))),
+    signs: before.signs.flatMap((b) => after.signs.filter((s) => s.id === b.id && s.set === b.set && !same(s, b)).map((s) => ({ old: b, new: s }))),
     view: same(before.view, after.view) ? null : before.view,
     signSet: newSet ? { old: before.signSet, new: after.signSet } : null,
     kept: changed(before.kept, after.kept),

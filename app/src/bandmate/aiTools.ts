@@ -18,7 +18,7 @@ import type { SignProblem } from "../core/signs/tuning";
 import { newId, REST_ID } from "../core/signs/types";
 import type { Bandmate } from "./Bandmate";
 import { goTo } from "./sections";
-import { isSignAction, namedOrGiven, noSection, runSignAction, signModifiers, signProblem } from "./signActions";
+import { isSignAction, namedOrGiven, noSection, runSignAction, signModifiers, signProblem, undoWithModifier } from "./signActions";
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -90,6 +90,7 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
 
 /** Why a tool can't do this now, or null: what only the app knows, checked before anything in the request runs. */
 export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, earlier: readonly Call[]): string | readonly Choice[] | null {
+  if (undoWithModifier(name, earlier)) return "ask me for the undo and the modifier one at a time";
   if (isSignAction(name)) return signProblem(app, name, a, earlier);
   if (name === "play_kept_part" && !app.keptPart(a)) return `no kept part called ${a.name}`;
   if (name === "play_section" && !app.sections.named(String(a.name)) && !saves(earlier, a.name)) return noSection(app, a.name);

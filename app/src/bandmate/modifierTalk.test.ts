@@ -151,6 +151,36 @@ describe("undo never throws away what was recorded since", () => {
   });
 });
 
+describe("undo in another sign set", () => {
+  const removed = async (request: string, before: (t: ReturnType<typeof talk>, copy: string, main: string) => void) => {
+    const t = talk();
+    await t.say("add a minor modifier to sign two");
+    t.record("Sign 2");
+    const main = t.app.vocabulary.id;
+    t.app.createVocabulary("Copy", true); // its signs have the same ids
+    const copy = t.app.vocabulary.id;
+    t.app.removeModifier(t.sign("Sign 2").id, t.sign("Sign 2").modifiers![0].id);
+    before(t, copy, main);
+    await t.say(request);
+    expect(t.modifiers("Sign 2")).toEqual([]);
+    return { t, main, copy, takes: (id: string) => t.app.vocabularies().find((v) => v.id === id)!.signs.find((s) => s.name === "Sign 2")!.modifiers!.flatMap((m) => m.takes) };
+  };
+
+  it("restores the recording in the set it was removed from", async () => {
+    const { t, main, copy, takes } = await removed("remove the modifier from sign two", (x, _, m) => x.app.useVocabulary(m));
+    t.app.useVocabulary(copy);
+    expect(await t.say("undo")).toBe("in the Main signs, Sign 2 has its modifier minor again");
+    expect([takes(main), takes(copy)]).toEqual([[TAKE], []]);
+  });
+
+  it("also when the same request changed the set", async () => {
+    const { t, main, copy, takes } = await removed("use the main signs and remove the modifier from sign two", () => {});
+    expect(t.app.vocabulary.id).toBe(main);
+    await t.say("undo");
+    expect([t.app.vocabulary.id, takes(main), takes(copy)]).toEqual([copy, [TAKE], []]);
+  });
+});
+
 describe("which one?", () => {
   it("two signs that play the same chord", async () => {
     const t = talk();
@@ -192,6 +222,9 @@ describe("questions only get an answer", () => {
     ["what modifiers does sign two have?", "Modifiers on Sign 2: minor (not recorded yet)"],
     ["what modifiers does sign one have?", "Modifiers on Sign 1: minor (not recorded yet), from Sign 2"],
     ["what does the modifier on sign two do?", "Modifiers on Sign 2: minor (not recorded yet)"],
+    ["is the minor modifier on sign two a seventh?", "Modifiers on Sign 2: minor (not recorded yet)"],
+    ["does the minor modifier on sign two make it a seventh?", "Modifiers on Sign 2: minor (not recorded yet)"],
+    ["should the minor modifier on sign two be a seventh?", "Modifiers on Sign 2: minor (not recorded yet)"],
     ["does Stop have any modifiers?", "Stop has no modifiers. Say “add a modifier to Stop that comes back in after 1 bar”"],
     ["what modifiers can sign two have?", "Modifiers on Sign 2 can be swap major / minor, minor, major, augmented, diminished or seventh. Say “add a major modifier to Sign 2”"],
     ["what can a modifier on stop do?", /^Modifiers on Stop can be back in after 1, 2, 4 or 8 bars, /],
@@ -235,10 +268,25 @@ describe("a request with several parts", () => {
     ["add a minor modifier to sign two and add a minor modifier to sign two", /already has that modifier/],
     ["put that on sign two and add a minor modifier to sign two", /haven't added anything/],
     ["go to play and add a minor modifier to sign two", /while you play/],
+    ["undo and add a minor modifier to sign two", /one at a time/],
+    ["add a minor modifier to sign two and undo", /one at a time/],
   ])("or none: %s", async (text, reply) => {
     const t = talk();
     expect(await t.onlySays(text)).toMatch(reply);
     expect([t.app.settings.metro, t.state().mode]).toEqual([false, "train"]);
+  });
+
+  it("removes and does the rest", async () => {
+    const t = talk();
+    await t.say("add a minor modifier to sign two");
+    await t.say("remove sign two's modifier and turn on the metronome");
+    expect([t.modifiers("Sign 2"), t.app.settings.metro]).toEqual([[], true]);
+  });
+
+  it("leaves the whole request to the AI when one part doesn't say what the modifier does", async () => {
+    const t = talk();
+    expect(await t.onlySays("make sign two minor and turn on the metronome")).toBe("AI");
+    expect(t.app.settings.metro).toBe(false);
   });
 
   it("a part can build on the one before it", async () => {

@@ -270,6 +270,10 @@ const withSigns = (app: Bandmate, signs: Sign[]): Bandmate => Object.create(app,
 /** These depend on what a sign does and has, which an earlier part of the request may change. */
 const ON_MODIFIERS = new Set(["add_modifier", "change_modifier", "remove_modifier", "sign_modifiers"]);
 
+/** An undo in the same request would leave a removed modifier with no way back. */
+export const undoWithModifier = (name: string, earlier: readonly Call[]) =>
+  [name, ...earlier.map((c) => c.name)].includes("undo") && [name, ...earlier.map((c) => c.name)].some((n) => ON_MODIFIERS.has(n) && n !== "sign_modifiers");
+
 export const isSignAction = (name: string) => name in DO;
 
 /** Why a sign action can't be done now, what it could mean when that isn't clear, or null. */
