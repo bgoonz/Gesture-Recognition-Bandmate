@@ -163,7 +163,7 @@ back to where they were before the move.
 - **Changing from chord I to chord IV is itself a move.** If a modifier is exactly that change, the
   two can't be told apart. The app warns, and the modifier needs something extra.
 - **Knobs stop following the hand after a modifier** until you show a sign again.
-- **Kazoo can't create or change modifiers yet.**
+- **Kazoo can add, change and remove modifiers** in Train, but you still record the move yourself.
 
 ## Later, without redesign
 
