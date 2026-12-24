@@ -17,7 +17,7 @@ function withAI(options?: Parameters<typeof talkToApp>[0]) {
         resolve(new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls } }] })));
       };
     }));
-  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const settle = () => vi.advanceTimersByTimeAsync(5);
   return {
     ...t,
     /** Asks for something only the AI understands. `meanwhile` happens while it thinks. */
@@ -103,11 +103,9 @@ describe("the Stop sign, while the AI thinks", () => {
     await t.ai([LOUDER]);
     t.app.assistant.minGapMs = 60_000;
     const { calls } = t.app.assistant;
-    vi.useFakeTimers();
     t.app.ask("something unusual again", "voice");
     stopSign(t)();
     await vi.advanceTimersByTimeAsync(200_000);
-    vi.useRealTimers();
     expect(t.app.assistant.calls).toBe(calls);
   });
 });
