@@ -1,182 +1,181 @@
-// A pretend MIDI output that plays the contract in the browser with Tone.js. It takes the
+// A pretend MIDI output that plays the contract in the browser. It takes the
 // same bytes the DAW gets, so what you hear here is what Logic would be sent.
 //   ch 1 pad, 2 keys, 3 bass, 4 drone, 5 rhythm bass, 6 riff/arp, 10 percussion,
 //   16 control (scenes, stop all, macro CCs 20-23: intensity, brightness, space, movement)
-import * as Tone from "tone";
 import type { MidiSink } from "../core/midi/contract";
 import { DrumKit, KICK } from "./drumKit";
+import { chorus, echo, glide, reverb, type Effect } from "./effects";
+import { gainOf, Instrument, SampledInstrument, type Playable, type Timbre } from "./instrument";
 
 // Fetched into public/ by scripts/fetch-assets.mjs, so the piano works with no internet.
 const SALAMANDER = `${import.meta.env.BASE_URL}samples/salamander/`;
-const PIANO_SAMPLES: Record<string, string> = Object.fromEntries(
-  ["A0", "C1", "D#1", "F#1", "A1", "C2", "D#2", "F#2", "A2", "C3", "D#3", "F#3", "A3", "C4", "D#4", "F#4", "A4", "C5", "D#5", "F#5", "A5", "C6", "D#6", "F#6", "A6"].map(
-    (n) => [n, `${n.replace("#", "s")}.mp3`],
-  ),
-);
+/** The recorded piano notes (MIDI numbers): every third one, A0 to A6. */
+const PIANO_NOTES = Array.from({ length: 25 }, (_, i) => 21 + i * 3);
+const pianoFile = (note: number) => `${["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"][note % 12]}${Math.floor(note / 12) - 1}.mp3`;
 
+/** A slightly bigger sound buffer than the browser's smallest, so a busy computer doesn't make it crackle. */
 const BUFFER_SECONDS = 0.04;
+/** Notes without a time start this much later, so they are never late. */
+const HEAD_START = 0.02;
 
-interface Playable {
-  triggerAttack(note: number, time: number, velocity: number): unknown;
-  triggerRelease(note: number, time: number): unknown;
-}
+/** Slow, wide and soft. */
+const PAD: Timbre = { volume: -20.5, wave: "sawtooth", spread: 24, envelope: { attack: 0.8, decay: 0.5, sustain: 0.85, release: 2.8 } };
+/** An electric piano, until the recorded piano has loaded. */
+const KEYS: Timbre = {
+  volume: -10,
+  wave: "sine",
+  fm: { ratio: 3, index: 3, wave: "sine", envelope: { attack: 0.005, decay: 0.8, sustain: 0.2, release: 0.5 } },
+  envelope: { attack: 0.005, decay: 1.2, sustain: 0.2, release: 1.2 },
+};
+/** A round sub. */
+const BASS: Timbre = {
+  volume: -12,
+  wave: "triangle",
+  spread: 10,
+  filter: { base: 120, octaves: 1.7, q: 1, envelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.6 } },
+  envelope: { attack: 0.02, decay: 0.3, sustain: 0.9, release: 0.6 },
+};
+/** A slow, breathing texture. */
+const DRONE: Timbre = {
+  volume: -26,
+  wave: "sine",
+  fm: { ratio: 1.001, index: 1.3, wave: "triangle", envelope: { attack: 4, decay: 2, sustain: 0.7, release: 4 } },
+  envelope: { attack: 3, decay: 1, sustain: 1, release: 4 },
+};
+/** Plucky and punchy. */
+const RHYTHM_BASS: Timbre = {
+  volume: -11,
+  wave: "sawtooth",
+  filter: { base: 140, octaves: 3, q: 3, envelope: { attack: 0.005, decay: 0.18, sustain: 0.2, release: 0.2 } },
+  envelope: { attack: 0.005, decay: 0.2, sustain: 0.6, release: 0.12 },
+};
+/** A bell-like pluck. */
+const RIFF: Timbre = {
+  volume: -27.5,
+  wave: "sine",
+  fm: { ratio: 2, index: 1.5, wave: "square", envelope: { attack: 0.002, decay: 0.2, sustain: 0, release: 0.2 } },
+  envelope: { attack: 0.003, decay: 0.4, sustain: 0.1, release: 0.5 },
+};
+const CLICK: Timbre = { volume: -18, wave: "sine", envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 } };
+
 interface Voice {
-  synth: Playable;
+  instrument: Playable;
   held: Set<number>;
 }
-
-const freq = (n: number) => Tone.Frequency(n, "midi").toFrequency();
 
 export class BrowserSynth implements MidiSink {
   ready = false;
   keysKind = "";
   private suspended = false;
-  private keys!: Tone.Sampler | Tone.PolySynth;
+  private ctx!: AudioContext;
   private voices: Record<number, Voice> = {};
   private drums!: DrumKit;
-  private master!: Tone.Volume;
-  private swell!: Tone.Volume;
-  private reverb!: Tone.Reverb;
-  private delay!: Tone.FeedbackDelay;
-  private padFilter!: Tone.Filter;
-  private padChorus!: Tone.Chorus;
-  private keysTone!: Tone.Filter;
-  private keysOut!: Tone.Volume;
-  private droneFilter!: Tone.AutoFilter;
-  private click!: Tone.MembraneSynth;
+  private master!: GainNode;
+  private swell!: GainNode;
+  private reverb!: Effect;
+  private delay!: Effect;
+  private padFilter!: BiquadFilterNode;
+  private padChorus!: ReturnType<typeof chorus>;
+  private keysTone!: BiquadFilterNode;
+  private droneDrift!: OscillatorNode;
+  private click!: Instrument;
 
   constructor(private readonly onEvent: (text: string) => void = () => {}) {}
 
   /** Must be called from a click: browsers only start audio after a user gesture. */
   async start() {
     if (this.ready) return;
-    // A slightly bigger sound buffer than the browser's smallest, so a busy computer doesn't make it crackle.
-    // Browsers take seconds here too; Tone's types only know the named sizes.
-    Tone.setContext(new Tone.Context({ latencyHint: BUFFER_SECONDS as unknown as AudioContextLatencyCategory }));
-    await Tone.start();
-    Tone.getContext().lookAhead = 0.02; // react fast to gestures
+    const ctx = (this.ctx = new AudioContext({ latencyHint: BUFFER_SECONDS }));
+    await ctx.resume();
+    const filter = (type: BiquadFilterType, frequency: number, Q = 1) => new BiquadFilterNode(ctx, { type, frequency, Q });
+    const volume = (decibels: number) => new GainNode(ctx, { gain: gainOf(decibels) });
 
-    this.master = new Tone.Volume(-6);
-    this.swell = new Tone.Volume(-4); // the Intensity macro rides this
-    const limiter = new Tone.Limiter(-1).toDestination();
-    const comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.02, release: 0.25 });
-    this.swell.connect(this.master);
-    this.master.chain(comp, limiter);
-    this.reverb = new Tone.Reverb({ decay: 3, preDelay: 0.03, wet: 0.32 });
-    await this.reverb.generate();
-    this.reverb.connect(this.swell);
-    this.delay = new Tone.FeedbackDelay({ delayTime: "8n.", feedback: 0.28, wet: 0.14 }).connect(this.reverb);
+    this.swell = volume(-4); // the Intensity macro rides this
+    this.master = volume(-6);
+    this.swell
+      .connect(this.master)
+      .connect(new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 3, attack: 0.02, release: 0.25 }))
+      .connect(new DynamicsCompressorNode(ctx, { threshold: -1, ratio: 20, attack: 0.003, release: 0.01, knee: 0 })) // a limiter
+      .connect(ctx.destination);
+    this.reverb = reverb(ctx, 3, 0.32);
+    this.reverb.output.connect(this.swell);
+    this.delay = echo(ctx, 0.375, 0.28, 0.14);
+    this.delay.output.connect(this.reverb.input);
 
-    // ch 1 pad: detuned saws, slow attack, filtered and chorused.
-    this.padFilter = new Tone.Filter({ type: "lowpass", frequency: 1400, Q: 0.6 });
-    this.padChorus = new Tone.Chorus({ frequency: 0.3, delayTime: 4, depth: 0.6, wet: 0.5 }).start();
-    const pad = new Tone.PolySynth(Tone.Synth, {
-      volume: -16,
-      oscillator: { type: "fatsawtooth", count: 2, spread: 24 },
-      envelope: { attack: 0.8, decay: 0.5, sustain: 0.85, release: 2.8 },
-    });
-    pad.maxPolyphony = 16;
-    pad.chain(this.padFilter, new Tone.Filter({ type: "highpass", frequency: 150 }), this.padChorus, this.reverb);
+    this.padFilter = filter("lowpass", 1400, 0.6);
+    this.padChorus = chorus(ctx, 0.3, 0.5);
+    this.padFilter.connect(filter("highpass", 150)).connect(this.padChorus.input);
+    this.padChorus.output.connect(this.reverb.input);
 
-    // ch 2 keys: an electric piano right away; the sampled grand piano takes over once it has loaded.
-    this.keysOut = new Tone.Volume(-12).connect(this.delay);
-    this.keysOut.connect(this.reverb);
-    this.keysTone = new Tone.Filter({ type: "lowpass", frequency: 6000 });
-    this.keys = new Tone.PolySynth(Tone.FMSynth, { harmonicity: 3, modulationIndex: 6, envelope: { attack: 0.005, decay: 1.2, sustain: 0.2, release: 1.2 } });
-    this.keys.chain(this.keysTone, this.keysOut);
+    this.keysTone = filter("lowpass", 6000);
+    const keysOut = volume(-12);
+    this.keysTone.connect(keysOut).connect(this.delay.input);
+    keysOut.connect(this.reverb.input);
     this.keysKind = "electric piano (loading the piano samples)";
-    this.loadPiano();
 
-    // ch 3 bass: round sub, kept dry.
-    const bass = new Tone.PolySynth(Tone.MonoSynth, {
-      volume: -10,
-      oscillator: { type: "fattriangle", count: 2, spread: 10 },
-      filter: { type: "lowpass", Q: 1, rolloff: -24 },
-      filterEnvelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.6, baseFrequency: 120, octaves: 2.2 },
-      envelope: { attack: 0.02, decay: 0.3, sustain: 0.9, release: 0.6 },
-    }).connect(this.swell);
+    // The drone's filter opens and closes slowly.
+    const droneFilter = filter("lowpass", 1100);
+    droneFilter.frequency.automationRate = "k-rate";
+    this.droneDrift = new OscillatorNode(ctx, { frequency: 0.07 });
+    this.droneDrift.connect(new GainNode(ctx, { gain: 900 })).connect(droneFilter.frequency);
+    this.droneDrift.start();
+    droneFilter.connect(this.reverb.input);
 
-    // ch 4 drone: slow, breathing FM texture with a moving filter.
-    this.droneFilter = new Tone.AutoFilter({ frequency: 0.07, baseFrequency: 180, octaves: 3.5, depth: 0.8, wet: 1 }).start();
-    const drone = new Tone.PolySynth(Tone.FMSynth, {
-      volume: -14,
-      harmonicity: 1.001,
-      modulationIndex: 2.5,
-      oscillator: { type: "sine" },
-      modulation: { type: "triangle" },
-      envelope: { attack: 3, decay: 1, sustain: 1, release: 4 },
-      modulationEnvelope: { attack: 4, decay: 2, sustain: 0.7, release: 4 },
-    });
-    drone.chain(this.droneFilter, this.reverb);
-
-    // ch 5 rhythm bass: plucky, punchy.
-    const rbass = new Tone.PolySynth(Tone.MonoSynth, {
-      volume: -11,
-      oscillator: { type: "sawtooth" },
-      filter: { type: "lowpass", Q: 3, rolloff: -24 },
-      filterEnvelope: { attack: 0.005, decay: 0.18, sustain: 0.2, release: 0.2, baseFrequency: 140, octaves: 3 },
-      envelope: { attack: 0.005, decay: 0.2, sustain: 0.6, release: 0.12 },
-    }).connect(this.swell);
-
-    // ch 6 riff / arpeggio: bell-like pluck.
-    const riff = new Tone.PolySynth(Tone.FMSynth, {
-      volume: -17,
-      harmonicity: 2,
-      modulationIndex: 4,
-      envelope: { attack: 0.003, decay: 0.4, sustain: 0.1, release: 0.5 },
-      modulationEnvelope: { attack: 0.002, decay: 0.2, sustain: 0, release: 0.2 },
-    });
-    riff.chain(this.keysTone);
-
-    // ch 10 percussion (General MIDI drum notes).
-    const percBus = new Tone.Volume(-8).connect(this.swell);
-    percBus.connect(this.reverb);
-    this.drums = new DrumKit((note) => (note === KICK ? this.swell : percBus));
+    const percussion = volume(-8);
+    percussion.connect(this.swell);
+    percussion.connect(this.reverb.input);
+    this.drums = new DrumKit(ctx, (note) => (note === KICK ? this.swell : percussion));
     await this.drums.load();
 
-    const voice = (synth: () => Tone.PolySynth | Tone.Sampler): Voice => ({
-      synth: { triggerAttack: (n, t, v) => synth().triggerAttack(freq(n), t, v), triggerRelease: (n, t) => synth().triggerRelease(freq(n), t) },
-      held: new Set(),
-    });
-    this.voices = { 0: voice(() => pad), 1: voice(() => this.keys), 2: voice(() => bass), 3: voice(() => drone), 4: voice(() => rbass), 5: voice(() => riff) };
+    // By MIDI channel; the basses stay dry.
+    const voice = (timbre: Timbre, out: AudioNode): Voice => ({ instrument: new Instrument(ctx, timbre, out), held: new Set() });
+    this.voices = { 0: voice(PAD, this.padFilter), 1: voice(KEYS, this.keysTone), 2: voice(BASS, this.swell), 3: voice(DRONE, droneFilter), 4: voice(RHYTHM_BASS, this.swell), 5: voice(RIFF, this.keysTone) };
+    this.click = new Instrument(ctx, CLICK, this.master);
+    void this.loadPiano();
 
-    this.click = new Tone.MembraneSynth({ volume: -18, octaves: 2, envelope: { attack: 0.001, decay: 0.08, sustain: 0 } }).connect(this.master);
     this.ready = true;
     if (this.suspended) await this.setSuspended(true);
   }
 
-  /** Swap the electric piano for the local grand piano samples, if they are there. */
-  private loadPiano() {
-    const sampler = new Tone.Sampler({
-      urls: PIANO_SAMPLES,
-      baseUrl: SALAMANDER,
-      release: 1.2,
-      onload: () => {
-        const old = this.keys;
-        this.voices[1].held.forEach((n) => this.voices[1].synth.triggerRelease(n, Tone.now()));
-        this.voices[1].held.clear();
-        sampler.chain(this.keysTone, this.keysOut);
-        this.keys = sampler;
-        old.dispose();
-        this.keysKind = "piano";
-        this.onEvent("Piano samples loaded.");
-      },
-      onerror: () => {
-        this.keysKind = "electric piano (piano samples missing: run npm run dev once with internet)";
-        this.onEvent(this.keysKind);
-        sampler.dispose();
-      },
-    });
+  /** Swap the electric piano for the recorded grand piano, if the recordings are there. */
+  private async loadPiano() {
+    try {
+      const recordings = await Promise.all(
+        PIANO_NOTES.map(async (note) => {
+          const file = await fetch(SALAMANDER + pianoFile(note));
+          if (!file.ok) throw new Error(`${file.status} for ${file.url}`);
+          return [note, await this.ctx.decodeAudioData(await file.arrayBuffer())] as const;
+        }),
+      );
+      const keys = this.voices[1];
+      this.release(keys, this.now);
+      keys.instrument = new SampledInstrument(this.ctx, new Map(recordings), 1.2, this.keysTone);
+      this.keysKind = "piano";
+      this.onEvent("Piano samples loaded.");
+    } catch (e) {
+      console.warn("No piano samples", e);
+      this.keysKind = "electric piano (piano samples missing: run npm run dev once with internet)";
+      this.onEvent(this.keysKind);
+    }
+  }
+
+  private get now() {
+    return this.ctx.currentTime + HEAD_START;
+  }
+
+  private release(v: Voice, time: number) {
+    v.held.forEach((n) => v.instrument.stop(n, time));
+    v.held.clear();
   }
 
   /** Close the audio context: every voice and effect stops. */
   dispose() {
     this.ready = false;
-    Tone.getContext().dispose();
+    if (this.ctx && this.ctx.state !== "closed") void this.ctx.close();
   }
 
   setMuted(m: boolean) {
-    if (this.master) this.master.mute = m;
+    if (this.master) glide(this.master.gain, m ? 0 : gainOf(-6), 0.02, this.ctx);
   }
 
   /**
@@ -186,18 +185,17 @@ export class BrowserSynth implements MidiSink {
   async setSuspended(off: boolean) {
     this.suspended = off;
     if (!this.ready) return;
-    const ctx = Tone.getContext();
     if (off) {
-      Object.values(this.voices).forEach((v) => {
-        v.held.forEach((n) => v.synth.triggerRelease(n, Tone.now()));
-        v.held.clear();
-      });
-      await (ctx.rawContext as AudioContext).suspend();
-    } else await ctx.resume();
+      Object.values(this.voices).forEach((v) => this.release(v, this.now));
+      await this.ctx.suspend();
+    } else await this.ctx.resume();
   }
 
   metronome(accent: boolean) {
-    if (this.ready && !this.suspended) this.click.triggerAttackRelease(accent ? "C5" : "G4", "32n");
+    if (!this.ready || this.suspended) return;
+    const note = accent ? 72 : 67;
+    this.click.start(note, this.now, 1);
+    this.click.stop(note, this.now + 0.06);
   }
 
   /** Web MIDI style: bytes, and an optional performance.now() timestamp. */
@@ -207,7 +205,7 @@ export class BrowserSynth implements MidiSink {
     const type = status & 0xf0;
     const ch = status & 0x0f;
     if (ch === 15) return this.control(type, d1, d2);
-    const t = Tone.now() + (timestamp ? Math.max(0, (timestamp - performance.now()) / 1000) : 0);
+    const t = this.now + (timestamp ? Math.max(0, (timestamp - performance.now()) / 1000) : 0);
     if (ch === 9) {
       if (type === 0x90 && d2 > 0) this.drums.play(d1, t, d2 / 127);
       return;
@@ -215,14 +213,13 @@ export class BrowserSynth implements MidiSink {
     const v = this.voices[ch];
     if (!v) return;
     if (type === 0x90 && d2 > 0) {
-      if (v.held.has(d1)) v.synth.triggerRelease(d1, t);
-      v.synth.triggerAttack(d1, t, d2 / 127);
+      if (v.held.has(d1)) v.instrument.stop(d1, t);
+      v.instrument.start(d1, t, d2 / 127);
       v.held.add(d1);
     } else if (type === 0x80 || type === 0x90) {
-      if (v.held.delete(d1)) v.synth.triggerRelease(d1, t);
+      if (v.held.delete(d1)) v.instrument.stop(d1, t);
     } else if (type === 0xb0 && (d1 === 123 || d1 === 120)) {
-      v.held.forEach((n) => v.synth.triggerRelease(n, t));
-      v.held.clear();
+      this.release(v, t);
     }
   }
 
@@ -234,22 +231,23 @@ export class BrowserSynth implements MidiSink {
     }
     if (type !== 0xb0 || d1 < 20 || d1 > 23) return;
     const t = d2 / 127;
+    const ride = (param: AudioParam, to: number, seconds: number) => glide(param, to, seconds, this.ctx);
     if (d1 === 20) {
       // Intensity: louder and more open.
-      this.swell.volume.rampTo(-16 + t * 16, 0.12);
-      this.padFilter.frequency.rampTo(500 + t * t * 5000, 0.12);
+      ride(this.swell.gain, gainOf(-16 + t * 16), 0.12);
+      ride(this.padFilter.frequency, 500 + t * t * 5000, 0.12);
     } else if (d1 === 21) {
       // Brightness: tone of keys/riff and pad resonance.
-      this.keysTone.frequency.rampTo(800 + t * t * 9000, 0.12);
-      this.padFilter.Q.rampTo(0.5 + t * 4, 0.2);
+      ride(this.keysTone.frequency, 800 + t * t * 9000, 0.12);
+      ride(this.padFilter.Q, 0.5 + t * 4, 0.2);
     } else if (d1 === 22) {
       // Space: reverb and delay.
-      this.reverb.wet.rampTo(0.08 + t * 0.6, 0.2);
-      this.delay.wet.rampTo(t * 0.35, 0.2);
+      this.reverb.setWet(0.08 + t * 0.6);
+      this.delay.setWet(t * 0.35);
     } else {
       // Movement: speed of the drone filter and pad chorus.
-      this.droneFilter.frequency.rampTo(0.03 + t * t * 1.5, 0.3);
-      this.padChorus.frequency.rampTo(0.1 + t * 2.5, 0.3);
+      ride(this.droneDrift.frequency, 0.03 + t * t * 1.5, 0.3);
+      ride(this.padChorus.rate, 0.1 + t * 2.5, 0.3);
     }
   }
 }
