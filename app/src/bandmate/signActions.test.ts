@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changesFor, describeChange } from "../core/signs/modifiers";
 import { STOP_ID, type Sign } from "../core/signs/types";
+import type { Call } from "../core/controls/calls";
 import type { Bandmate } from "./Bandmate";
 import { runSignAction, signProblem } from "./signActions";
 
@@ -28,7 +29,7 @@ function fakeBandmate() {
   return {
     did,
     run: (name: string, args: Record<string, unknown>) => runSignAction(app, name, args),
-    problem: (name: string, args: Record<string, unknown>, later = false) => signProblem(app, name, args, later),
+    problem: (name: string, args: Record<string, unknown>, earlier: Call[] = []) => signProblem(app, name, args, earlier),
   };
 }
 
@@ -56,7 +57,15 @@ describe("sign actions", () => {
     expect(did).toEqual([]);
   });
 
-  it("wait for an earlier part of the same request", () => expect(fakeBandmate().problem("assign_sign", { sign: "sign 1", action: "last_change" }, true)).toBeNull());
+  it("wait for an earlier part of the same request, if it supplies what they need", () => {
+    const { problem } = fakeBandmate();
+    const last = { sign: "sign 1", action: "last_change" };
+    expect(problem("assign_sign", last, [{ name: "drone", args: { on: true } }])).toBeNull();
+    expect(problem("assign_sign", last, [{ name: "set_knob", args: { knob: "Intensity", change: 25 } }])).toMatch(/haven't added anything/);
+    const rhythm = { sign: "sign 1", action: "rhythm" };
+    expect(problem("assign_sign", rhythm, [{ name: "rhythm", args: { pattern: "congas", on: true } }])).toBeNull();
+    expect(problem("assign_sign", rhythm, [{ name: "rhythm", args: { pattern: "all", on: true } }])).toMatch(/which rhythm/);
+  });
 
   it("switch the sign set", () => {
     const { did, run } = fakeBandmate();

@@ -19,8 +19,8 @@ export function actionBlocked(a: Action, ctx: ControlContext, asked = false): st
   return asked ? `Not right now: ${reason}.` : cannot(reason);
 }
 
-/** `later`: something before it in the request may change what it depends on. */
-function refusal({ name, args }: Call, source: Source, ctx: ControlContext, later: boolean): string | null {
+/** `earlier`: what comes before it in the request, which may change what it depends on. */
+function refusal({ name, args }: Call, source: Source, ctx: ControlContext, earlier: readonly Call[]): string | null {
   if (name === "control" && source !== "ai") return null; // the gate for controls checks these
   const a = findAction(name);
   if (!a) return cannot(`there is no action called ${name}`);
@@ -32,7 +32,7 @@ function refusal({ name, args }: Call, source: Source, ctx: ControlContext, late
   if (wrong) return cannot(wrong);
   const reason = actionBlocked(a, ctx);
   if (reason) return reason;
-  const now = ctx.check(name, args, later);
+  const now = ctx.check(name, args, earlier);
   return now && cannot(now);
 }
 
@@ -45,9 +45,17 @@ export interface Checked {
 
 /** Check all the calls of a request without doing anything. */
 export function checkCalls(calls: readonly Call[], source: Source, ctx: ControlContext): Checked {
+  const commands = (some: readonly Call[]) => some.flatMap((c) => toCommands(c.name, c.args) ?? []);
+  // "Go to Play and …": the rest happens in Play, where some things aren't allowed.
+  const toPlay = calls.findIndex((c) => c.name === "set_mode" && c.args.mode === "play");
+  const inPlay: ControlContext = Object.create(ctx, { mode: { value: "play" } });
   for (const [i, call] of calls.entries()) {
-    const reply = refusal(call, source, ctx, i > 0);
+    const reply = refusal(call, source, toPlay >= 0 && i > toPlay ? inPlay : ctx, calls.slice(0, i));
     if (reply) return { ok: false, reply, refused: call };
   }
-  return plan(calls.flatMap((c) => toCommands(c.name, c.args) ?? []), source, ctx);
+  if (toPlay >= 0) {
+    const after = plan(commands(calls.slice(toPlay)), source, inPlay);
+    if (!after.ok) return after;
+  }
+  return plan(commands(calls), source, ctx);
 }

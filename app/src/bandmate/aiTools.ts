@@ -1,6 +1,7 @@
 // Runs Kazoo's tool calls against the app, and describes the app's state to the AI.
 import type { Run } from "../core/ai/assistant";
 import { toCommands } from "../core/controls/actions";
+import type { Call } from "../core/controls/calls";
 import { control } from "../core/controls/catalogue";
 import { settingValues } from "../core/controls/tools";
 import type { Command } from "../core/controls/types";
@@ -8,7 +9,7 @@ import { record } from "../core/controls/undo";
 import { describeIntent, KNOBS, PATTERN_IDS, PATTERN_LABELS, type Intent, type PatternId } from "../core/intents/intents";
 import { pickProgression } from "../core/music/progression";
 import { ROMAN } from "../core/music/theory";
-import { drumPart, parsePart, type PartKind } from "../core/rhythm/part";
+import { drumPart, parsePart, type Part, type PartKind } from "../core/rhythm/part";
 import { BASIC_KIT, INSTRUMENTS, type Instrument } from "../core/strudel/drums";
 import type { SignProblem } from "../core/signs/tuning";
 import { newId, REST_ID } from "../core/signs/types";
@@ -78,9 +79,13 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
 }
 
 /** Why a tool can't do this now, or null: what only the app knows, checked before anything in the request runs. */
-export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, later: boolean): string | null {
-  if (isSignAction(name)) return signProblem(app, name, a, later);
+export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, earlier: readonly Call[]): string | null {
+  if (isSignAction(name)) return signProblem(app, name, a, earlier);
   if (name === "play_kept_part" && !app.keptPart(a)) return `no kept part called ${a.name}`;
+  if (name === "change_drums") {
+    const drums = drumsAfter(app, earlier);
+    return drums && !drums.kit ? writtenDrums(drums, a) : null;
+  }
   if (name === "play_part") {
     try {
       newPart(app, a);
@@ -89,6 +94,26 @@ export function toolProblem(app: Bandmate, name: string, a: Record<string, unkno
     }
   }
   return null;
+}
+
+/** Drums that were written can't be changed by instrument. */
+function writtenDrums({ name }: Pick<Part, "name">, a: Record<string, unknown>): string {
+  const [add, remove] = [instruments(a.add), instruments(a.remove)];
+  return `"${name}" was written as a whole. Ask me to rewrite the drums ${add.length ? `with ${add.join(" and ")}` : `without ${remove.join(" and ")}`}`;
+}
+
+/** The drums that will be playing once the earlier calls of a request have run. */
+function drumsAfter(app: Bandmate, earlier: readonly Call[]): Pick<Part, "name" | "kit"> | undefined {
+  let drums: Pick<Part, "name" | "kit"> | undefined = app.player.parts().find((p) => p.kind === "drums");
+  for (const { name, args: a } of earlier) {
+    if (name === "drum_beat") drums = (Array.isArray(a.instruments) && a.instruments.length) || !app.lastDrums ? { name: "drums", kit: BASIC_KIT } : app.lastDrums;
+    else if (name === "play_part" && a.kind === "drums") drums = { name: String(a.name) };
+    else if (name === "play_kept_part") {
+      const kept = app.keptPart(a);
+      if (kept?.kind === "drums") drums = kept;
+    } else if (name === "stop_all" || (name === "stop_part" && (!a.kind || a.kind === "all" || a.kind === "drums"))) drums = undefined;
+  }
+  return drums;
 }
 
 const newPart = (app: Bandmate, a: Record<string, unknown>) => parsePart(a, { id: newId("part"), meter: app.settings.meter, request: app.request });
@@ -151,7 +176,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       const add = instruments(a.add);
       const remove = instruments(a.remove);
       if (!drums) return add.length ? playDrums(app, add) : "no drum beat is playing";
-      if (!drums.kit) throw new Error(`"${drums.name}" was written as a whole. Ask me to rewrite the drums ${add.length ? `with ${add.join(" and ")}` : `without ${remove.join(" and ")}`}`);
+      if (!drums.kit) throw new Error(writtenDrums(drums, a));
       const kit = [...drums.kit.filter((i) => !remove.includes(i)), ...add];
       if (kit.length) return playDrums(app, kit);
       stopDrums(app);

@@ -17,8 +17,8 @@ export interface ControlContext {
   readonly started: boolean;
   readonly dawConnected: boolean;
   readonly hasAiKey: boolean;
-  /** What only the app knows: why this action can't be done now, or null. `later`: something before it in the request may change that. */
-  check(name: string, args: Record<string, unknown>, later: boolean): string | null;
+  /** What only the app knows: why this action can't be done now, or null. `earlier`: what comes before it in the request, which may change that. */
+  check(name: string, args: Record<string, unknown>, earlier: readonly { name: string; args: Record<string, unknown> }[]): string | null;
   update(patch: Partial<Settings>): void;
   setChordSigns(how: ChordSigns): void;
   soundFrom(source: "computer" | "logic"): void;

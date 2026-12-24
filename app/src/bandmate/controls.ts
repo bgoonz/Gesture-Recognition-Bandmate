@@ -36,7 +36,7 @@ function contextFor(app: Bandmate): ControlContext {
     get hasAiKey() {
       return useAppStore.getState().hasAiKey;
     },
-    check: (name, args, later) => toolProblem(app, name, args, later),
+    check: (name, args, earlier) => toolProblem(app, name, args, earlier),
     update: (patch) => app.updateSettings(patch),
     setChordSigns: (how) => app.setChordSigns(how),
     soundFrom: (source) => (source === "logic" ? void app.soundFromLogic() : app.soundFromComputer()),

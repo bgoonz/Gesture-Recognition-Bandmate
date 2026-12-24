@@ -1,6 +1,7 @@
 // The one place where Kazoo's sign actions meet the code for signs. When signs change, this
 // file is what has to follow.
 import type { SignAction } from "../core/controls/actions";
+import type { Call } from "../core/controls/calls";
 import { tidy } from "../core/controls/words";
 import { describeIntent, PATTERN_IDS, type Intent, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, type Progression, type ProgressionName } from "../core/music/progression";
@@ -55,10 +56,25 @@ function signIntent(app: Bandmate, a: Given): Intent {
   }
 }
 
-/** What the action depends on is what is playing or was just added, so an earlier part of the request can still supply it. */
-const dependsOnMusic = (a: Given) => a.action === "last_change" || (a.action === "rhythm" && !a.pattern) || (a.action === "progression" && !a.chords && !a.name);
+/** The actions that add something a sign can do. */
+const ADDS = new Set(["set_chord", "chord_off", "drone", "rhythm", "play_progression", "play_part", "drum_beat", "change_drums", "play_kept_part", "launch_scene"]);
 
-const DO: Record<string, (app: Bandmate, a: Given, later: boolean) => () => string> = {
+/** What the action depends on is what is playing or was just added, and an earlier part of the request supplies it. */
+function supplied(app: Bandmate, a: Given, earlier: readonly Call[]): boolean {
+  if (a.action === "last_change") return earlier.some((c) => ADDS.has(c.name));
+  if (a.action === "progression" && !a.chords && !a.name) return earlier.some((c) => c.name === "play_progression");
+  if (a.action !== "rhythm" || a.pattern) return false;
+  let playing: unknown[] = app.player.list();
+  for (const { name, args } of earlier) {
+    if (name === "rhythms_only") playing = [args.pattern];
+    if (name !== "rhythm") continue;
+    if (args.pattern === "all") playing = args.on ? [...PATTERN_IDS] : [];
+    else playing = [...playing.filter((p) => p !== args.pattern), ...(args.on ? [args.pattern] : [])];
+  }
+  return playing.length === 1;
+}
+
+const DO: Record<string, (app: Bandmate, a: Given, earlier: readonly Call[]) => () => string> = {
   use_vocabulary(app, a) {
     const wanted = String(a.name).toLowerCase();
     const all = app.vocabularies();
@@ -79,7 +95,7 @@ const DO: Record<string, (app: Bandmate, a: Given, later: boolean) => () => stri
     };
   },
 
-  assign_sign(app, a, later) {
+  assign_sign(app, a, earlier) {
     const sign = signNamed(app, a.sign);
     if (isBuiltIn(sign.id)) throw new Error(`“${sign.name}” always pauses and carries on, so that you can rely on it. Use another sign`);
     const act = () => {
@@ -87,7 +103,7 @@ const DO: Record<string, (app: Bandmate, a: Given, later: boolean) => () => stri
       app.updateSign(sign.id, { intent });
       return `${sign.name}: ${describeIntent(intent)} (was ${describeIntent(sign.intent)})`;
     };
-    if (!(later && dependsOnMusic(a))) signIntent(app, a); // throws when it can't
+    if (!supplied(app, a, earlier)) signIntent(app, a); // throws when it can't
     return act;
   },
 
@@ -112,13 +128,13 @@ const DO: Record<string, (app: Bandmate, a: Given, later: boolean) => () => stri
 export const isSignAction = (name: string) => name in DO;
 
 /** Why a sign action can't be done now, or null. */
-export function signProblem(app: Bandmate, name: string, a: Given, later: boolean): string | null {
+export function signProblem(app: Bandmate, name: string, a: Given, earlier: readonly Call[]): string | null {
   try {
-    DO[name](app, a, later);
+    DO[name](app, a, earlier);
     return null;
   } catch (e) {
     return (e as Error).message;
   }
 }
 
-export const runSignAction = (app: Bandmate, name: string, a: Given): string => DO[name](app, a, false)();
+export const runSignAction = (app: Bandmate, name: string, a: Given): string => DO[name](app, a, [])();

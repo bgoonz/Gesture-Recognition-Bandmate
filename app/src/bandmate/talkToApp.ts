@@ -2,6 +2,7 @@
 // are missing, so its replies and what it does are the ones a player gets.
 import { vi } from "vitest";
 import type { Settings } from "../core/settings";
+import "../core/strudel/evaluate"; // before the stand-ins: with a document, Strudel expects a whole browser
 
 const kept = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
