@@ -59,3 +59,21 @@ describe("a request happens completely or not at all", () => {
     expect(t.app.player.parts()[0].kit).toContain("cowbell");
   });
 });
+
+describe("what the player does while the AI thinks", () => {
+  it("is kept by undo", async () => {
+    const t = withAI();
+    await t.ai([LOUDER], () => t.app.runIntent({ type: "DRONE_TOGGLE" }, "sign"));
+    expect(t.app.macroVals[0]).toBe(89);
+    await t.say("undo");
+    expect(t.app.macroVals[0]).toBe(64);
+    expect(t.app.droneOn).toBe(true);
+  });
+
+  it("isn't something Kazoo did, when the request comes to nothing", async () => {
+    const t = withAI();
+    await t.ai([["launch_scene", { scene: 12 }]], () => t.app.runIntent({ type: "DRONE_TOGGLE" }, "sign"));
+    expect(await t.say("undo")).toBe("nothing to undo");
+    expect(t.app.droneOn).toBe(true);
+  });
+});

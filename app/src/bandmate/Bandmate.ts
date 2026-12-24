@@ -83,6 +83,8 @@ export class Bandmate {
   private confirmPending = false;
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
   private undoStack: UndoEntry[] = [];
+  /** The app just before the current request to Kazoo did its first thing; null when it did nothing yet. */
+  private beforeRequest: Snapshot | null = null;
   private quantizeOnce: Quantize | undefined;
   /** The last thing Kazoo added, for "put that on sign two". */
   lastAdded: Intent | null = null;
@@ -247,7 +249,10 @@ export class Bandmate {
       complete: openRouterComplete,
       hasKey: () => !!getAiKey(),
       model: () => this.settings.aiModel,
-      execute: (name, args, run) => executeTool(this, name, args, run),
+      execute: (name, args, run) => {
+        this.beforeRequest ??= this.snapshot(); // not when it was asked: what is played while the AI thinks isn't Kazoo's to undo
+        return executeTool(this, name, args, run);
+      },
       state: () => aiState(this),
       conversation: this.conversation,
       onEvent: (e) => {
@@ -1323,10 +1328,11 @@ export class Bandmate {
     this.kazooLog("command", text);
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
-    const before = this.snapshot();
+    this.beforeRequest = null;
     const run = newRun(source);
     void this.assistant.ask(text, run).then(() => {
-      if (run.did.includes("undo")) return; // an undo is not itself undoable
+      const before = this.beforeRequest;
+      if (!run.did.length || !before || run.did.includes("undo")) return; // an undo is not itself undoable
       const change = undoFor(before, this.snapshot(), run);
       if (change) this.undoStack = [...this.undoStack, change].slice(-20);
     });
