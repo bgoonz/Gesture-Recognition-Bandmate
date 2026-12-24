@@ -53,7 +53,7 @@ export interface AssistantDeps {
 }
 
 const DIDNT_GET_THAT = "Didn't get that.";
-const CANCELLED = "Cancelled.";
+export const CANCELLED = "Cancelled.";
 
 /** The calls in the AI's answer; null when one can't be read. */
 function readCalls(answer: ChatMessage): Call[] | null {
@@ -72,7 +72,7 @@ function readCalls(answer: ChatMessage): Call[] | null {
 
 export class Assistant {
   /** At most one AI request every minGapMs, and maxCalls per page load. */
-  minGapMs = 2000;
+  minGapMs = 500;
   maxCalls = 300;
   /** After this, an answer is too late to be of use while playing. */
   limitMs = 2500;

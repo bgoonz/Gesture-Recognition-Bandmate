@@ -28,6 +28,10 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 - "Let's have a break" goes to the AI; "a break for four bars" drops out.
 - Only a control's name ("metronome") tells how it is set and what to say. It changes nothing.
 - Undo says so when something can't be undone: a cleared log, a scene that has started.
+- The Stop sign, and "pause", also cancel what the AI is still working on, so a late part can't start after a pause.
+- AI requests are at least 0.5 seconds apart (it was 2), so a quick second request gets its answer within 3 seconds. The limit of 300 requests per page load stays.
+
+**Known and left as is:** "undo" in Play can reverse a change that is only made in Train.
 
 **For the user manual's weekly update:**
 

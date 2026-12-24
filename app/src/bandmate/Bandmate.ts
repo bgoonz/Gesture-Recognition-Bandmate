@@ -1,7 +1,7 @@
 // The runtime that ties core logic to the browser: camera → hands → signs → intents → MIDI.
 // It owns everything real-time (frame loop, clocks, MIDI) outside React, and publishes what
 // the UI needs to the store. Components call its methods; nothing else writes the store.
-import { Assistant, newRun } from "../core/ai/assistant";
+import { Assistant, CANCELLED, newRun } from "../core/ai/assistant";
 import { ANSWER_MS, Conversation } from "../core/ai/conversation";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
@@ -264,7 +264,8 @@ export class Bandmate {
         if (kind === "assistant") {
           this.log({ kind: "ai", text: `✦ Kazoo heard “${e.request}”: ${text}` });
           if (e.late) return; // the caption is about the newer request
-          this.showCaption(this.lastHeard, text, this.conversation.waiting ? ANSWER_MS : 6000);
+          // Cancelled by a pause: the caption that says how to carry on stays.
+          if (!(text === CANCELLED && this.paused)) this.showCaption(this.lastHeard, text, this.conversation.waiting ? ANSWER_MS : 6000);
           if (this.state.voice === "thinking") this.setVoice(this.stopListening ? "listening" : "off");
         }
       },
@@ -625,6 +626,7 @@ export class Bandmate {
       this.showCaption(stop, this.quantize === "none" ? "Carrying on" : "Carrying on from the next bar", 3000);
       return;
     }
+    this.assistant.cancel(); // or what the AI is writing would start after the pause
     this.paused = this.playing();
     if (!this.paused) {
       this.showCaption(stop, "Nothing is playing", 2000);

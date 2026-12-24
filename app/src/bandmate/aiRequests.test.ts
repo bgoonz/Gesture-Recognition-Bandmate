@@ -77,3 +77,37 @@ describe("what the player does while the AI thinks", () => {
     expect(t.app.droneOn).toBe(true);
   });
 });
+
+describe("the Stop sign, while the AI thinks", () => {
+  const stopSign = (t: ReturnType<typeof withAI>) => () => t.app.runIntent({ type: "PAUSE" }, "sign");
+
+  it("pauses, and what the AI wrote doesn't start any more", async () => {
+    const t = withAI();
+    t.app.runIntent({ type: "DRONE_TOGGLE" }, "sign");
+    expect(await t.ai([FUNKY], stopSign(t))).toMatch(/^Paused/);
+    expect(t.app.player.parts()).toEqual([]);
+    expect(t.app.droneOn).toBe(false);
+    expect(await t.say("carry on")).toBe("carrying on");
+    expect(t.app.droneOn).toBe(true);
+  });
+
+  it("cancels it when nothing is playing yet, too", async () => {
+    const t = withAI();
+    expect(await t.ai([FUNKY], stopSign(t))).toBe("Cancelled.");
+    expect(t.app.player.parts()).toEqual([]);
+  });
+
+  it("cancels a request that is still waiting its turn", async () => {
+    const t = withAI();
+    t.app.runIntent({ type: "DRONE_TOGGLE" }, "sign");
+    await t.ai([LOUDER]);
+    t.app.assistant.minGapMs = 60_000;
+    const { calls } = t.app.assistant;
+    vi.useFakeTimers();
+    t.app.ask("something unusual again", "voice");
+    stopSign(t)();
+    await vi.advanceTimersByTimeAsync(200_000);
+    vi.useRealTimers();
+    expect(t.app.assistant.calls).toBe(calls);
+  });
+});

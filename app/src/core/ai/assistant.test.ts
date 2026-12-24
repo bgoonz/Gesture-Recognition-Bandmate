@@ -162,6 +162,19 @@ describe("Assistant", () => {
     expect(ran).toEqual([]);
   });
 
+  it("a quick second request waits half a second at most", async () => {
+    const waits: number[] = [];
+    const a = new Assistant({
+      complete: async () => ({ role: "assistant", content: "Which one?" }),
+      conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", execute: () => "", state: () => ({}), onEvent: () => {},
+      now: () => 1000,
+      wait: async (ms) => void waits.push(ms),
+    });
+    await a.ask("something unusual");
+    await a.ask("something unusual again");
+    expect(waits).toEqual([500]);
+  });
+
   it("a stop also cancels a request that is still waiting its turn", async () => {
     let turn = () => {};
     let asked = 0;
