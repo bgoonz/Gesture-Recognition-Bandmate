@@ -102,6 +102,12 @@ than on a real laptop. Treat these as causes and proportions, not as the laptop'
 - **"Played" was measured on battery**, with the old synth. The same laptop played 98 to 100% earlier
   while plugged in. A production build was no better (40% and 68%), and neither was turning hand
   tracking off, which is why the synth was rebuilt.
+- **With the rebuilt synth it keeps up.** On battery, "played" went from about 71% to 100%, in a
+  production build too. Plugged in, in Chrome, two 10-second runs sent 30 of 30 hi-hats and played
+  100%, with the processor already 78% and 100% busy.
+- **Measure in installed Chrome, not Playwright's Chromium.** On this laptop Chromium takes 0.7 to
+  1.6 s per hand-tracking picture, against 30 to 40 ms in Chrome, and that load can make drum notes
+  late. The script is `app/scripts/measure-audio.mjs`.
 
 ## Latency budget: where the time actually goes
 
