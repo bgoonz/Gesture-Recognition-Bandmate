@@ -164,7 +164,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   // ----- modifiers: also through bandmate/signActions.ts -----
   sign("add_modifier", "Give a sign a new modifier: a move that starts from the sign and changes what it does. What it can do depends on the sign (the state lists it). The user then records the move by hand. change is in words, as for change_modifier.",
     args({ sign: text("the sign's name"), change: text("what the modifier should do") }, ["sign", "change"]), { examples: ["add a minor modifier to sign one", "give sign one a seventh modifier"], asks: /^(?:add|create|make|give|put)(?: me)?(?: (?:new|another|one|more|\w+))? modifiers?$/, where: "with “+ Add modifier” on the sign, in Train" }),
-  sign("remove_modifier", "Take a modifier off a sign. modifier says which, in words, when the sign has more than one.",
+  sign("remove_modifier", "Take a modifier that has no recording yet off a sign; one with a recording is only removed by hand. modifier says which, in words, when the sign has more than one.",
     args({ sign: text("the sign's name"), modifier: MODIFIER }, ["sign"]), { examples: ["remove the modifier from sign one"], asks: /^(?:remove|delete|get rid of|take (?:off|away)|drop)(?: all)?(?: \w+)? modifiers?$/ }),
   app("sign_modifiers", "Say which modifiers a sign has, or which it can have.", args({ sign: text("the sign's name"), show: oneOf(["has", "can have", "example"]) }, ["sign", "show"]), { examples: ["what modifiers does sign one have", "what modifiers can sign one have"], where: "on the sign itself, in Train" }),
 ];

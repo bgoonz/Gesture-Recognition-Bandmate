@@ -1169,7 +1169,12 @@ export class Bandmate {
     const modifier = sign && newModifier(this.signs, sign, change);
     if (!modifier) return;
     this.commitSigns(this.signs.map((s) => (s === sign ? { ...s, modifiers: [...(s.modifiers ?? []), modifier] } : s)));
-    this.set({ selectedSignId: signId, newModifierId: modifier.id });
+    this.showModifier(signId, modifier.id);
+  }
+
+  /** Bring a modifier's row into view in Train. */
+  showModifier(signId: string, modifierId: string) {
+    this.set({ selectedSignId: signId, shownModifier: { id: modifierId } });
   }
 
   updateModifier(signId: string, modifierId: string, patch: Partial<Omit<Modifier, "id">>) {

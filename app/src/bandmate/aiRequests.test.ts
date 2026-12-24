@@ -109,3 +109,27 @@ describe("the Stop sign, while the AI thinks", () => {
     expect(t.app.assistant.calls).toBe(calls);
   });
 });
+
+describe("a modifier, asked for through the AI", () => {
+  const REMOVE: Calls[number] = ["remove_modifier", { sign: "Sign 2" }];
+  const withModifier = () => {
+    const t = withAI();
+    const sign = () => t.app.signs.find((s) => s.name === "Sign 2")!;
+    t.app.addModifier(sign().id);
+    return { ...t, modifiers: () => sign().modifiers!, record: () => t.app.updateModifier(sign().id, sign().modifiers![0].id, { takes: [{ hand: "Right", frames: Array.from({ length: 12 }, (_, i) => ({ t: i * 33, x: 0.5, y: 0.5, roll: i * 0.1, palm: 0.2, tips: [1, 2, 2, 2, 2] })) }] }) };
+  };
+
+  it("is removed while it has no recording", async () => {
+    const t = withModifier();
+    expect(await t.ai([REMOVE])).toMatch(/^Sign 2 no longer has the modifier/);
+    expect(t.modifiers()).toEqual([]);
+  });
+
+  it("stays, with the rest of the request undone, once it has one", async () => {
+    const t = withModifier();
+    t.record();
+    expect(await t.ai([LOUDER, REMOVE])).toMatch(/^I can't do that: .* has a recording\. Remove it by hand, in Train\.$/);
+    expect(t.modifiers()).toHaveLength(1);
+    expect(t.app.macroVals[0]).toBe(64);
+  });
+});

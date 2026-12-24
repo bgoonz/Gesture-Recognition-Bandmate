@@ -54,7 +54,7 @@ describe("add a modifier", () => {
     const t = talk();
     expect(await t.say(text)).toBe(`${name} has a new modifier: ${change}. Record ${name} first, then the modifier, in Train`);
     expect(t.modifiers(name)).toEqual([change]);
-    expect(t.state()).toMatchObject({ selectedSignId: t.sign(name).id, newModifierId: t.sign(name).modifiers![0].id, recording: null });
+    expect(t.state()).toMatchObject({ selectedSignId: t.sign(name).id, shownModifier: { id: t.sign(name).modifiers![0].id }, recording: null });
     await t.say("undo");
     expect(t.modifiers(name)).toEqual([]);
   });
@@ -122,14 +122,25 @@ describe("change and remove", () => {
     expect(t.modifiers("Sign 2")).toEqual(["minor"]);
   });
 
-  it.each(["remove the minor modifier from sign two", "delete sign two's modifier", "can you take the modifier off sign two?", "get rid of the minor modifier on sign two", "delete the miner modifier from sign to"])("%s, and undo brings its recording back", async (text) => {
+  const REMOVE = ["remove the minor modifier from sign two", "delete sign two's modifier", "can you take the modifier off sign two?", "get rid of the minor modifier on sign two", "delete the miner modifier from sign to"];
+
+  it.each(REMOVE)("%s, before it is recorded", async (text) => {
     const t = talk();
     await t.say("add a minor modifier to sign two");
-    t.record("Sign 2");
     expect(await t.say(text)).toBe("Sign 2 no longer has the modifier minor, and neither do your other chord signs. Say “undo” to get it back");
     expect(t.modifiers("Sign 2")).toEqual([]);
     expect(await t.say("undo")).toBe("Sign 2 has its modifier minor again");
-    expect(t.sign("Sign 2").modifiers).toMatchObject([{ change: { to: "minor" }, takes: [TAKE] }]);
+    expect(t.modifiers("Sign 2")).toEqual(["minor"]);
+  });
+
+  it.each([...REMOVE, "turn on the metronome and remove the modifier from sign two"])("%s: not once it is recorded, but its button is in view", async (text) => {
+    const t = talk();
+    await t.say("add a minor modifier to sign two");
+    t.record("Sign 2");
+    t.app.selectSign(null);
+    expect(await t.onlySays(text)).toBe("I can't do that: “minor” on Sign 2 has a recording. Remove it by hand, in Train.");
+    expect(t.app.settings.metro).toBe(false);
+    expect(t.state()).toMatchObject({ selectedSignId: t.sign("Sign 2").id, shownModifier: { id: t.sign("Sign 2").modifiers![0].id } });
   });
 });
 
@@ -152,7 +163,7 @@ describe("undo never throws away what was recorded since", () => {
 });
 
 describe("undo in another sign set", () => {
-  const removed = async (request: string, before: (t: ReturnType<typeof talk>, copy: string, main: string) => void) => {
+  const changed = async (request: string, before: (t: ReturnType<typeof talk>, copy: string, main: string) => void) => {
     const t = talk();
     await t.say("add a minor modifier to sign two");
     t.record("Sign 2");
@@ -162,22 +173,22 @@ describe("undo in another sign set", () => {
     t.app.removeModifier(t.sign("Sign 2").id, t.sign("Sign 2").modifiers![0].id);
     before(t, copy, main);
     await t.say(request);
-    expect(t.modifiers("Sign 2")).toEqual([]);
-    return { t, main, copy, takes: (id: string) => t.app.vocabularies().find((v) => v.id === id)!.signs.find((s) => s.name === "Sign 2")!.modifiers!.flatMap((m) => m.takes) };
+    expect(t.modifiers("Sign 2")).toEqual(["seventh"]);
+    return { t, main, copy, inSet: (id: string) => t.app.vocabularies().find((v) => v.id === id)!.signs.find((s) => s.name === "Sign 2")!.modifiers!.map((m) => [describeChange(m.change), m.takes]) };
   };
 
-  it("restores the recording in the set it was removed from", async () => {
-    const { t, main, copy, takes } = await removed("remove the modifier from sign two", (x, _, m) => x.app.useVocabulary(m));
+  it("puts the change back in the set it was made in, with its recording", async () => {
+    const { t, main, copy, inSet } = await changed("make sign two's modifier a seventh", (x, _, m) => x.app.useVocabulary(m));
     t.app.useVocabulary(copy);
-    expect(await t.say("undo")).toBe("in the Main signs, Sign 2 has its modifier minor again");
-    expect([takes(main), takes(copy)]).toEqual([[TAKE], []]);
+    expect(await t.say("undo")).toBe("in the Main signs, Sign 2 with its modifier: minor again");
+    expect([inSet(main), inSet(copy)]).toEqual([[["minor", [TAKE]]], []]);
   });
 
   it("also when the same request changed the set", async () => {
-    const { t, main, copy, takes } = await removed("use the main signs and remove the modifier from sign two", () => {});
+    const { t, main, copy, inSet } = await changed("use the main signs and make sign two's modifier a seventh", () => {});
     expect(t.app.vocabulary.id).toBe(main);
     await t.say("undo");
-    expect([t.app.vocabulary.id, takes(main), takes(copy)]).toEqual([copy, [TAKE], []]);
+    expect([t.app.vocabulary.id, inSet(main), inSet(copy)]).toEqual([copy, [["minor", [TAKE]]], []]);
   });
 });
 

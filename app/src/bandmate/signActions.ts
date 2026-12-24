@@ -47,6 +47,13 @@ function theOne<T>(found: readonly T[], choice: (x: T) => Choice): T {
   return found[0];
 }
 
+/** What only a click in Train may do. */
+class ByHand extends Error {
+  constructor(why: string, readonly sign: Sign, readonly modifier: Modifier) {
+    super(why);
+  }
+}
+
 /** For modifiers a sign may also be called by what it does: "the four chord". */
 const signMeant = (app: Bandmate, a: Given): Sign => theOne(signsCalled(app.signs, String(a.sign)), (s) => ({ label: s.name, args: { ...a, sign: s.name } })) ?? signNamed(app, a.sign);
 
@@ -218,6 +225,8 @@ const DO: Record<string, (app: Bandmate, a: Given, earlier: readonly Call[]) => 
   remove_modifier(app, a) {
     const sign = signMeant(app, a);
     const modifier = modifierMeant(app, sign, a);
+    // Undo is forgotten when the page closes, and a recording must never be lost that way.
+    if (modifier.takes.length) throw new ByHand(`“${describeChange(modifier.change)}” on ${sign.name} has a recording. Remove it by hand, in Train`, sign, modifier);
     const elsewhere = app.signs.some((s) => s !== sign && modifiersFor(app.signs, s).includes(modifier));
     return () => {
       app.removeModifier(sign.id, modifier.id);
@@ -290,6 +299,7 @@ export function signProblem(app: Bandmate, name: string, a: Given, earlier: read
     DO[name](then, a, earlier);
     return null;
   } catch (e) {
+    if (e instanceof ByHand) app.showModifier(e.sign.id, e.modifier.id); // nothing changes, but its button is in view
     return e instanceof Which ? e.choices : (e as Error).message;
   }
 }

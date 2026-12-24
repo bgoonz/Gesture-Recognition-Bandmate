@@ -38,12 +38,12 @@ function ModifierRow({ sign, modifier }: { sign: Sign; modifier: Modifier }) {
     update({ change: next, shared: canShare(next) });
   };
   const index = choices.findIndex((c) => sameChange(c, change));
-  // Kazoo may have added it while something else was on screen: its Record button is what comes next.
-  const isNew = useAppStore((s) => s.newModifierId === id);
+  // Kazoo may be talking about it while something else is on screen: its buttons are what comes next.
+  const shown = useAppStore((s) => (s.shownModifier?.id === id ? s.shownModifier : null));
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (isNew) row.current?.scrollIntoView({ block: "nearest" });
-  }, [isNew]);
+    if (shown) row.current?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
 
   return (
     <div className="variant" data-modifier={id} ref={row}>
