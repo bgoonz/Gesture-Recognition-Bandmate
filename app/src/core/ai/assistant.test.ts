@@ -162,6 +162,22 @@ describe("Assistant", () => {
     expect(ran).toEqual([]);
   });
 
+  it("a stop also cancels a request that is still waiting its turn", async () => {
+    let turn = () => {};
+    let asked = 0;
+    const a = new Assistant({
+      complete: async () => (asked++, { role: "assistant", content: "Which one?" }),
+      conversation: fakeTalk().conversation, hasKey: () => true, model: () => "m", execute: () => "", state: () => ({}), onEvent: () => {},
+      wait: () => new Promise((r) => (turn = r)),
+    });
+    await a.ask("something unusual");
+    const second = a.ask("something unusual again");
+    a.cancel();
+    turn();
+    expect(await second).toBe("Cancelled.");
+    expect(asked).toBe(1);
+  });
+
   it("does nothing at all when one of the calls is wrong", async () => {
     const { a, ran } = withAI(async () => calling(toolCall("drone", '{"on":true}'), toolCall("launch_scene", '{"scene":12}')));
     expect(await a.ask("something unusual")).toBe("I can't do that: scene goes from 1 to 8.");

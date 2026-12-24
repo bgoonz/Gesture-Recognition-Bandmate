@@ -94,13 +94,13 @@ export class Assistant {
   async ask(text: string, run: Run = newRun("typed")): Promise<string> {
     const n = ++this.asked;
     this.cancel(); // an older request that is still with the AI
-    const reply = await this.answer(text, run, () => n !== this.asked);
+    const reply = await this.answer(text, run);
     if (n === this.asked) this.d.conversation.said(reply);
     this.d.onEvent({ kind: "assistant", text: reply, request: text, late: n !== this.asked });
     return reply;
   }
 
-  private async answer(text: string, run: Run, outdated: () => boolean): Promise<string> {
+  private async answer(text: string, run: Run): Promise<string> {
     this.d.onEvent({ kind: "user", text });
     const meaning = this.d.conversation.understand(text, run.source);
     if (meaning.kind !== "ai") {
@@ -119,12 +119,14 @@ export class Assistant {
     const { writing } = meaning;
     if (writing) this.d.onEvent({ kind: "writing", text: `Writing ${writing}…` });
     if (this.calls >= this.maxCalls) return `AI request limit for this session reached (${this.maxCalls}). Reload the page to reset it.`;
+    const controller = new AbortController();
+    this.busy = controller; // from here on, so that a stop also cancels a request that is still waiting its turn
     const gap = this.minGapMs - (this.now - this.lastCall);
     if (gap > 0) await (this.d.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(gap);
-    if (outdated()) return CANCELLED;
+    if (controller.signal.aborted) return CANCELLED;
     this.lastCall = this.now;
     try {
-      const reply = await this.askAI(text, run, !!writing);
+      const reply = await this.askAI(text, run, !!writing, controller);
       if (reply !== null) return this.remember(text, reply);
       return writing ? "That took too long to write. Ask again, or for something simpler." : DIDNT_GET_THAT;
     } catch (e) {
@@ -139,9 +141,7 @@ export class Assistant {
    * Do what the AI makes of the request. Music it wrote that can't be played goes back to it once, with the reason.
    * Null when it takes too long. Throws an AbortError when it was cancelled.
    */
-  private async askAI(text: string, run: Run, writing: boolean): Promise<string | null> {
-    const controller = new AbortController();
-    this.busy = controller;
+  private async askAI(text: string, run: Run, writing: boolean, controller: AbortController): Promise<string | null> {
     const messages: ChatMessage[] = [
       { role: "system", content: `${SYSTEM_PROMPT}\nCurrent state: ${JSON.stringify(this.d.state())}` },
       ...this.history,
@@ -191,7 +191,7 @@ export class Assistant {
     return reply;
   }
 
-  /** A stop always wins: cancel a request in flight so a late reply can't start music. */
+  /** A stop always wins: cancel a request that is waiting or in flight so a late reply can't start music. */
   cancel() {
     this.busy?.abort();
   }
