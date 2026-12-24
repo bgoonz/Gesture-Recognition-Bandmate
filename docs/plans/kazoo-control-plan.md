@@ -39,7 +39,9 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 - A sign can be named by what it does ("the four chord"). If two signs or two modifiers fit, or the number of bars is missing, Kazoo asks which.
 - "Make sign two minor" changes nothing: Kazoo says how to add that modifier. "Make Stop minor" is refused.
 - The same modifier isn't added twice, nor where another sign already shares it.
-- Undo brings a removed modifier back with its recording, until the page is reloaded. Undo never removes what was recorded after the command.
+- A recording is never lost by voice. A modifier without a recording can be removed, and undo brings it back. One with a recording is refused: Kazoo brings its row into view in Train, where you remove it by hand. Changing what a modifier does keeps its recording.
+- Undo never removes what was recorded after the command, and puts signs back in the sign set they belong to.
+- An undo and a change to modifiers can't be in one request.
 - Asking which modifiers a sign has or can have also works in Play.
 
 **Known and left as is:** "undo" in Play can reverse a change that is only made in Train.
