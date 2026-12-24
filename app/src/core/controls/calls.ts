@@ -3,7 +3,7 @@
 import { findAction, toCommands, type Action, type Given } from "./actions";
 import { plan } from "./gate";
 import { missing, wrongArgs } from "./schema";
-import type { ControlContext, Source } from "./types";
+import type { Choice, ControlContext, Source } from "./types";
 import { cannot, onlyInTrain } from "./wording";
 
 export interface Call {
@@ -20,7 +20,7 @@ export function actionBlocked(a: Action, ctx: ControlContext, asked = false): st
 }
 
 /** `earlier`: what comes before it in the request, which may change what it depends on. */
-function refusal({ name, args }: Call, source: Source, ctx: ControlContext, earlier: readonly Call[]): string | null {
+function refusal({ name, args }: Call, source: Source, ctx: ControlContext, earlier: readonly Call[]): string | readonly Choice[] | null {
   if (name === "control" && source !== "ai") return null; // the gate for controls checks these
   const a = findAction(name);
   if (!a) return cannot(`there is no action called ${name}`);
@@ -33,7 +33,7 @@ function refusal({ name, args }: Call, source: Source, ctx: ControlContext, earl
   const reason = actionBlocked(a, ctx);
   if (reason) return reason;
   const now = ctx.check(name, args, earlier);
-  return now && cannot(now);
+  return typeof now === "string" ? cannot(now) : now;
 }
 
 /** `reply` says why not, and `refused` which call it is about. */
@@ -41,6 +41,8 @@ export interface Checked {
   ok: boolean;
   reply: string;
   refused?: Call;
+  /** It isn't clear which of these requests was meant. */
+  choices?: { label: string; calls: Call[] }[];
 }
 
 /** Check all the calls of a request without doing anything. */
@@ -51,7 +53,8 @@ export function checkCalls(calls: readonly Call[], source: Source, ctx: ControlC
   const inPlay: ControlContext = Object.create(ctx, { mode: { value: "play" } });
   for (const [i, call] of calls.entries()) {
     const reply = refusal(call, source, toPlay >= 0 && i > toPlay ? inPlay : ctx, calls.slice(0, i));
-    if (reply) return { ok: false, reply, refused: call };
+    if (typeof reply === "string") return { ok: false, reply, refused: call };
+    if (reply) return { ok: false, reply: "Which one?", refused: call, choices: reply.map(({ label, args }) => ({ label, calls: calls.map((c) => (c === call ? { ...c, args } : c)) })) };
   }
   if (toPlay >= 0) {
     const after = plan(commands(calls.slice(toPlay)), source, inPlay);

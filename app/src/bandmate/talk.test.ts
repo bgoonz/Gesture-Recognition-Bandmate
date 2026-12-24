@@ -9,7 +9,7 @@ type Talk = ReturnType<typeof talkToApp>;
 /** Everything a sentence could change. */
 const all = ({ app, state }: Talk) => {
   const { mode, settingsOpen, showIntents, activeId } = state();
-  return JSON.stringify([app.settings, app.nowPlaying(), app.macroVals, app.arranger.pending, app.signs.map((s) => [s.name, s.intent]), mode, settingsOpen, showIntents, activeId, app.keptParts()]);
+  return JSON.stringify([app.settings, app.nowPlaying(), app.macroVals, app.arranger.pending, app.signs.map((s) => [s.name, s.intent, s.modifiers]), mode, settingsOpen, showIntents, activeId, app.keptParts()]);
 };
 
 /** The reply, after checking that nothing changed. */
@@ -38,12 +38,10 @@ describe("every action, told and asked, in Train and in Play", () => {
   });
 
   it.each(ACTIONS.filter((a) => a.asks).map((a) => [a.id, a] as const))("“can you change…” for %s only gets an answer", async (_, a) => {
-    const words = ["chord", "chords", "drone", "congas", "drums", "bass line", "kept parts", "scenes", "sections", "volume", "sign sets", "sign one", "signs", "modifiers", "mode", "logs"].filter((w) => a.asks!.test(`change ${w}`) || a.asks!.test(`clear ${w}`) || a.asks!.test(`rename ${w}`));
-    expect(words).not.toEqual([]);
-    for (const w of words) {
-      const verb = a.asks!.test(`change ${w}`) ? "change" : a.asks!.test(`clear ${w}`) ? "clear" : "rename";
-      expect(await onlySays(talkToApp(), `can you ${verb} the ${w}?`)).toMatch(/^Yes\. Say “/);
-    }
+    const things = ["chord", "chords", "drone", "congas", "drums", "bass line", "kept parts", "scenes", "sections", "volume", "sign sets", "sign one", "signs", "modifiers", "mode", "logs", "modifier"];
+    const about = ["change", "clear", "rename", "add", "remove"].flatMap((verb) => things.filter((w) => a.asks!.test(`${verb} ${w}`)).map((w) => `${verb} ${w === "modifier" ? "a" : "the"} ${w}`));
+    expect(about).not.toEqual([]);
+    for (const x of about) expect(await onlySays(talkToApp(), `can you ${x}?`)).toMatch(/^Yes\. Say “/);
   });
 });
 

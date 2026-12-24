@@ -17,12 +17,18 @@ export interface ControlContext {
   readonly started: boolean;
   readonly dawConnected: boolean;
   readonly hasAiKey: boolean;
-  /** What only the app knows: why this action can't be done now, or null. `earlier`: what comes before it in the request, which may change that. */
-  check(name: string, args: Record<string, unknown>, earlier: readonly { name: string; args: Record<string, unknown> }[]): string | null;
+  /** What only the app knows: why this action can't be done now, or null. `earlier`: what comes before it in the request, which may change that. Choices when it could mean several things. */
+  check(name: string, args: Record<string, unknown>, earlier: readonly { name: string; args: Record<string, unknown> }[]): string | readonly Choice[] | null;
   update(patch: Partial<Settings>): void;
   setChordSigns(how: ChordSigns): void;
   soundFrom(source: "computer" | "logic"): void;
   setLocalSpeech(on: boolean): void;
+}
+
+/** One of the things a request could mean: what to call it, and the arguments that mean only that. */
+export interface Choice {
+  label: string;
+  args: Record<string, unknown>;
 }
 
 /** Enough of the context to read a value. */

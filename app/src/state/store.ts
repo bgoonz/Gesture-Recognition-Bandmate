@@ -37,6 +37,8 @@ export interface AppState {
   library: Library;
   activeId: string;
   selectedSignId: string | null;
+  /** The modifier to bring into view: just added, or to be removed by hand. */
+  shownModifier: { id: string } | null;
   phase: "idle" | "starting" | "running";
   status: { text: string; error: boolean };
   alert: { text: string; sub: string } | null;
@@ -77,6 +79,7 @@ export const useAppStore = create<AppState>()(() => ({
   library: lib,
   activeId: lib.mainId,
   selectedSignId: null,
+  shownModifier: null,
   phase: "idle",
   status: { text: "Needs Chrome or Edge. The camera image never leaves this computer. Talking to Kazoo is optional, and asks first.", error: false },
   alert: null,

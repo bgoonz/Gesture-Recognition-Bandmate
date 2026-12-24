@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useBandmate } from "../bandmate/context";
 import { canShare, changesFor, describeChange, kindOf, modifiedIntent, modifiersFor, sameChange } from "../core/signs/modifiers";
 import type { Modifier, Sign } from "../core/signs/types";
@@ -38,9 +38,15 @@ function ModifierRow({ sign, modifier }: { sign: Sign; modifier: Modifier }) {
     update({ change: next, shared: canShare(next) });
   };
   const index = choices.findIndex((c) => sameChange(c, change));
+  // Kazoo may be talking about it while something else is on screen: its buttons are what comes next.
+  const shown = useAppStore((s) => (s.shownModifier?.id === id ? s.shownModifier : null));
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shown) row.current?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
 
   return (
-    <div className="variant" data-modifier={id}>
+    <div className="variant" data-modifier={id} ref={row}>
       <label>
         Does{" "}
         <select aria-label="What the modifier does" value={index} onChange={(e) => pick(e.target.value)}>

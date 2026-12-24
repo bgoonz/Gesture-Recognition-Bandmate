@@ -2,12 +2,13 @@
 // file is what has to follow.
 import type { SignAction } from "../core/controls/actions";
 import type { Call } from "../core/controls/calls";
-import { tidy } from "../core/controls/words";
+import type { Choice } from "../core/controls/types";
 import { describeIntent, PATTERN_IDS, PATTERN_LAYER, type Intent, type Layer, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, type Progression, type ProgressionName } from "../core/music/progression";
-import { changesFor, describeChange, canShare } from "../core/signs/modifiers";
-import { findSign, spokenKey } from "../core/signs/names";
-import { isBuiltIn, REST_ID, type Sign } from "../core/signs/types";
+import { changesCalled, describeModifier, listChanges, sayToAdd, unusedChanges } from "../core/signs/modifierNames";
+import { changesFor, describeChange, canShare, kindOf, modifiersFor, newModifier, sameChange, type Change } from "../core/signs/modifiers";
+import { findSign, renameSign, signsCalled, spokenKey } from "../core/signs/names";
+import { isBuiltIn, REST_ID, sampleCount, type Modifier, type Sign } from "../core/signs/types";
 import type { Bandmate } from "./Bandmate";
 
 type Given = Record<string, unknown>;
@@ -31,6 +32,66 @@ function signNamed(app: Bandmate, name: unknown): Sign {
   if (sign) return sign;
   const names = app.signs.filter((s) => s.id !== REST_ID).map((s) => s.name);
   throw new Error(names.length ? `no sign called ${name}; you have ${names.join(", ")}` : "no signs yet: teach one in Train first");
+}
+
+/** It could mean any of these. */
+class Which extends Error {
+  constructor(readonly choices: Choice[]) {
+    super("say which one");
+  }
+}
+
+/** The only one, or a question which one it is. */
+function theOne<T>(found: readonly T[], choice: (x: T) => Choice): T {
+  if (found.length > 1) throw new Which(found.map(choice));
+  return found[0];
+}
+
+/** What only a click in Train may do. */
+class ByHand extends Error {
+  constructor(why: string, readonly sign: Sign, readonly modifier: Modifier) {
+    super(why);
+  }
+}
+
+/** For modifiers a sign may also be called by what it does: "the four chord". */
+const signMeant = (app: Bandmate, a: Given): Sign => theOne(signsCalled(app.signs, String(a.sign)), (s) => ({ label: s.name, args: { ...a, sign: s.name } })) ?? signNamed(app, a.sign);
+
+const noModifiers = ({ name, intent }: Sign) => (intent.type === "NONE" ? `${name} plays nothing yet. Choose what it plays first` : `${name} can't have modifiers, because of what it does: ${describeIntent(intent)}`);
+
+/** What a modifier on this sign should do. What the sign does decides what is possible. */
+function changeMeant(sign: Sign, a: Given): Change {
+  const possible = changesFor(sign.intent);
+  if (!possible.length) throw new Error(noModifiers(sign));
+  const change = theOne(changesCalled(possible, String(a.change)), (c) => ({ label: describeChange(c), args: { ...a, change: describeChange(c) } }));
+  if (!change) throw new Error(`a modifier on ${sign.name} can be ${listChanges(possible)}`);
+  return change;
+}
+
+/** The modifier of the sign's own that is meant. */
+function modifierMeant(app: Bandmate, sign: Sign, a: Given): Modifier {
+  const own = sign.modifiers ?? [];
+  const from = (m: Modifier) => app.signs.find((s) => s.modifiers?.includes(m))!.name;
+  const named = (all: readonly Modifier[]) => {
+    const changes = a.modifier === undefined ? all.map((m) => m.change) : changesCalled(all.map((m) => m.change), String(a.modifier));
+    return all.filter((m) => changes.includes(m.change));
+  };
+  const found = named(own);
+  if (!found.length) {
+    const [borrowed] = named(modifiersFor(app.signs, sign).filter((m) => !own.includes(m)));
+    if (borrowed) throw new Error(`that modifier was taught on ${from(borrowed)}, so ask for it there`);
+    throw new Error(own.length ? `${sign.name} has no such modifier; it has ${listChanges(own.map((m) => m.change))}` : `${sign.name} has no modifier yet`);
+  }
+  if (found.length > 1 && found.every((m) => sameChange(m.change, found[0].change))) throw new Error(`${sign.name} has two modifiers that do the same, so pick one in Train`);
+  return theOne(found, (m) => ({ label: describeChange(m.change), args: { ...a, modifier: describeChange(m.change) } }));
+}
+
+/** Two modifiers that do the same would only get in each other's way. */
+function notTwice(app: Bandmate, sign: Sign, change: Change, except?: Modifier) {
+  const twin = modifiersFor(app.signs, sign).find((m) => m !== except && sameChange(m.change, change));
+  if (!twin) return;
+  const own = sign.modifiers?.includes(twin);
+  throw new Error(own ? `${sign.name} already has that modifier${twin.takes.length ? "" : ". Record it in Train"}` : `that modifier already works on ${sign.name}: it was taught on ${app.signs.find((s) => s.modifiers?.includes(twin))!.name}`);
 }
 
 /** Why a section can't be played. */
@@ -103,12 +164,16 @@ function supplied(app: Bandmate, a: Given, earlier: readonly Call[]): boolean {
   return playing.length === 1;
 }
 
+function vocabularyNamed(app: Bandmate, a: Given) {
+  const wanted = String(a.name).toLowerCase();
+  const all = app.vocabularies();
+  return all.find((x) => x.name.toLowerCase() === wanted) ?? all.find((x) => x.name.toLowerCase().includes(wanted));
+}
+
 const DO: Record<string, (app: Bandmate, a: Given, earlier: readonly Call[]) => () => string> = {
   use_vocabulary(app, a) {
-    const wanted = String(a.name).toLowerCase();
-    const all = app.vocabularies();
-    const set = all.find((x) => x.name.toLowerCase() === wanted) ?? all.find((x) => x.name.toLowerCase().includes(wanted));
-    if (!set) throw new Error(`no sign set called ${a.name}; you have ${all.map((x) => x.name).join(", ")}`);
+    const set = vocabularyNamed(app, a);
+    if (!set) throw new Error(`no sign set called ${a.name}; you have ${app.vocabularies().map((x) => x.name).join(", ")}`);
     return () => {
       app.useVocabulary(set.id);
       return `using the ${set.name} signs`;
@@ -137,33 +202,113 @@ const DO: Record<string, (app: Bandmate, a: Given, earlier: readonly Call[]) => 
   },
 
   change_modifier(app, a) {
-    const sign = signNamed(app, a.sign);
-    const [modifier, ...others] = sign.modifiers ?? [];
-    if (!modifier) throw new Error(`${sign.name} has no modifier yet. Add and record one in Train`);
-    if (others.length) throw new Error(`${sign.name} has more than one modifier, so pick it in Train`);
-    const wanted = tidy(String(a.change)).replace(/\b(?:one|two|four|eight)\b/g, (w) => ({ one: "1", two: "2", four: "4", eight: "8" })[w]!);
-    const choices = changesFor(sign.intent);
-    const said = choices.map((c) => tidy(describeChange(c)).replace(/\bone\b/g, "1"));
-    const exact = said.indexOf(wanted);
-    const change = choices[exact >= 0 ? exact : said.findIndex((s) => ` ${s} `.includes(` ${wanted} `))];
-    if (!change) throw new Error(`that modifier can be ${choices.slice(0, 6).map(describeChange).join(", ")}`);
+    const sign = signMeant(app, a);
+    const modifier = modifierMeant(app, sign, a);
+    const change = changeMeant(sign, a);
+    notTwice(app, sign, change, modifier);
     return () => {
       app.updateModifier(sign.id, modifier.id, { change, shared: modifier.shared && canShare(change) });
       return `${sign.name} with its modifier: ${describeChange(change)} (was ${describeChange(modifier.change)})`;
     };
   },
+
+  add_modifier(app, a) {
+    const sign = signMeant(app, a);
+    const change = changeMeant(sign, a);
+    notTwice(app, sign, change);
+    return () => {
+      app.addModifier(sign.id, change);
+      return `${sign.name} has a new modifier: ${describeChange(change)}. ${sampleCount(sign) ? `Press Record next to it, on ${sign.name} in Train` : `Record ${sign.name} first, then the modifier, in Train`}`;
+    };
+  },
+
+  remove_modifier(app, a) {
+    const sign = signMeant(app, a);
+    const modifier = modifierMeant(app, sign, a);
+    // Undo is forgotten when the page closes, and a recording must never be lost that way.
+    if (modifier.takes.length) throw new ByHand(`“${describeChange(modifier.change)}” on ${sign.name} has a recording. Remove it by hand, in Train`, sign, modifier);
+    const elsewhere = app.signs.some((s) => s !== sign && modifiersFor(app.signs, s).includes(modifier));
+    return () => {
+      app.removeModifier(sign.id, modifier.id);
+      return `${sign.name} no longer has the modifier ${describeChange(modifier.change)}${elsewhere ? `, and neither do your other ${kindOf(sign.intent)} signs` : ""}. Say “undo” to get it back`;
+    };
+  },
+
+  sign_modifiers(app, a) {
+    const sign = signMeant(app, a);
+    const [example] = unusedChanges(app.signs, sign);
+    const say = example ? `Say “${sayToAdd(sign, example)}”` : "It has them all";
+    return () => {
+      const possible = changesFor(sign.intent);
+      if (!possible.length) return noModifiers(sign);
+      if (a.show === "example") return `Yes. ${say}`;
+      if (a.show === "can have") return `Modifiers on ${sign.name} can be ${listChanges(possible)}. ${say}`;
+      const own = sign.modifiers ?? [];
+      const all = modifiersFor(app.signs, sign);
+      const works = [...own, ...all.filter((m) => !own.includes(m))].map((m) => (own.includes(m) ? describeModifier(m) : `${describeModifier(m)}, from ${app.signs.find((s) => s.modifiers?.includes(m))!.name}`));
+      return works.length ? `Modifiers on ${sign.name}: ${works.join("; ")}` : `${sign.name} has no modifiers. ${say}`;
+    };
+  },
 };
+
+/** The signs as the earlier parts of a request will leave them. */
+function signsAfter(app: Bandmate, earlier: readonly Call[]): Sign[] {
+  let signs = app.signs;
+  for (const { name, args: a } of earlier) {
+    const then: Bandmate = withSigns(app, signs);
+    if (name === "use_vocabulary") {
+      const set = vocabularyNamed(app, a);
+      signs = set?.signs ?? signs;
+      continue;
+    }
+    if (!["rename_sign", "assign_sign", "add_modifier", "change_modifier", "remove_modifier"].includes(name)) continue;
+    const sign = name === "rename_sign" || name === "assign_sign" ? signNamed(then, a.sign) : signMeant(then, a);
+    const put = (patch: Partial<Sign>) => (signs = signs.map((s) => (s === sign ? { ...s, ...patch } : s)));
+    if (name === "rename_sign") signs = renameSign(signs, sign.id, String(a.name));
+    else if (name === "assign_sign") put({ intent: signIntent(then, a) });
+    else if (name === "add_modifier") put({ modifiers: [...(sign.modifiers ?? []), newModifier(signs, sign, changeMeant(sign, a))!] });
+    else {
+      const modifier = modifierMeant(then, sign, a);
+      put({ modifiers: name === "remove_modifier" ? sign.modifiers!.filter((m) => m !== modifier) : sign.modifiers!.map((m) => (m === modifier ? { ...m, change: changeMeant(sign, a) } : m)) });
+    }
+  }
+  return signs;
+}
+
+const withSigns = (app: Bandmate, signs: Sign[]): Bandmate => Object.create(app, { signs: { value: signs } });
+/** These depend on what a sign does and has, which an earlier part of the request may change. */
+const ON_MODIFIERS = new Set(["add_modifier", "change_modifier", "remove_modifier", "sign_modifiers"]);
+
+/** An undo in the same request would leave a removed modifier with no way back. */
+export const undoWithModifier = (name: string, earlier: readonly Call[]) =>
+  [name, ...earlier.map((c) => c.name)].includes("undo") && [name, ...earlier.map((c) => c.name)].some((n) => ON_MODIFIERS.has(n) && n !== "sign_modifiers");
 
 export const isSignAction = (name: string) => name in DO;
 
-/** Why a sign action can't be done now, or null. */
-export function signProblem(app: Bandmate, name: string, a: Given, earlier: readonly Call[]): string | null {
+/** Why a sign action can't be done now, what it could mean when that isn't clear, or null. */
+export function signProblem(app: Bandmate, name: string, a: Given, earlier: readonly Call[]): string | Choice[] | null {
+  let then = app;
+  if (ON_MODIFIERS.has(name) && earlier.length) {
+    try {
+      then = withSigns(app, signsAfter(app, earlier));
+    } catch {
+      return "ask me for the modifier by itself, after the rest"; // "put that on sign one": what it will do isn't known yet
+    }
+  }
   try {
-    DO[name](app, a, earlier);
+    DO[name](then, a, earlier);
     return null;
   } catch (e) {
-    return (e as Error).message;
+    if (e instanceof ByHand) app.showModifier(e.sign.id, e.modifier.id); // nothing changes, but its button is in view
+    return e instanceof Which ? e.choices : (e as Error).message;
   }
 }
 
 export const runSignAction = (app: Bandmate, name: string, a: Given): string => DO[name](app, a, [])();
+
+/** For the AI: the modifiers a sign has and could have. */
+export function signModifiers(app: Bandmate, sign: Sign): string {
+  const has = modifiersFor(app.signs, sign).map((m) => describeChange(m.change));
+  const can = changesFor(sign.intent);
+  return `${has.length ? `; modifiers: ${has.join(", ")}` : ""}${can.length ? `; modifiers can be ${listChanges(can)}` : ""}`;
+}

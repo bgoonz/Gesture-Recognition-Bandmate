@@ -4,15 +4,16 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 
 **Goal.** Bryan says one plain sentence and Kazoo changes any setting or runs any action, or says clearly that it can't. In Play that sentence is all Kazoo ever asks of the drummer.
 
-## Status (Dec 23, 2026)
+## Status (Dec 24, 2026)
 
 | Stage | State |
 |---|---|
 | 1. List and gate for settings | Built, live |
 | 2. Local rules and questions | Built, live |
-| 3. Actions in the list | Built on `kazoo-actions` |
-| 4. Stricter AI step, undo per command | Built on `kazoo-actions`; not yet tried with the real AI |
-| 5. Sentence tests | Built on `kazoo-actions` |
+| 3. Actions in the list | Built, live |
+| 4. Stricter AI step, undo per command | Built, live; not yet tried with the real AI |
+| 5. Sentence tests | Built, live |
+| Modifiers by voice | Built on `kazoo-modifiers` |
 | 6. Model test | **Not done.** Needs Bryan's go-ahead and an OpenRouter key |
 | 7. Learned phrases, sign controls after the redesign | **Not done** |
 
@@ -22,7 +23,7 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 - The model's thinking is off for Haiku. Sonnet can't switch it off, so it gets the lowest level.
 - A saved AI model that is no longer in the list becomes the default one.
 - Music can't be started before "Start camera + sound"; Kazoo says so.
-- By voice, an existing modifier can be changed. Adding and recording one is done by hand.
+- By voice, a modifier can be added, changed and removed, in Train. Recording its move is done by hand.
 - "On the next bar" and "right away" in a request count for that request only. "On the next beat" is refused with the two timings that exist. A setting can't wait for the bar.
 - Half a command ("drop out for…") does nothing, even after the wait for the rest.
 - "Let's have a break" goes to the AI; "a break for four bars" drops out.
@@ -30,6 +31,18 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 - Undo says so when something can't be undone: a cleared log, a scene that has started.
 - The Stop sign, and "pause", also cancel what the AI is still working on, so a late part can't start after a pause.
 - AI requests are at least 0.5 seconds apart (it was 2), so a quick second request gets its answer within 3 seconds. The limit of 300 requests per page load stays.
+
+**Choices for modifiers by voice:**
+
+- What a modifier can do comes from the same list as the menu in Train, so a chord sign gets chord changes and Stop gets other stops.
+- Kazoo adds the modifier and selects its sign, with Record in view. You press Record yourself.
+- A sign can be named by what it does ("the four chord"). If two signs or two modifiers fit, or the number of bars is missing, Kazoo asks which.
+- "Make sign two minor" changes nothing: Kazoo says how to add that modifier. "Make Stop minor" is refused.
+- The same modifier isn't added twice, nor where another sign already shares it.
+- A recording is never lost by voice. A modifier without a recording can be removed, and undo brings it back. One with a recording is refused: Kazoo brings its row into view in Train, where you remove it by hand. Changing what a modifier does keeps its recording.
+- Undo never removes what was recorded after the command, and puts signs back in the sign set they belong to.
+- An undo and a change to modifiers can't be in one request.
+- Asking which modifiers a sign has or can have also works in Play.
 
 **Known and left as is:** "undo" in Play can reverse a change that is only made in Train.
 
@@ -41,6 +54,7 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 - Going to Train and Play, opening Settings and clearing logs by voice
 - "Signs fire while I drum" and "my signs get missed"
 - "On the next bar" and "right away" in a request
+- Adding, changing and removing modifiers by voice
 - What undo puts back, and the "Writing…" caption
 
 ## 1. One control list

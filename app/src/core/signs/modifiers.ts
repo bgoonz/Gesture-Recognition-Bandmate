@@ -114,11 +114,11 @@ export function canTakeBack(intent: Intent): boolean {
   return kind === "rhythm" || kind === "tone" || kind === "loop";
 }
 
-/** A new, unrecorded modifier: the first change this sign has no modifier for yet. Null when the sign does nothing to change. */
-export function newModifier(signs: readonly Sign[], sign: Sign): Modifier | null {
+/** A new, unrecorded modifier: `wanted`, or the first change this sign has no modifier for yet. Null when the sign does nothing to change. */
+export function newModifier(signs: readonly Sign[], sign: Sign, wanted?: Change): Modifier | null {
   const used = modifiersFor(signs, sign);
   const choices = changesFor(sign.intent);
   if (!choices.length) return null;
-  const change = choices.find((c) => !used.some((m) => sameChange(m.change, c))) ?? choices[0];
+  const change = wanted ?? choices.find((c) => !used.some((m) => sameChange(m.change, c))) ?? choices[0];
   return { id: newId("m"), change, takes: [], leaving: [], shared: canShare(change) };
 }
