@@ -128,7 +128,7 @@ describe("Train only", () => {
 describe("only by hand", () => {
   const SAID: Record<string, string[]> = {
     delete: ["delete sign one", "remove the kept part", "clear all", "delete all my signs", "delete this sign set"],
-    record: ["record a new sign", "teach a sign", "add a modifier", "train the sign"],
+    record: ["record a new sign", "teach a sign", "record a modifier", "train the sign"],
     files: ["save my signs to a file", "load a file"],
     start: ["start the camera", "turn off the camera"],
     ai_key: ["change the ai key", "set the api key"],

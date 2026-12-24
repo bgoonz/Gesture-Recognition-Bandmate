@@ -179,6 +179,23 @@ describe("a second look, at what the rules above could get wrong", () =>
     ["we need more cowbell", "change_drums cowbell"],
   ]));
 
+describe("modifiers", () =>
+  check([
+    ["add a modifier to sign two that makes it minor", "add_modifier sign two minor"],
+    ["could you give the four chord a seventh modifier", "add_modifier the four chord seventh"],
+    ["let's add a minor modifier to sign two", "add_modifier sign two minor"],
+    ["add a modify her to sign two that makes it minor", "add_modifier sign two minor"],
+    ["add a minor modifire to sign two", "add_modifier sign two minor"],
+    ["make sign two's modifier a seventh", "change_modifier sign two seventh"],
+    ["get rid of the minor modifier on sign two", "remove_modifier sign two minor"],
+    ["take the modifier off sign two", "remove_modifier sign two"],
+    ["what modifiers does sign two have", "sign_modifiers sign two has"],
+    ["what modifiers can the stop sign have", "sign_modifiers the stop sign can have"],
+    ["add a minor modifier to sign two and bring in the congas", "add_modifier sign two minor; rhythm congas true"],
+    ["bring in the congas and remove the modifier from sign two", "rhythm congas true; remove_modifier sign two"],
+    ["put the congas on sign two and turn on the drone", "assign_sign sign two rhythm congas; drone true"],
+  ]));
+
 describe("its name, as recognizers write it", () => {
   const heard = (text: string) => new WakeParser().feed(text, true, 0);
   it.each(["Kazoo", "ka zoo", "kazu", "gazoo", "casoo", "car zoo", "kazoos", "Kazoom", "khazoo", "kazew", "cazoo", "kuzoo", "hey kazoo", "okay kazoo"])("%s", (name) => {

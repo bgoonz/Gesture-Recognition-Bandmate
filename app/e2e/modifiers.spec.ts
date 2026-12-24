@@ -36,6 +36,25 @@ test("one way to add a sign, and modifiers next to synonyms", async ({ page }) =
   await expect(row.getByText("This doesn't fit")).toHaveCount(0);
 });
 
+test("Kazoo adds a modifier to a sign, ready to record", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "+ New sign" }).click();
+  await page.getByRole("button", { name: "+ New sign" }).click();
+  const ask = async (text: string) => {
+    await page.getByLabel("Ask Kazoo").fill(text);
+    await page.getByLabel("Ask Kazoo").press("Enter");
+  };
+  const row = page.locator("[data-modifier]");
+  await ask("add a modifier to sign one that makes it minor");
+  await expect(page.locator("#signList tr.sel")).toContainText("Sign 1");
+  await expect(row.getByLabel("What the modifier does").locator("option:checked")).toHaveText("minor");
+  await expect(row.getByRole("button", { name: "● Record" })).toBeInViewport();
+  await expect(row.getByRole("button", { name: "● Record" })).toBeEnabled();
+
+  await ask("undo");
+  await expect(row).toHaveCount(0);
+});
+
 test("a modifier changes what plays, from the sign the hand just showed", async ({ page }) => {
   await page.goto("/");
   const heard = await page.evaluate(async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Intent } from "../intents/intents";
-import { describeIntent } from "../intents/intents";
+import { describeIntent, INTENT_CHOICES, type Intent } from "../intents/intents";
 import { canTakeBack, changesFor, describeChange, modifiedIntent, modifiersFor, newModifier, type Change } from "./modifiers";
+import { changesCalled } from "./modifierNames";
 import type { Modifier, Sign } from "./types";
 
 const mod = (id: string, change: Change, shared = true): Modifier => ({ id, change, takes: [], leaving: [], shared });
@@ -73,4 +73,18 @@ describe("which modifiers work on a sign", () => {
     expect(newModifier(signs, sign("x", { type: "SET_SCENE", scene: 1 }))).toMatchObject({ change: { type: "INSTEAD", intent: { type: "SET_SCENE", scene: 2 } }, shared: false });
     expect(newModifier(signs, sign("x", { type: "NONE" }))).toBeNull();
   });
+});
+
+describe("modifiers in words", () => {
+  const all = [...new Map(INTENT_CHOICES.flatMap((c) => changesFor(c.intent)).map((c) => [describeChange(c), c])).values()];
+  it("every change is found by its name on screen", () => {
+    for (const c of all) expect([describeChange(c), changesCalled(all, describeChange(c)).map(describeChange)]).toEqual([describeChange(c), [describeChange(c)]]);
+  });
+
+  it.each([
+    ["that makes it miner", "minor"], ["a seven", "seventh"], ["switch major and minor", "swap major / minor"], ["comes back after eight bars", "back in after 8 bars"], ["back in one bar", "back in after 1 bar"],
+    ["only stops the rhythms", "stop only the rhythms"], ["scene three instead", "Scene 3 instead"], ["just this one", "only this one"], ["panic", "stop everything for good (panic)"], ["the c sharp drone", "C# drone instead"],
+  ])("%s", (words, name) => expect(changesCalled(all, words).map(describeChange)).toEqual([name]));
+
+  it.each(["purple", "", "back in after three bars"])("“%s” is none of them", (words) => expect(changesCalled(all, words)).toEqual([]));
 });
