@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
-import { KNOBS } from "../core/intents/intents";
+import { HAND_KNOBS } from "../core/intents/intents";
 import type { LiveState } from "../state/live";
 import { speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
@@ -94,7 +94,7 @@ function NowPanel() {
       <div className="sub">{now.sub}</div>
       <div className="next">{now.next}</div>
       <div className="knobs">
-        {KNOBS.map((name, k) =>
+        {HAND_KNOBS.map((name, k) =>
           k === heightKnob || k === tiltKnob ? (
             <div key={name} className={`k${live ? " live" : ""}`}>
               <span>{name}{k === heightKnob ? " ↕" : " ↻"}</span>

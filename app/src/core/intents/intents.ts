@@ -9,6 +9,12 @@ export type PatternId = (typeof PATTERN_IDS)[number];
 
 export type RhythmIntent = { type: "RHYTHM_TOGGLE"; pattern: PatternId } | { type: "PART_TOGGLE"; part: Part };
 
+/** The layers of the music, as a player names them. */
+export const LAYERS = ["drums", "percussion", "bass", "riff", "chords"] as const;
+export type Layer = (typeof LAYERS)[number];
+/** The layer each built-in rhythm belongs to. */
+export const PATTERN_LAYER = { shaker: "percussion", congas: "percussion", bassGroove: "bass", arp: "riff" } as const satisfies Record<PatternId, Layer>;
+
 /** What each stop silences: PAUSE and STOP_ALL everything, the others only the chord or only the rhythms. */
 export type StopIntent = { type: "PAUSE" } | { type: "CHORD_OFF" } | { type: "RHYTHM_STOP" } | { type: "STOP_ALL" };
 
@@ -26,6 +32,10 @@ export type Intent =
   | { type: "STOP_FOR"; what: StopIntent; bars: number }
   | { type: "SET_SCENE"; scene: number }
   | RhythmIntent
+  /** Mute a layer, whatever it is playing; again, bring back what was muted. */
+  | { type: "LAYER_TOGGLE"; layer: Layer }
+  /** A saved section of the song, by name, so that saving it again changes what the sign plays. */
+  | { type: "PLAY_SECTION"; name: string }
   /** This rhythm or part and no other. */
   | { type: "PLAY_ONLY"; what: RhythmIntent }
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
@@ -67,7 +77,10 @@ export const CHOICE_MENUS = {
     { label: "Follows the key", choices: [{ label: "Key drone (note + fifth) on/off", intent: { type: "DRONE_TOGGLE" } as Intent }] },
   ],
   loop: [{ label: "Chord loops (on/off)", choices: Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Loop ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })) }],
-  rhythm: [{ label: "Rhythms (on/off)", choices: PATTERN_IDS.map((p) => ({ label: PATTERN_LABELS[p], intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })) }],
+  rhythm: [
+    { label: "Rhythms (on/off)", choices: PATTERN_IDS.map((p) => ({ label: PATTERN_LABELS[p], intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })) },
+    { label: "Mute a layer / bring it back", choices: LAYERS.map((layer) => ({ label: `Mute the ${layer}`, intent: { type: "LAYER_TOGGLE", layer } as Intent })) },
+  ],
   stop: [
     {
       label: "Stop",
@@ -96,6 +109,10 @@ export function menuOf(intent: Intent): ChoiceMenu | null {
 
 /** The four macro knobs (CC 20 to 23 on the control channel). Height and tilt can each drive one. */
 export const KNOBS = ["Intensity", "Brightness", "Space", "Movement"] as const;
+
+/** What height and tilt can steer: a knob, or how loud the layer is that came in last. */
+export const HAND_KNOBS = [...KNOBS, "Newest layer"] as const;
+export const NEWEST_LAYER = KNOBS.length;
 
 export const sameIntent = (a: Intent, b: Intent) => JSON.stringify(a) === JSON.stringify(b);
 export const intentIndex = (intent: Intent) => INTENT_CHOICES.findIndex((c) => sameIntent(c.intent, intent));
@@ -134,6 +151,10 @@ export function describeIntent(intent: Intent | undefined): string {
       return `rhythm on/off: ${PATTERN_LABELS[intent.pattern].toLowerCase()}`;
     case "PART_TOGGLE":
       return `part on/off: ${intent.part.name}`;
+    case "LAYER_TOGGLE":
+      return `mute / bring back: ${intent.layer}`;
+    case "PLAY_SECTION":
+      return `section: ${intent.name}`;
     case "PROGRESSION_TOGGLE":
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "RHYTHM_STOP":

@@ -4,8 +4,9 @@
 // the scheduler calls tick() and every note goes out LOOKAHEAD_MS early with its own timestamp.
 import type { Clock } from "../clock/clock";
 import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/contract";
-import { PATTERN_IDS, PATTERN_LABELS, type PatternId } from "../intents/intents";
-import { BarGrid, METER_BEATS, type Meter } from "../music/meter";
+import { PATTERN_IDS, PATTERN_LABELS, PATTERN_LAYER, type PatternId } from "../intents/intents";
+import { BarGrid, METER_BEATS, swingDelay, type Meter } from "../music/meter";
+import type { Levels } from "../music/playing";
 import { bassNote } from "../music/theory";
 import { DRUM_SOUNDS } from "../strudel/drums";
 import { inMeter, PART_ROLE, partEvents, upgradePart, type Part, type PartKind } from "./part";
@@ -114,6 +115,7 @@ export interface PlayingChord {
 
 interface Active {
   name: string;
+  kind: PartKind;
   role: Role;
   pattern?: Pattern;
   part?: Part;
@@ -127,8 +129,10 @@ export class PatternPlayer {
   private active = new Map<string, Active>();
   private lastStep = -1;
   private epoch = -1;
-  /** Notes of a part that fall between 16ths, waiting for their time. */
-  private between: { at: number; note: number; velocity: number; ch: number; ms: number }[] = [];
+  /** How loud each kind of layer is, in percent. */
+  readonly levels: Levels = { drums: 100, percussion: 100, bass: 100, riff: 100 };
+  /** Notes waiting for their time: they may fall between 16ths. */
+  private waiting: { at: number; note: number; velocity: number; ch: number; ms: number }[] = [];
   private offs: { at: number; bytes: number[] }[] = [];
   private meter: Meter = "4/4";
   private pendingMeter: { meter: Meter; step: number } | null = null;
@@ -149,6 +153,8 @@ export class PatternPlayer {
       bars?: BarGrid;
       /** True: start and stop on the next 16th, in step with the bar, instead of on the next bar. */
       immediate?: () => boolean;
+      /** How much the beats swing, 0 to 100. */
+      swing?: () => number;
     },
   ) {
     this.bars = o.bars ?? new BarGrid();
@@ -224,7 +230,7 @@ export class PatternPlayer {
     if (this.isOn(id)) return;
     const ending = this.active.get(id);
     if (ending) ending.stopStep = null; // it was about to stop: carry on
-    this.begin(id, ending ?? { name: PATTERNS[id].name, role: PATTERNS[id].role, pattern: PATTERNS[id], ...this.landing(), stopStep: null });
+    this.begin(id, ending ?? { name: PATTERNS[id].name, kind: PATTERN_LAYER[id], role: PATTERNS[id].role, pattern: PATTERNS[id], ...this.landing(), stopStep: null });
   }
 
   /** Start a written part on the next bar, in place of the one of its kind. */
@@ -239,7 +245,7 @@ export class PatternPlayer {
       this.o.onChange?.();
       return;
     }
-    this.begin(key, { name: part.name, role: PART_ROLE[part.kind], part, ...this.landing(), stopStep: null });
+    this.begin(key, { name: part.name, kind: part.kind, role: PART_ROLE[part.kind], part, ...this.landing(), stopStep: null });
   }
 
   stopParts(kind?: PartKind) {
@@ -250,6 +256,11 @@ export class PatternPlayer {
   /** The written parts that are playing. */
   parts(): Part[] {
     return [...this.active.values()].flatMap((a) => (a.part && a.stopStep === null ? [a.part] : []));
+  }
+
+  /** The kind of the layer that came in last, of those playing. */
+  get newest(): PartKind | null {
+    return [...this.active.values()].filter((a) => a.stopStep === null).at(-1)?.kind ?? null;
   }
 
   private begin(key: string, a: Active) {
@@ -287,7 +298,7 @@ export class PatternPlayer {
     const t = this.now;
     this.offs.forEach((o) => this.o.out.send(o.bytes, t));
     this.offs = [];
-    this.between = [];
+    this.waiting = [];
     this.o.onChange?.();
   }
 
@@ -329,16 +340,25 @@ export class PatternPlayer {
           continue;
         }
         const rel = s - (a.anchor ?? a.startStep);
-        if (a.pattern) this.play(a.pattern, rel, at, stepMs);
+        if (a.pattern) this.playPattern(a.pattern, a.kind, rel, at, stepMs);
         if (a.part) this.playPart(a.part, rel, at, stepMs);
       }
       this.lastStep = s;
     }
-    // After the 16ths, so a note just after one of them can still go out in this tick.
-    const ready = this.between.filter((x) => x.at <= t + LOOKAHEAD_MS);
+    const until = t + LOOKAHEAD_MS + 1; // the 16ths above, give or take a rounding
+    const ready = this.waiting.filter((x) => x.at <= until);
     if (!ready.length) return;
-    this.between = this.between.filter((x) => x.at > t + LOOKAHEAD_MS);
-    ready.forEach((x) => this.note(x.ch, x.note, x.velocity, x.at, x.ms));
+    this.waiting = this.waiting.filter((x) => x.at > until);
+    ready.sort((a, b) => a.at - b.at).forEach((x) => this.note(x.ch, x.note, x.velocity, x.at, x.ms));
+  }
+
+  /** Line up a note `from` 16ths after a bar line; `at` is when that is without swing. */
+  private play(kind: PartKind, n: { role: Role; note: number; velocity: number; from: number; length: number; at: number; stepMs: number }) {
+    const velocity = Math.min(127, Math.round((n.velocity * this.levels[kind]) / 100));
+    if (velocity < 1) return;
+    const late = (x: number) => swingDelay(x, this.o.swing?.() ?? 0, this.meter);
+    const start = late(n.from);
+    this.waiting.push({ at: n.at + start * n.stepMs, note: n.note, velocity, ch: channelOf(n.role), ms: (n.length + late(n.from + n.length) - start) * n.stepMs });
   }
 
   private note(ch: number, note: number, velocity: number, at: number, ms: number) {
@@ -363,15 +383,12 @@ export class PatternPlayer {
         note = bassNote(c.rootPc) + (role === "rbass" ? 12 : 24) + c.scale(Math.round(e.n));
       }
       if (note === undefined) continue;
-      const ms = e.length * stepMs;
-      if (e.offset === 0) this.note(channelOf(role), note, e.velocity, at, ms);
-      else this.between.push({ at: at + e.offset * stepMs, note, velocity: e.velocity, ch: channelOf(role), ms });
+      this.play(p.kind, { role, note, velocity: e.velocity, from: rel + e.offset, length: e.length, at: at + e.offset * stepMs, stepMs });
     }
   }
 
-  private play(p: Pattern, rel: number, at: number, stepMs: number) {
+  private playPattern(p: Pattern, kind: PartKind, rel: number, at: number, stepMs: number) {
     const pos = rel % (4 * METER_BEATS[this.meter] * p.bars);
-    const ch = channelOf(p.role);
     const chord = this.o.chord();
     for (const st of stepsFor(p, this.meter)) {
       if (st.s !== pos) continue;
@@ -380,7 +397,7 @@ export class PatternPlayer {
       else if (!chord) continue; // bass and arp need a chord to follow
       else if (st.o !== undefined) note = bassNote(chord.rootPc) + 12 + st.o;
       else note = chord.voicing[(st.tone ?? 0) % chord.voicing.length] + 12;
-      this.note(ch, note, st.v, at, (st.len ?? 1) * stepMs);
+      this.play(kind, { role: p.role, note, velocity: st.v, from: rel, length: st.len ?? 1, at, stepMs });
     }
   }
 }

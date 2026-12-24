@@ -27,6 +27,9 @@ export const METHODS: Record<string, Counterpart> = {
   playPart: does("play_kept_part"),
   stopPart: does("stop_part"),
   forgetPart: does("delete"),
+  renamePart: does("rename_saved"),
+  forgetSection: does("delete"),
+  renameSection: does("rename_saved"),
   useVocabulary: does("use_vocabulary"),
   deleteVocabulary: does("delete"),
   createVocabulary: SIGN_SETS,
@@ -67,6 +70,7 @@ export const INTENTS: Record<string, Counterpart> = {
   DRONE_TOGGLE: does("drone"),
   STOP_ALL: does("stop_all"),
   RHYTHM_TOGGLE: does("rhythm"),
+  PLAY_SECTION: does("play_section"),
 };
 
 /** Methods that only read, or connect the screen to the app. */

@@ -4,6 +4,7 @@ import { findAction } from "../core/controls/actions";
 import type { Undoable } from "../core/controls/undo";
 import type { PatternId } from "../core/intents/intents";
 import type { HeldChord } from "../core/midi/engine";
+import type { Levels, Section } from "../core/music/playing";
 import type { Progression } from "../core/music/progression";
 import type { Part } from "../core/rhythm/part";
 import type { Sign } from "../core/signs/types";
@@ -17,6 +18,7 @@ export interface Music {
   drone: boolean;
   rhythms: PatternId[];
   parts: Part[];
+  levels: Levels;
 }
 
 type SignBefore = Pick<Sign, "id" | "name" | "aliases" | "intent" | "modifiers">;
@@ -28,8 +30,14 @@ export interface Snapshot {
   view: Pick<AppState, "mode" | "settingsOpen" | "showIntents">;
   /** The sign set in use. */
   signSet: string;
-  /** The kept parts. */
-  kept: string[];
+  kept: readonly Part[];
+  sections: readonly Section[];
+}
+
+/** Something saved that a command changed: what it was, or null when it is new. */
+export interface Was<T> {
+  id: string;
+  was: T | null;
 }
 
 /** Everything one command changed, as it was before. */
@@ -41,14 +49,28 @@ export interface UndoEntry {
   signs: SignBefore[];
   view: Snapshot["view"] | null;
   signSet: { old: string; new: string } | null;
-  /** Parts it kept. */
-  kept: string[];
+  /** Kept parts and sections it added or changed. */
+  kept: Was<Part>[];
+  sections: Was<Section>[];
   /** Why parts of it can't be undone. */
   final: string[];
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const sameMusic = (a: Music, b: Music) => same(a, b);
+
+const changed = <T extends { id: string }>(before: readonly T[], after: readonly T[]): Was<T>[] =>
+  after.flatMap((x) => {
+    const was = before.find((b) => b.id === x.id) ?? null;
+    return same(was, x) ? [] : [{ id: x.id, was }];
+  });
+
+/** A saved list with those changes taken back. */
+export const asTheyWere = <T extends { id: string }>(now: readonly T[], changes: readonly Was<T>[]): T[] =>
+  now.flatMap((x) => {
+    const change = changes.find((c) => c.id === x.id);
+    return change ? (change.was ? [change.was] : []) : [x];
+  });
 
 /** What to put back for a command, or null when it changed nothing. */
 export function undoFor(before: Snapshot, after: Snapshot, { changes, did }: Run): UndoEntry | null {
@@ -64,9 +86,10 @@ export function undoFor(before: Snapshot, after: Snapshot, { changes, did }: Run
     signs: newSet ? [] : before.signs.filter((b) => after.signs.some((s) => s.id === b.id && !same(s, b))),
     view: same(before.view, after.view) ? null : before.view,
     signSet: newSet ? { old: before.signSet, new: after.signSet } : null,
-    kept: after.kept.filter((id) => !before.kept.includes(id)),
+    kept: changed(before.kept, after.kept),
+    sections: changed(before.sections, after.sections),
     final: did.flatMap((d) => findAction(d)?.final ?? []),
   };
-  const { settings, signs, view, signSet, kept, final } = entry;
-  return music || settings.length || planned || signs.length || view || signSet || kept.length || final.length ? entry : null;
+  const { settings, signs, view, signSet, kept, sections, final } = entry;
+  return music || settings.length || planned || signs.length || view || signSet || kept.length || sections.length || final.length ? entry : null;
 }

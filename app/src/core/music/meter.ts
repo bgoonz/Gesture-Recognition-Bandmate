@@ -69,3 +69,17 @@ export class BarGrid {
     this.origin = at;
   }
 }
+
+/** In these, a beat is a quarter note, and its two halves can swing. */
+export const canSwing = (meter: Meter) => meter.endsWith("/4");
+
+/**
+ * How much later than written a moment is played, both in 16ths (`at` counts from a bar line).
+ * Everything inside the beat stretches with it, so 16ths swing too. At 100% the second half of a
+ * beat falls on the last note of a triplet.
+ */
+export function swingDelay(at: number, percent: number, meter: Meter): number {
+  if (!percent || !canSwing(meter)) return 0;
+  const inBeat = at % 4;
+  return (percent / 100) * (Math.min(inBeat, 4 - inBeat) / 2) * (2 / 3);
+}

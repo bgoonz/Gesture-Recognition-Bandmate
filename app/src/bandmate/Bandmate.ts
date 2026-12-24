@@ -5,7 +5,7 @@ import { Assistant, CANCELLED, newRun } from "../core/ai/assistant";
 import { ANSWER_MS, Conversation } from "../core/ai/conversation";
 import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
-import { barCount, describeIntent, INTENT_CHOICES, isContinuous, KNOBS, PATTERN_IDS, PATTERN_LABELS, romanProgression, type Intent, type RhythmIntent, type StopIntent } from "../core/intents/intents";
+import { barCount, describeIntent, HAND_KNOBS, INTENT_CHOICES, isContinuous, NEWEST_LAYER, PATTERN_IDS, PATTERN_LABELS, romanProgression, type Intent, type RhythmIntent, type StopIntent } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
@@ -39,9 +39,13 @@ import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
+import { silencedBy, spared, type Playing } from "../core/music/playing";
+import { findSaved, newName } from "../core/music/savedNames";
 import { chordScale } from "../core/music/theory";
 import { findKept, upgradePart, type Part, type PartKind } from "../core/rhythm/part";
 import { ProgressionPlayer, sameChord, sameProgression, type LoopChord, type Progression } from "../core/music/progression";
+import { findSavedCommand } from "../core/ai/layerWords";
+import { tidy, unwrap } from "../core/controls/words";
 import { EXAMPLES } from "../core/ai/repair";
 import { STOP_WAIT_MS, WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
@@ -51,11 +55,12 @@ import { useLiveStore, type LiveState } from "../state/live";
 import type { KazooLogEntry, KazooLogKind } from "../core/ai/kazooLog";
 import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
 import { Arranger } from "./arranger";
-import { silencedBy, spared, type Playing } from "./playing";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
+import { Layers } from "./layers";
 import { MotionSigns } from "./motionSigns";
-import { sameMusic, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
+import { goTo, Sections } from "./sections";
+import { asTheyWere, sameMusic, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
@@ -68,6 +73,8 @@ const REST_MS = 4000;
 const withBoth = (all: Hand[], picked: Hand[]) => all.map((h) => picked.find((p) => p.lm === h.lm) ?? h);
 const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
 const blankVariant = (): Variant => ({ id: newId("v"), samples: [] });
+/** "This sign" is one shown at most this long before the words were understood. */
+const SHOWN_MS = 6000;
 /** How far back knob positions are remembered, to undo what a modifier's move did to them. */
 const KNOB_MEMORY_MS = 3000;
 
@@ -99,6 +106,8 @@ export class Bandmate {
   readonly player: PatternPlayer;
   readonly progression: ProgressionPlayer;
   readonly arranger: Arranger;
+  readonly layers = new Layers(this);
+  readonly sections = new Sections(this);
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -116,6 +125,8 @@ export class Bandmate {
     touched: () => this.controls.touched,
     signs: () => this.signs,
     recall: (text) => {
+      const saved = findSavedCommand(unwrap(tidy(text)).request, { sections: this.sections.all().flatMap((s) => [s.name, ...(s.aliases ?? [])]), parts: this.keptParts().map((p) => p.name) });
+      if (saved) return [saved];
       const part = findKept(this.keptParts(), text);
       return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
     },
@@ -136,10 +147,14 @@ export class Bandmate {
   private midiOut: MIDIOutput | null = null;
   private clockInput: MIDIInput | null = null;
   private nextText = "";
-  private knobAnchor: { sign: string; pose: Pose; vals: number[] } | null = null;
-  private lastKnobSent = [0, 0, 0, 0];
+  private knobAnchor: { sign: string; pose: Pose; vals: number[]; layer: PartKind | null } | null = null;
+  private lastKnobSent = HAND_KNOBS.map(() => 0);
   /** Knob positions just before each recent change by a held sign, oldest first. */
   private knobHistory: { t: number; vals: number[] }[] = [];
+  /** The sign in front of the camera, or the last one that was, for "this sign". */
+  private shown: { sign: string; at: number } | null = null;
+  /** When the latest request to Kazoo came in. */
+  private askedAt = 0;
   /** The last held or moving sign that acted: a modifier may have to take it back. */
   private lastActed: { sign: string; at: number; before: Playing | null } | null = null;
   private recording: Recorder | null = null;
@@ -215,6 +230,7 @@ export class Bandmate {
       clock: this.clock,
       bars: this.bars,
       immediate: () => this.quantize === "none",
+      swing: () => this.settings.swing,
       onMeter: (m) => {
         this.info(`Now in ${m}.`);
         this.player.parts().filter((p) => p.kit).forEach((p) => this.logCode(p)); // rewritten for it
@@ -225,7 +241,10 @@ export class Bandmate {
         return { rootPc: currentChord.rootPc, voicing: lastVoicing, scale: (n) => this.engine.scaleAbove(n) };
       },
       home: () => ({ rootPc: this.engine.chordFor(0).rootPc, voicing: [], scale: (n) => chordScale(this.engine.key.mode, 0, n) }),
-      onChange: () => this.renderNow(),
+      onChange: () => {
+        this.setLive({ knobs: this.handKnobs() }); // another layer may be the newest
+        this.renderNow();
+      },
     });
     this.scheduler.addSource(() => this.watchBeat());
     this.progression = new ProgressionPlayer({
@@ -301,6 +320,7 @@ export class Bandmate {
     }
     const main = V.mainVocabulary(lib);
     this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
+    this.sections.load();
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -591,13 +611,13 @@ export class Bandmate {
   // ================= intents =================
 
   /** Everything sounding now, or null. */
-  private playing(): Playing | null {
+  playing(): Playing | null {
     const p = { chord: this.engine.currentChord ? this.chordIntent : null, drone: this.droneOn, droneNote: this.droneNote, rhythms: this.player.list(), parts: this.player.parts(), progression: this.progression.current };
     return p.chord || p.drone || p.rhythms.length || p.parts.length || p.progression ? p : null;
   }
 
   /** Bring music back in, on the next bar. */
-  private resume(was: Playing) {
+  resume(was: Playing) {
     if (was.progression) this.progression.start(was.progression);
     else if (was.chord?.type === "SET_CHORD") this.engine.setChord(was.chord.degree, was.chord.change);
     else if (was.chord?.type === "PLAY_CHORD") this.engine.setNamedChord(was.chord.root, was.chord.quality, was.chord.change);
@@ -611,6 +631,12 @@ export class Bandmate {
     }
     was.rhythms.forEach((id) => this.player.start(id));
     was.parts.forEach((p) => this.player.startPart(p));
+  }
+
+  stopDrone() {
+    this.engine.droneOff();
+    this.droneOn = false;
+    this.droneNote = null;
   }
 
   /**
@@ -705,6 +731,16 @@ export class Bandmate {
         if (this.player.parts().some((p) => p.id === intent.part.id)) this.player.stopParts(intent.part.kind);
         else this.player.startPart(intent.part);
         break;
+      case "LAYER_TOGGLE":
+        if (!this.layers.toggle(intent.layer) && source !== "Kazoo") this.showCaption(source, `The ${intent.layer} ${intent.layer === "drums" || intent.layer === "chords" ? "aren't" : "isn't"} playing`, 2000);
+        break;
+      case "PLAY_SECTION": {
+        const section = this.sections.named(intent.name);
+        this.comingBack = null;
+        if (section) this.sections.play(section);
+        else this.showCaption(source, `No section called ${intent.name} yet`, 3000);
+        break;
+      }
       case "PROGRESSION_TOGGLE":
         if (sameProgression(intent.progression, this.progression.current)) this.progression.stopAtBar();
         else this.progression.start(intent.progression);
@@ -729,6 +765,7 @@ export class Bandmate {
         this.assistant.cancel();
         this.progression.release();
         this.arranger.clear();
+        this.layers.forget();
         this.loopFromNextChord = false;
         this.player.stopAll();
         this.engine.stopAll();
@@ -820,7 +857,7 @@ export class Bandmate {
 
   /** A kept part by its id, or by its name. */
   keptPart({ id, name }: { id?: unknown; name?: unknown }): Part | undefined {
-    return this.keptParts().find((p) => p.id === id) ?? this.keptParts().find((p) => p.name.toLowerCase() === String(name).toLowerCase());
+    return this.keptParts().find((p) => p.id === id) ?? findSaved(this.keptParts(), String(name));
   }
 
   private setKeptParts(keptParts: Part[]) {
@@ -828,12 +865,28 @@ export class Bandmate {
     saveJson(PARTS_KEY, keptParts);
   }
 
-  /** Keep the written part that started last. */
-  keepPart(): string {
-    const part = this.player.parts().at(-1);
-    if (!part) return "nothing I wrote is playing";
-    if (!this.keptParts().some((p) => p.id === part.id)) this.setKeptParts([...this.keptParts(), part]);
-    return `kept "${part.name}"`;
+  /** Keep the written part that started last, of a kind if one is named, and under a name if one is given. */
+  keepPart(kind?: PartKind, name?: string): string {
+    const part = this.player.parts().filter((p) => !kind || p.kind === kind).at(-1);
+    if (!part) return kind ? `no ${kind} that I wrote ${kind === "drums" ? "are" : "is"} playing` : "nothing I wrote is playing";
+    const was = this.keptParts().find((p) => p.id === part.id);
+    const kept = { ...(was ?? part), ...(name && { name: newName(this.keptParts(), name, was) }) };
+    this.setKeptParts(was ? this.keptParts().map((p) => (p === was ? kept : p)) : [...this.keptParts(), kept]);
+    return `kept "${kept.name}"`;
+  }
+
+  /** Throws when the name is empty or taken. */
+  renamePart(id: string, name: string) {
+    this.setKeptParts(this.keptParts().map((p) => (p.id === id ? { ...p, name: newName(this.keptParts(), name, p) } : p)));
+  }
+
+  renameSection(id: string, name: string) {
+    const section = this.sections.all().find((s) => s.id === id);
+    if (section) this.sections.rename(section, name);
+  }
+
+  forgetSection(id: string) {
+    this.sections.forget(id);
   }
 
   forgetPart(id: string) {
@@ -887,6 +940,9 @@ export class Bandmate {
     if (this.progression.current) out.push("add my chords", "stop the progression");
     else out.push("play a one four five", "play a chord progression");
     if (sign && this.lastAdded) out.push(`put that on ${sign.name}`);
+    const [section] = this.sections.all();
+    if (section) out.push(goTo(section));
+    else if (this.playing()) out.push("save this as the chorus");
     out.push("louder", "a bit faster", "key of E minor", "seventh chords on");
     if (this.undoStack.length) out.push("undo");
     return out;
@@ -946,13 +1002,18 @@ export class Bandmate {
   setMacro(k: number, v: number) {
     this.macroVals[k] = Math.max(0, Math.min(127, Math.round(v)));
     this.engine.setMacro(k, this.macroVals[k]);
-    this.setLive({ knobs: [...this.macroVals] });
+    this.setLive({ knobs: this.handKnobs() });
+  }
+
+  /** Where everything the hand can steer is now, in the order of HAND_KNOBS. */
+  private handKnobs(layer = this.player.newest): number[] {
+    return [...this.macroVals, this.layers.knob(layer)];
   }
 
   /** While the playing chord's sign is held, its height and tilt steer two knobs (relative, so they never jump). */
   private steerKnobs(sign: Sign, pose: Pose, now: number) {
     if (!this.knobAnchor || this.knobAnchor.sign !== sign.id) {
-      this.knobAnchor = { sign: sign.id, pose, vals: [...this.macroVals] };
+      this.knobAnchor = { sign: sign.id, pose, vals: this.handKnobs(), layer: this.player.newest };
       this.set({ knobLive: true });
       return;
     }
@@ -963,27 +1024,32 @@ export class Bandmate {
       [this.settings.tiltKnob, (pose.tilt - a.pose.tilt) * (127 / 80) * g],
     ];
     let changed = false;
-    const before = [...this.macroVals];
+    const before = this.handKnobs(a.layer);
     for (const [k, delta] of targets) {
-      if (k < 0) continue;
+      if (k < 0 || (k === NEWEST_LAYER && !a.layer)) continue;
       const v = Math.max(0, Math.min(127, Math.round(a.vals[k] + delta)));
-      if (Math.abs(v - this.macroVals[k]) >= 2 && now - this.lastKnobSent[k] > 40) {
-        this.engine.setMacro(k, v);
-        this.macroVals[k] = v;
+      if (Math.abs(v - before[k]) >= 2 && now - this.lastKnobSent[k] > 40) {
+        if (k === NEWEST_LAYER) this.layers.turnKnob(a.layer!, v);
+        else {
+          this.engine.setMacro(k, v);
+          this.macroVals[k] = v;
+        }
         this.lastKnobSent[k] = now;
         changed = true;
       }
     }
     if (!changed) return;
     this.knobHistory = [...this.knobHistory.filter((h) => now - h.t < KNOB_MEMORY_MS), { t: now, vals: before }];
-    this.setLive({ knobs: [...this.macroVals] });
+    this.setLive({ knobs: this.handKnobs(a.layer) });
   }
 
   /** Undo what a modifier's move did to the knobs while its sign was held. */
   private rewindKnobs(start: number) {
     const then = this.knobHistory.find((h) => h.t >= start)?.vals;
     this.knobHistory = [];
-    then?.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
+    const layer = this.knobAnchor?.layer;
+    if (then && layer) this.layers.turnKnob(layer, then[NEWEST_LAYER]);
+    then?.slice(0, NEWEST_LAYER).forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
   }
 
   private releaseKnobs() {
@@ -1194,7 +1260,7 @@ export class Bandmate {
     if (!sign || !variant) return;
     if (this.state.mode !== "train") this.setMode("train");
     const { instrument } = this.settings;
-    const knobs = { height: KNOBS[this.settings.heightKnob], tilt: KNOBS[this.settings.tiltKnob] };
+    const knobs = { height: HAND_KNOBS[this.settings.heightKnob], tilt: HAND_KNOBS[this.settings.tiltKnob] };
     const phases = phasesFor(sign, instrument, knobs);
     const now = performance.now();
     // A first recording finds out whether the sign moves; after that, "record more" knows.
@@ -1327,6 +1393,7 @@ export class Bandmate {
   /** `source`: a sentence that was typed, or one that was heard. */
   ask(text: string, source: "typed" | "voice" = "typed") {
     this.request = text;
+    this.askedAt = performance.now();
     this.kazooLog("command", text);
     this.lastHeard = `“${text}”`;
     this.confirmPending = false; // a newer command: an older "✓ now playing" would talk over its answer
@@ -1340,6 +1407,12 @@ export class Bandmate {
     });
   }
 
+  /** The sign that was shown while the latest request was spoken. */
+  shownSign(): Sign | undefined {
+    if (!this.shown || this.askedAt - this.shown.at > SHOWN_MS) return undefined;
+    return this.signs.find((s) => s.id === this.shown!.sign && s.id !== REST_ID);
+  }
+
   private snapshot(): Snapshot {
     const { mode, settingsOpen, showIntents, activeId } = this.state;
     return {
@@ -1350,11 +1423,13 @@ export class Bandmate {
         drone: this.droneOn,
         rhythms: this.player.list(),
         parts: this.player.parts(),
+        levels: { ...this.player.levels },
       },
       signs: this.signs.map(({ id, name, aliases, intent, modifiers }) => ({ id, name, aliases, intent, modifiers })),
       view: { mode, settingsOpen, showIntents },
       signSet: activeId,
-      kept: this.keptParts().map((p) => p.id),
+      kept: this.keptParts(),
+      sections: this.sections.all(),
     };
   }
 
@@ -1379,9 +1454,13 @@ export class Bandmate {
       this.commitSigns(this.signs.map((x) => ({ ...x, ...u.signs.find((b) => b.id === x.id) })));
       said.push(...u.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`));
     }
-    for (const part of this.keptParts().filter((p) => u.kept.includes(p.id))) {
-      this.forgetPart(part.id);
-      said.push(`"${part.name}" is no longer kept`);
+    if (u.kept.length) {
+      said.push(...u.kept.map(({ id, was }) => (was ? `the kept part is called "${was.name}" again` : `"${this.keptPart({ id })?.name}" is no longer kept`)));
+      this.setKeptParts(asTheyWere(this.keptParts(), u.kept));
+    }
+    if (u.sections.length) {
+      said.push(...u.sections.map(({ id, was }) => (was ? `section ${was.name} is back the way it was` : `section ${this.sections.all().find((s) => s.id === id)?.name} is no longer saved`)));
+      this.sections.set(asTheyWere(this.sections.all(), u.sections));
     }
     if (u.view) {
       this.setMode(u.view.mode);
@@ -1398,6 +1477,7 @@ export class Bandmate {
     const changed = !sameMusic(m, this.snapshot().music);
     this.paused = null;
     m.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
+    Object.assign(this.player.levels, m.levels);
     if (m.progression) {
       if (!sameProgression(m.progression, this.progression.current)) this.playProgression(m.progression, "Kazoo undo");
     } else if (this.progression.current && m.chord === null) this.stopProgression("Kazoo undo");
@@ -1770,6 +1850,8 @@ export class Bandmate {
 
     const g = this.gate.update(this.recording ? null : key, now);
     const progress = key ? g.progress : 0;
+    if (key && progress >= 1) this.shown = { sign: key, at: now };
+    else if (moved.fired) this.shown = { sign: moved.fired.sign.id, at: now };
     const hud = this.state.hud;
     if (hud.sign !== name || hud.candidate !== g.candidate || hud.fired !== this.gate.lastFired) {
       this.set({ hud: { sign: name, candidate: g.candidate, fired: this.gate.lastFired } });

@@ -10,7 +10,7 @@ export interface LiveState {
   full: boolean;
   /** The line under the sign name (what it plays, or the closest match while training). */
   detail: string;
-  /** The four macro knob values, 0..127. */
+  /** What the hand can steer (HAND_KNOBS), 0..127. */
   knobs: number[];
   /** Beat in the bar, -1 before the clock runs. */
   beat: number;
@@ -23,7 +23,7 @@ export const useLiveStore = create<LiveState>()(() => ({
   progress: 0,
   full: false,
   detail: "",
-  knobs: [64, 64, 50, 40],
+  knobs: [64, 64, 50, 40, 0],
   beat: -1,
   recordingProgress: 0,
   recordingCount: "",

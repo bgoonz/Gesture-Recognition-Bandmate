@@ -48,6 +48,11 @@ describe("talking about signs", () => {
     ["sign two is the five chord", { sign: "sign two", action: "chord", degree: 5 }],
     ["put a two five one on sign one", { sign: "sign one", action: "progression", chords: [2, 5, 1].map((degree) => ({ degree, bars: 1 })) }],
     ["change sign one to drone", { sign: "sign one", action: "drone" }],
+    ["sign two mutes the bass", { sign: "sign two", action: "layer", layer: "bass" }],
+    ["put the drums on sign two", { sign: "sign two", action: "layer", layer: "drums" }],
+    ["sign one goes to the chorus", { sign: "sign one", action: "section", section: "chorus" }],
+    ["put that on the sign I'm showing", { sign: "this sign", action: "last_change" }],
+    ["make this sign play the shaker", { sign: "this sign", action: "rhythm", pattern: "shaker" }],
     ["sign nine should play the congas", { sign: "sign nine", action: "rhythm", pattern: "congas" }],
   ])("%s", (text, args) => expect(route(text)).toEqual([{ name: "assign_sign", args }]));
   it("doesn't swallow ordinary commands", () => {

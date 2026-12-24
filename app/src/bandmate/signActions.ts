@@ -3,14 +3,17 @@
 import type { SignAction } from "../core/controls/actions";
 import type { Call } from "../core/controls/calls";
 import { tidy } from "../core/controls/words";
-import { describeIntent, PATTERN_IDS, type Intent, type PatternId } from "../core/intents/intents";
+import { describeIntent, PATTERN_IDS, PATTERN_LAYER, type Intent, type Layer, type PatternId } from "../core/intents/intents";
 import { NAMED_PROGRESSIONS, parseProgression, type Progression, type ProgressionName } from "../core/music/progression";
 import { changesFor, describeChange, canShare } from "../core/signs/modifiers";
-import { findSign } from "../core/signs/names";
+import { findSign, spokenKey } from "../core/signs/names";
 import { isBuiltIn, REST_ID, type Sign } from "../core/signs/types";
 import type { Bandmate } from "./Bandmate";
 
 type Given = Record<string, unknown>;
+
+/** The sign in front of the camera. */
+const THIS_SIGN = /^(?:this|that)(?: sign| one)?$|^the sign (?:i m|i'm|i am) /i;
 
 /** The progression in the arguments, or null when they don't say. */
 export function namedOrGiven(app: Bandmate, a: Given): Progression | null {
@@ -19,10 +22,22 @@ export function namedOrGiven(app: Bandmate, a: Given): Progression | null {
 }
 
 function signNamed(app: Bandmate, name: unknown): Sign {
+  if (THIS_SIGN.test(String(name))) {
+    const shown = app.shownSign();
+    if (!shown) throw new Error("I don't see one of your signs. Hold it up while you say it");
+    return shown;
+  }
   const sign = findSign(app.signs, String(name));
   if (sign) return sign;
   const names = app.signs.filter((s) => s.id !== REST_ID).map((s) => s.name);
   throw new Error(names.length ? `no sign called ${name}; you have ${names.join(", ")}` : "no signs yet: teach one in Train first");
+}
+
+/** Why a section can't be played. */
+export function noSection(app: Bandmate, name: unknown): string {
+  const saved = app.sections.all().map((s) => s.name);
+  if (saved.length) return `no section called ${name}; you have ${saved.join(", ")}`;
+  return `no section called ${name} yet. While it plays, say “save this as the ${name}”`;
 }
 
 function signIntent(app: Bandmate, a: Given): Intent {
@@ -45,8 +60,17 @@ function signIntent(app: Bandmate, a: Given): Intent {
       // Just "the rhythm" means the one that's playing.
       const playing = app.player.list();
       const pattern = (a.pattern ?? (playing.length === 1 ? playing[0] : undefined)) as PatternId;
+      if (PATTERN_IDS.includes(pattern) && writtenInstead(app, pattern)) return { type: "LAYER_TOGGLE", layer: PATTERN_LAYER[pattern] };
       if (!PATTERN_IDS.includes(pattern)) throw new Error("say which rhythm: shaker, congas, bass or arpeggio");
       return { type: "RHYTHM_TOGGLE", pattern };
+    }
+    case "layer":
+      if (!a.layer) throw new Error("say which layer: drums, percussion, bass, riff or chords");
+      return { type: "LAYER_TOGGLE", layer: a.layer as Layer };
+    case "section": {
+      const section = app.sections.named(String(a.section ?? ""));
+      if (!section) throw new Error(noSection(app, a.section));
+      return { type: "PLAY_SECTION", name: section.name };
     }
     case "progression": {
       const p = namedOrGiven(app, a) ?? app.progression.current;
@@ -56,11 +80,16 @@ function signIntent(app: Bandmate, a: Given): Intent {
   }
 }
 
+/** "The bass" is the written bass line when that is what plays. */
+const writtenInstead = (app: Bandmate, pattern: PatternId) =>
+  (pattern === "bassGroove" || pattern === "arp") && !app.player.isOn(pattern) && app.player.parts().some((p) => p.kind === PATTERN_LAYER[pattern]);
+
 /** The actions that add something a sign can do. */
-const ADDS = new Set(["set_chord", "chord_off", "drone", "rhythm", "play_progression", "play_part", "drum_beat", "change_drums", "play_kept_part", "launch_scene"]);
+const ADDS = new Set(["set_chord", "chord_off", "drone", "rhythm", "play_progression", "play_part", "drum_beat", "change_drums", "play_kept_part", "launch_scene", "mute_layer", "save_section", "play_section"]);
 
 /** What the action depends on is what is playing or was just added, and an earlier part of the request supplies it. */
 function supplied(app: Bandmate, a: Given, earlier: readonly Call[]): boolean {
+  if (a.action === "section") return earlier.some((c) => c.name === "save_section" && spokenKey(String(c.args.name)) === spokenKey(String(a.section)));
   if (a.action === "last_change") return earlier.some((c) => ADDS.has(c.name));
   if (a.action === "progression" && !a.chords && !a.name) return earlier.some((c) => c.name === "play_progression");
   if (a.action !== "rhythm" || a.pattern) return false;
