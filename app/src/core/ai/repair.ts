@@ -21,6 +21,9 @@ const IN_CONTEXT: [RegExp, string][] = [
   [/^paws$/g, "pause"],
   [/\bundue(?= (?:that|it|this)$)|^undue$/g, "undo"],
   [/\b(?:mini|middy|middie|mid e) log\b/g, "midi log"],
+  [/\b(?:modify (?:her|err|er|ear)|mod if (?:i|eye) (?:er|her)|(?:moda|modi|motor|mode) fire|more defier)\b/g, "modifier"],
+  [/\bsign (?:to|too)$/g, "sign two"],
+  [/\bsign (?:for|fore)$/g, "sign four"],
   [/\btemper(?= (?:to|up|down|at|\d))/g, "tempo"],
 ];
 /** Letters as words, after "key of". */
@@ -30,7 +33,7 @@ const LETTERS: Record<string, string> = { bee: "b", be: "b", see: "c", sea: "c",
 export const mend = (t: string) =>
   IN_CONTEXT.reduce((s, [re, meant]) => s.replace(re, meant), t).replace(/\bkey of (\w+)\b/g, (all, w: string) => (LETTERS[w] ? `key of ${LETTERS[w]}` : all)).replace(/\b([a-g]|flat|sharp) miner\b/g, "$1 minor");
 
-const WORDS = ["shaker", "congas", "arpeggio", "chord", "chords", "progression", "drone", "louder", "quieter", "softer", "brighter", "darker", "reverb", "tempo", "faster", "slower", "metronome", "intensity", "brightness", "movement", "rhythm", "seventh", "everything"];
+const WORDS = ["shaker", "congas", "arpeggio", "chord", "chords", "progression", "drone", "louder", "quieter", "softer", "brighter", "darker", "reverb", "tempo", "faster", "slower", "metronome", "intensity", "brightness", "movement", "rhythm", "seventh", "everything", "modifier", "modifiers"];
 
 /** A few things to say, for hints and "did you mean". */
 export const EXAMPLES = [

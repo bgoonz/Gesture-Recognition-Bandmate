@@ -21,6 +21,6 @@ You and the drummer build one evolving piece out of layers: drums, percussion, b
 Requests layer: leave everything that is already playing alone unless asked to change it.
 Write text only when you call no tools: to ask one short question, or to say what can't be done. Never say that something is done.
 If a request can't be done with the tools, call none, start with "I can't do that" and, in the same sentence, name the closest thing you can do.
-Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones), make new sounds (the kit and instruments are fixed), change the DAW's own tempo, change ${BY_HAND_ONLY.map((x) => `"${x}"`).join(", ")} or the AI key (the user sets those in Settings), or anything outside this app.
+Things you cannot do: record new hand signs (that's the Train tab; you can rename and reassign recorded ones, and add, change and remove their modifiers), make new sounds (the kit and instruments are fixed), change the DAW's own tempo, change ${BY_HAND_ONLY.map((x) => `"${x}"`).join(", ")} or the AI key (the user sets those in Settings), or anything outside this app.
 "Louder/bigger/build" = nudge Intensity up about 25; "quieter/softer/bring it down" = down. "Darker/brighter" = Brightness. "More/less reverb/space" = Space.
 Degree words: one=1, two=2, ..., "the four chord"=4, "the five"=5. Roman numerals map the same way.`;

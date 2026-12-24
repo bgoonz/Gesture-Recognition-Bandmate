@@ -4,7 +4,7 @@ import { toCommands } from "../core/controls/actions";
 import type { Call } from "../core/controls/calls";
 import { control } from "../core/controls/catalogue";
 import { settingValues } from "../core/controls/tools";
-import type { Command } from "../core/controls/types";
+import type { Choice, Command } from "../core/controls/types";
 import { record } from "../core/controls/undo";
 import { describeIntent, KNOBS, LAYERS, PATTERN_IDS, PATTERN_LABELS, PATTERN_LAYER, type Intent, type Layer, type PatternId } from "../core/intents/intents";
 import { spokenKey } from "../core/signs/names";
@@ -18,7 +18,7 @@ import type { SignProblem } from "../core/signs/tuning";
 import { newId, REST_ID } from "../core/signs/types";
 import type { Bandmate } from "./Bandmate";
 import { goTo } from "./sections";
-import { isSignAction, namedOrGiven, noSection, runSignAction, signProblem } from "./signActions";
+import { isSignAction, namedOrGiven, noSection, runSignAction, signModifiers, signProblem } from "./signActions";
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -89,7 +89,7 @@ export function executeTool(app: Bandmate, name: string, a: Record<string, unkno
 }
 
 /** Why a tool can't do this now, or null: what only the app knows, checked before anything in the request runs. */
-export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, earlier: readonly Call[]): string | null {
+export function toolProblem(app: Bandmate, name: string, a: Record<string, unknown>, earlier: readonly Call[]): string | readonly Choice[] | null {
   if (isSignAction(name)) return signProblem(app, name, a, earlier);
   if (name === "play_kept_part" && !app.keptPart(a)) return `no kept part called ${a.name}`;
   if (name === "play_section" && !app.sections.named(String(a.name)) && !saves(earlier, a.name)) return noSection(app, a.name);
@@ -420,6 +420,6 @@ export function aiState(app: Bandmate) {
     vocabulary: app.vocabulary.name,
     settings: settingValues(s),
     vocabularies: app.vocabularies().map((v) => v.name),
-    signs: app.signs.filter((x) => x.id !== REST_ID).map((x) => `${x.name}: ${describeIntent(x.intent)}`),
+    signs: app.signs.filter((x) => x.id !== REST_ID).map((x) => `${x.name}: ${describeIntent(x.intent)}${signModifiers(app, x)}`),
   };
 }

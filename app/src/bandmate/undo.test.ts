@@ -27,7 +27,7 @@ describe("what undo puts back", () => {
   it("only the sign that changed", () => {
     const other = { ...sign, id: "s2" };
     const entry = undoFor({ ...before, signs: [sign, other] }, { ...before, signs: [{ ...sign, name: "Verse" }, other] }, newRun("voice"));
-    expect(entry?.signs).toEqual([sign]);
+    expect(entry?.signs).toEqual([{ old: sign, new: { ...sign, name: "Verse" } }]);
   });
 
   it("the sign set, without touching the signs in either", () =>

@@ -9,6 +9,7 @@ import { kindIn } from "../rhythm/part";
 import type { Sign } from "../signs/types";
 import { findAppAction } from "./actionWords";
 import { findDrums } from "./drumWords";
+import { findModifierRequest } from "./modifierWords";
 import { patternIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
 import { mend, repair } from "./repair";
@@ -46,13 +47,13 @@ export function localRoute(raw: string, signs: readonly Sign[] = []): ToolCall[]
 }
 
 function routeSentence(t: string, signs: readonly Sign[]): ToolCall[] | null {
-  const sign = findSignCommand(t, signs);
-  if (sign) return [sign];
+  const whole = findModifierRequest(unwrap(tidy(t)).request, signs)?.call ?? findSignCommand(t, signs);
+  if (whole) return [whole];
   // Before time signatures: "one three four" is three chords, not 3/4.
   const progression = findProgression(t);
-  if (!progression) return routeParts(t);
+  if (!progression) return routeParts(t, signs);
   if (onlyFiller(progression.rest)) return [progression.call];
-  const rest = routeParts(progression.rest); // "congas in 6/8 with a one four five"
+  const rest = routeParts(progression.rest, signs); // "congas in 6/8 with a one four five"
   return rest ? [...rest, progression.call] : null;
 }
 
@@ -63,11 +64,11 @@ function routeDrums(t: string): ToolCall[] | null {
   return drums && [...(meter ? one("set_meter", { meter: meter[1] }) : []), drums];
 }
 
-function routeParts(t: string): ToolCall[] | null {
+function routeParts(t: string, signs: readonly Sign[]): ToolCall[] | null {
   const drums = routeDrums(t); // before splitting: "kick, snare and hats" is one request
   if (drums) return drums;
   const parts = t.split(JOINS).map((p) => ` ${p.trim()} `).filter((p) => p.trim());
-  if (parts.length < 2) return routeMeter(t);
+  if (parts.length < 2) return routeMeter(t, signs);
   const calls: ToolCall[] = [];
   let verb = "play";
   let off = false;
@@ -76,16 +77,16 @@ function routeParts(t: string): ToolCall[] | null {
     else if (/\b(?:start|play|bring|add)\b/.test(p)) verb = "play";
     // "bring in the congas and the shaker", "stop the congas and the metronome": the second part borrows the verb
     if (!onlyNamed(p.trim())) off = /\b(?:off|stop|drop|kill|cut|lose|mute)\b/.test(p);
-    const c = routeDrums(p) ?? routeMeter(off && onlyNamed(p.trim()) ? ` turn off${p}` : p) ?? (patternIn(p) ? routeWords(` ${verb}${p}`) : null);
+    const c = routeDrums(p) ?? routeMeter(off && onlyNamed(p.trim()) ? ` turn off${p}` : p, signs) ?? (patternIn(p) ? routeWords(` ${verb}${p}`) : null);
     if (c) calls.push(...c);
     else if (!onlyFiller(p)) return null;
   }
   return calls.length ? calls : null;
 }
 
-function routeMeter(t: string): ToolCall[] | null {
+function routeMeter(t: string, signs: readonly Sign[]): ToolCall[] | null {
   const { request } = unwrap(tidy(t));
-  const own = findAppAction(request);
+  const own = findAppAction(request) ?? findModifierRequest(request, signs)?.call ?? findSignCommand(request, signs);
   if (own) return [own];
   const said = clause(request); // before time signatures: "tempo 128" is not 12/8
   if (said) return "commands" in said ? controlCalls(said.commands) : null;

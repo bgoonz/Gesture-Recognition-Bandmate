@@ -17,7 +17,7 @@ const LINK = /^(?:put|assign|reassign|map|bind|attach|associate|link|connect|set
 const DOES = /^(?:make |have |let |set )?(.+?) (?:(?:should|could|will|can|to|now|just|also) )*(?:turns?|toggles?|starts?|plays?|does|do|controls?|triggers?|means?|goes to|go to|brings? in|jumps? to|be|is) (.+)$/;
 const MUTES = /^(?:make |have |let )?(.+?) (?:(?:should|could|will|can|to|now|just|also) )*(?:mutes?(?: and unmutes?)?|unmutes?|silences?|brings? back) (.+)$/;
 /** The sign in front of the camera, however it is said. */
-const SHOWN = /\b(?:the |my )?(?:sign (?:that )?i (?:m|am) (?:now )?(?:showing|making|holding|doing|signing)(?: (?:you|now|right now))?|current sign|sign i m on)\b/g;
+export const SHOWN = /\b(?:the |my )?(?:sign (?:that )?i (?:m|am) (?:now )?(?:showing|making|holding|doing|signing)(?: (?:you|now|right now))?|current sign|sign i m on)\b/g;
 const LAST = /^(?:that|this|it|what (?:you|kazoo|we) just \w+|the last (?:thing|one)(?: you \w+)?|the thing you just \w+)$/;
 
 /** What a sign should do, as arguments of assign_sign; null when it isn't clear. */

@@ -20,13 +20,10 @@ const RULES: Rule[] = [
   [/^(?:carry on|keep going|resume|unpause|continue)(?: playing| music| with it)?$/, "pause", () => ({ on: false })],
 ];
 
-const MODIFIER = /^(?:(?:make|set|change|have|let) )?(?:the )?modifier (?:on|of|for) (.+?) (?:(?:to|should|now|be|do|mean|make it|is|means|does|makes it) )+(.+)$/;
 const KEPT = /^play (?:the |my )?(?:kept|saved) part (?:called |named )?(.+)$/;
 
 /** `request` is tidy and without politeness. */
 export function findAppAction(request: string): ToolCall | null {
-  const modifier = request.match(MODIFIER);
-  if (modifier) return { name: "change_modifier", args: { sign: modifier[1], change: modifier[2] } };
   const kept = request.match(KEPT);
   if (kept) return { name: "play_kept_part", args: { name: kept[1] } };
   const words = bare(request);

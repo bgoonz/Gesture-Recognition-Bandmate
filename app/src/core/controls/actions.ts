@@ -43,6 +43,7 @@ const text = (description: string): Arg => ({ type: "string", description });
 const ON: Arg = { type: "boolean" };
 const BARS = whole(1, 32);
 const DEGREE = whole(1, 7);
+const MODIFIER = text("which of its modifiers, by what it does now, when the sign has more than one");
 const KIT: Arg = { type: "array", items: oneOf(INSTRUMENTS) };
 const CHORDS: Arg = {
   type: "array", minItems: 1, maxItems: MAX_STEPS, description: "The chords in order, as scale degrees of the current key, each lasting a number of bars (default 1)",
@@ -149,7 +150,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
       layer: oneOf(LAYERS), section: text("the section's name"),
     }, ["sign", "action"]), { examples: ["put the congas on sign one", "put that on sign two", "sign two mutes the bass"], asks: about("signs?|sign \\w+") }),
   sign("change_modifier", "Change what the recorded modifier of a sign does (a modifier is a move that starts from the sign). change is in words, e.g. minor, seventh, only this one, back in after 4 bars.",
-    args({ sign: text("the sign's name"), change: text("what the modifier should do") }, ["sign", "change"]), { examples: ["the modifier on sign one should be minor"], asks: about("modifiers?") }),
+    args({ sign: text("the sign's name"), change: text("what the modifier should do"), modifier: MODIFIER }, ["sign", "change"]), { examples: ["the modifier on sign one should be minor"], asks: about("modifiers?") }),
 
   // ----- the app -----
   app("set_mode", "Go to the Train screen (teach signs, set things up) or the Play screen (perform).", args({ mode: oneOf(["train", "play"]) }, ["mode"]), { examples: ["go to Play", "go to Train"], asks: about("mode|screen") }),
@@ -159,6 +160,13 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   app("status", "Say what is playing.", args(), { examples: ["what's playing"] }),
   app("help", "Show the user some things they can say.", args(), { examples: ["what can you do"] }),
   app("undo", "Undo Kazoo's last change: put the chord, drone, rhythms, knobs, settings and signs back the way they were before it.", args(), { examples: ["undo"] }),
+
+  // ----- modifiers: also through bandmate/signActions.ts -----
+  sign("add_modifier", "Give a sign a new modifier: a move that starts from the sign and changes what it does. What it can do depends on the sign (the state lists it). The user then records the move by hand. change is in words, as for change_modifier.",
+    args({ sign: text("the sign's name"), change: text("what the modifier should do") }, ["sign", "change"]), { examples: ["add a minor modifier to sign one", "give sign one a seventh modifier"], asks: /^(?:add|create|make|give|put)(?: me)?(?: (?:new|another|one|more|\w+))? modifiers?$/, where: "with “+ Add modifier” on the sign, in Train" }),
+  sign("remove_modifier", "Take a modifier off a sign. modifier says which, in words, when the sign has more than one.",
+    args({ sign: text("the sign's name"), modifier: MODIFIER }, ["sign"]), { examples: ["remove the modifier from sign one"], asks: /^(?:remove|delete|get rid of|take (?:off|away)|drop)(?: all)?(?: \w+)? modifiers?$/ }),
+  app("sign_modifiers", "Say which modifiers a sign has, or which it can have.", args({ sign: text("the sign's name"), show: oneOf(["has", "can have", "example"]) }, ["sign", "show"]), { examples: ["what modifiers does sign one have", "what modifiers can sign one have"], where: "on the sign itself, in Train" }),
 ];
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
@@ -169,8 +177,8 @@ export const toCommands = (name: string, given: Given): Command[] | null => (nam
 
 /** Things that are only done by hand, for someone who asks for them. */
 export const BY_HAND: readonly { id: string; hears: RegExp; where: string }[] = [
-  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget|get rid of)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|sections?|modifiers?|synonyms?)\b|\b(?:delete|remove|erase|get rid of)(?: \w+){0,4} (?:sign sets?|sections?)$|^(?:delete|remove|erase|forget) (?:the |my )?(?:intro|verse|chorus|bridge|outro)\b|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
-  { id: "record", hears: /^(?:record|re record|teach|learn|add|create|make(?= (?:me |us )?(?:an?|another|new|some|more) ))(?: \w+){0,3} (?:signs?|modifiers?|synonyms?|sign sets?)\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
+  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget|get rid of)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|sections?|synonyms?)\b|^(?:clear|erase|forget)(?: \w+){0,3} modifiers?\b|\b(?:delete|remove|erase|get rid of)(?: \w+){0,4} (?:sign sets?|sections?)$|^(?:delete|remove|erase|forget) (?:the |my )?(?:intro|verse|chorus|bridge|outro)\b|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
+  { id: "record", hears: /^(?:record|re record|teach|learn|add|create|make(?= (?:me |us )?(?:an?|another|new|some|more) ))(?: \w+){0,3} (?:signs?|synonyms?|sign sets?)\b(?! modifier| \w+(?: s)? modifier)|^(?:record|re record|teach|learn|train)(?: \w+){0,4} modifiers?\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
   { id: "files", hears: /\b(?:save|load|open|export|import)\b.*\bfiles?\b|^(?:export|import)\b/, where: "files are saved and loaded by hand, in Train" },
   { id: "start", hears: /\b(?:start|open|turn on|switch on|stop|turn off|switch off|close)\b.*\bcamera\b/, where: "press “Start camera + sound” at the top" },
   { id: "ai_key", hears: /\b(?:ai|api|open ?router) key\b/, where: "type the AI key in Settings yourself" },

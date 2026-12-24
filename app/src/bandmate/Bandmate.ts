@@ -27,7 +27,7 @@ import { fixSigns, shownFix, undoFix, type SignProblem } from "../core/signs/tun
 import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { ModifierRecordingSession, modifierSteps, movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
 import type { MotionFired } from "../core/signs/motion/spotter";
-import { canTakeBack, describeChange, isStop, modifiedIntent, newModifier } from "../core/signs/modifiers";
+import { canTakeBack, describeChange, isStop, modifiedIntent, newModifier, type Change } from "../core/signs/modifiers";
 import { SignRecordingSession } from "../core/signs/signRecording";
 import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, STOP_ID, type Modifier, type Sign, type Variant } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
@@ -60,7 +60,7 @@ import { Controls } from "./controls";
 import { Layers } from "./layers";
 import { MotionSigns } from "./motionSigns";
 import { goTo, Sections } from "./sections";
-import { asTheyWere, sameMusic, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
+import { asTheyWere, sameMusic, signBack, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
 const PARTS_KEY = "bandmate.parts.v1";
@@ -1164,12 +1164,12 @@ export class Bandmate {
   }
 
   /** A modifier: a move that starts from this sign and changes what it does. Recorded once its meaning is picked. */
-  addModifier(signId: string) {
+  addModifier(signId: string, change?: Change) {
     const sign = this.signs.find((s) => s.id === signId);
-    const modifier = sign && newModifier(this.signs, sign);
+    const modifier = sign && newModifier(this.signs, sign, change);
     if (!modifier) return;
     this.commitSigns(this.signs.map((s) => (s === sign ? { ...s, modifiers: [...(s.modifiers ?? []), modifier] } : s)));
-    this.set({ selectedSignId: signId });
+    this.set({ selectedSignId: signId, newModifierId: modifier.id });
   }
 
   updateModifier(signId: string, modifierId: string, patch: Partial<Omit<Modifier, "id">>) {
@@ -1451,8 +1451,9 @@ export class Bandmate {
       said.push(`using the ${this.vocabulary.name} signs again`);
     }
     if (u.signs.length) {
-      this.commitSigns(this.signs.map((x) => ({ ...x, ...u.signs.find((b) => b.id === x.id) })));
-      said.push(...u.signs.map((b) => `${b.name}: ${describeIntent(b.intent)} again`));
+      const back = u.signs.map((change) => signBack(this.signs, change));
+      this.commitSigns(this.signs.map((x) => ({ ...x, ...back.find((b) => b?.sign.id === x.id)?.sign })));
+      said.push(...back.flatMap((b) => (b ? [b.said] : [])));
     }
     if (u.kept.length) {
       said.push(...u.kept.map(({ id, was }) => (was ? `the kept part is called "${was.name}" again` : `"${this.keptPart({ id })?.name}" is no longer kept`)));
