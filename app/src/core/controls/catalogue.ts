@@ -1,7 +1,7 @@
 // Every setting and every value in the top bar. A new one is added here and nowhere else.
-import { KNOBS } from "../intents/intents";
+import { HAND_KNOBS, NEWEST_LAYER } from "../intents/intents";
 import { soundSource } from "../midi/soundSource";
-import { METERS, type Meter } from "../music/meter";
+import { canSwing, METERS, type Meter } from "../music/meter";
 import { TONICS, type Mode, type Tonic } from "../music/theory";
 import { DEFAULT_SETTINGS, type ChordSigns, type Settings } from "../settings";
 import { INSTRUMENT_WORDS, INSTRUMENTS, type Instrument } from "../signs/instruments";
@@ -57,8 +57,11 @@ const INSTRUMENT_SAYS: Record<Instrument, string[]> = {
   drums: ["the drums"], guitar: ["the guitar"], bass: ["the bass", "bass guitar"], keys: ["the keys", "keyboard", "piano", "the piano"], other: ["something else"], none: ["nothing"],
 };
 
+const KNOB_SAYS: Partial<Record<(typeof HAND_KNOBS)[number], string[]>> = {
+  Space: ["reverb"], Intensity: ["volume"], "Newest layer": ["latest layer", "last layer", "new layer", "newest part", "last part", "whatever is newest", "layer", "volume of the newest layer"],
+};
 const knobOptions = [
-  ...KNOBS.map((k, i) => ({ value: k as string, label: k as string, says: k === "Space" ? ["reverb"] : k === "Intensity" ? ["volume"] : [], saved: i })),
+  ...HAND_KNOBS.map((k, i) => ({ value: k as string, label: i === NEWEST_LAYER ? "Newest layer's loudness" : k, says: KNOB_SAYS[k] ?? [], saved: i })),
   { value: "nothing", label: "nothing", says: ["none", "off", "no knob"], saved: -1 },
 ];
 
@@ -128,6 +131,12 @@ export const CONTROLS: readonly Control[] = [
   onOff("metro", {
     id: "metronome", label: "Metronome", says: ["metronome", "metro nome", "metro gnome", "click", "click track"], section: "everyday", voice: "always", where: EVERYDAY,
     help: "A click on every beat.",
+  }),
+  number("swing", {
+    id: "swing", label: "Swing", says: ["swing"], section: "everyday", voice: "always", where: EVERYDAY,
+    help: "How late the second half of each beat comes: 0 is straight, 100 is triplets. For drums, bass and riffs in 4/4, 3/4 and 5/4.",
+    min: 0, max: 100, step: 5, unit: "%", nudge: 20, slider: { low: "straight", high: "swung" },
+    ready: ({ settings }, value) => (value && !canSwing(settings.meter) ? `swing is for 4/4, 3/4 and 5/4, and this is ${settings.meter}` : null),
   }),
   choice("heightKnob", knobOptions, {
     id: "height_knob", label: "Raising my hand controls", says: ["raising my hand controls", "raising my hand", "raising", "hand height", "height"], section: "everyday", voice: "always", where: EVERYDAY,

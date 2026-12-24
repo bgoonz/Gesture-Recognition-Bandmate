@@ -291,3 +291,31 @@ test("asks which of two settings is meant, and takes the answer without its name
   await say("the knob one");
   await expect(caption).toContainText("Knob sensitivity 1 → 1.2");
 });
+
+test("saves a section, goes back to it, renames it and mutes a layer in it", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  const say = await fakeSpeech(page);
+  await start(page);
+  const caption = page.locator(".caption");
+  const playing = page.locator(".now .sub");
+
+  await say("Kazoo, give me a drum beat with kick and snare");
+  await expect(playing).toContainText("drums (kick, snare)");
+  await say("Kazoo, save this as the verse");
+  await expect(caption).toContainText("saved Verse");
+  await say("Kazoo, mute the drums");
+  await expect(playing).toHaveText("silent");
+  await say("Kazoo, bring in the congas");
+  await expect(playing).toContainText("congas");
+  await say("Kazoo, go to the verse");
+  await expect(playing).toHaveText("drums (kick, snare)");
+
+  await page.getByRole("button", { name: "Rename Verse" }).click();
+  await page.getByLabel("Name of the section").fill("Opening");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Rename Opening" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Rename Opening" })).toBeVisible();
+  expect(problems).toEqual([]);
+});

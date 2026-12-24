@@ -24,6 +24,8 @@ export function kindOf(intent: Intent): SignKind | null {
   if (isRhythm(intent)) return "rhythm";
   if (isStop(intent)) return "stop";
   switch (intent.type) {
+    case "LAYER_TOGGLE":
+      return "rhythm";
     case "SET_CHORD":
     case "PLAY_CHORD":
       return "chord";

@@ -28,7 +28,7 @@ describe("a question only gets an answer", () => {
     ["how high can the tempo go?", "Tempo goes up to 220."],
     ["what's the lowest tempo", "Tempo goes down to 40."],
     ["what are the choices for the time signature", "Time signature: 4/4, 3/4, 6/8, 5/8, 7/8, 5/4 or 12/8."],
-    ["what can tilting control", "Tilting my hand controls: Intensity, Brightness, Space, Movement or nothing."],
+    ["what can tilting control", "Tilting my hand controls: Intensity, Brightness, Space, Movement, Newest layer's loudness or nothing."],
     ["what does the metronome do", "Metronome: A click on every beat."],
   ])("%s", (text, answer) => {
     const t = talk();

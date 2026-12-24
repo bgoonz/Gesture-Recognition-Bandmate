@@ -24,6 +24,44 @@ describe("PatternPlayer", () => {
   });
 });
 
+describe("PatternPlayer swing and loudness", () => {
+  /** The shaker's 16ths in its first bar at 120 BPM (a 16th is 125 ms), from the bar line at 2000 ms. */
+  function shaker(change: (p: PatternPlayer) => void, swing = 0, meter: "4/4" | "6/8" = "4/4") {
+    let t = 0;
+    const clock = new InternalClock({ bpm: 120, now: () => t });
+    clock.start();
+    const sent: { b: number[]; at: number }[] = [];
+    const p = new PatternPlayer({ out: { send: (b, at = t) => void sent.push({ b, at }) }, clock, chord: () => null, now: () => t, swing: () => swing });
+    p.setMeter(meter);
+    p.start("shaker");
+    change(p);
+    for (; t < 4200; t += 15) p.tick();
+    const first = sent.findIndex((x) => x.b[0] === 0x99);
+    return sent.slice(first).map((x) => ({ on: x.b[0] === 0x99, v: x.b[2], at: Math.round(x.at - sent[first].at) }));
+  }
+  const ons = (notes: ReturnType<typeof shaker>) => notes.filter((x) => x.on);
+
+  it("puts the second half of the beat on the triplet, and the 16ths halfway", () => {
+    expect(ons(shaker(() => {}, 100)).slice(0, 5).map((x) => x.at)).toEqual([0, 167, 333, 417, 500]);
+    expect(ons(shaker(() => {}, 0)).slice(0, 5).map((x) => x.at)).toEqual([0, 125, 250, 375, 500]);
+  });
+
+  it("ends each note before the next one, and sends them in order", () => {
+    const at = shaker(() => {}, 100).slice(0, 12).map((x) => x.at);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it("leaves 6/8 as it is", () => expect(ons(shaker(() => {}, 100, "6/8")).slice(0, 3).map((x) => x.at)).toEqual([0, 125, 250]));
+
+  it("scales a layer, up to the loudest a note can be, and silences it at 0", () => {
+    const loudness = (percent: number) => ons(shaker((p) => void (p.levels.percussion = percent))).slice(0, 2).map((x) => x.v);
+    expect(loudness(100)).toEqual([100, 45]);
+    expect(loudness(50)).toEqual([50, 23]);
+    expect(loudness(150)).toEqual([127, 68]);
+    expect(loudness(0)).toEqual([]);
+  });
+});
+
 describe("PatternPlayer time signatures", () => {
   it("switches to 6/8 on the next bar line and plays 12-step bars after it", () => {
     let t = 0;

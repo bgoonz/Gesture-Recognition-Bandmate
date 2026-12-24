@@ -1,6 +1,7 @@
 // Sentences about the app itself: "go to Play", "clear the MIDI log", "signs fire while I drum",
 // "pause". Each has to be the whole request, so none of them is found inside another sentence.
 import { bare } from "../controls/words";
+import { findLayerCommand } from "./layerWords";
 import type { ToolCall } from "./tools";
 
 type Rule = [RegExp, name: string, args: (m: RegExpMatchArray) => Record<string, unknown>];
@@ -33,5 +34,5 @@ export function findAppAction(request: string): ToolCall | null {
     const m = words.match(re);
     if (m) return { name, args: args(m) };
   }
-  return null;
+  return findLayerCommand(request);
 }

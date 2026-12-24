@@ -17,6 +17,8 @@ export interface Settings {
   bpm: number;
   /** Time signature of the rhythm patterns and bar lines. */
   meter: Meter;
+  /** How much the beats swing: 0 straight, 100 triplets. */
+  swing: number;
   metro: boolean;
   mute: boolean;
   /** ms a sign must be held before it counts */
@@ -30,7 +32,7 @@ export interface Settings {
   midiOut: string;
   /** MIDI input for the DAW's clock: "auto" (a port named "Bandmate Clock"), "" (app's own clock) or a port name */
   clockIn: string;
-  /** knob index (0..3) driven by height / tilt; -1 = nothing */
+  /** what height / tilt drive, as an index into HAND_KNOBS; -1 = nothing */
   heightKnob: number;
   tiltKnob: number;
   knobGain: number;
@@ -50,7 +52,7 @@ export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   instrument: "drums",
-  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", metro: false, mute: false,
+  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", swing: 0, metro: false, mute: false,
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",

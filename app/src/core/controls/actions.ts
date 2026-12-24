@@ -1,6 +1,6 @@
 // Everything Kazoo can do besides change a control: the other half of the control list. The AI's
 // tools, the argument checks, "what can you do" and the answers to "can you…" are made from it.
-import { KNOBS, PATTERN_IDS } from "../intents/intents";
+import { KNOBS, LAYERS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
 import { TONICS } from "../music/theory";
@@ -65,7 +65,7 @@ const setting = listOf("settings", "it's in Settings", "always");
 const sign = listOf("signs", "on the sign itself, in Train", "train");
 const app = listOf("app", "with its own button on screen", "always");
 
-export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing"] as const;
+export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing", "layer", "section"] as const;
 export type SignAction = (typeof SIGN_ACTIONS)[number];
 
 export const ACTIONS: readonly Action[] = [
@@ -96,7 +96,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
       ready: (ctx) => started(ctx) ?? (ctx.hasAiKey ? null : "a new part is written by the AI, which needs an OpenRouter key in Settings"),
     }),
   music("stop_part", "Stop one layer at the next bar and keep everything else playing. drums also stops shaker, congas and percussion. all = every layer Kazoo wrote.", args({ kind: oneOf([...PART_KINDS, "all"]) }, ["kind"]), { examples: ["kill the drums", "stop the riff"] }),
-  music("keep_part", "Keep the written part that is playing, so it can be asked for again.", args(), { examples: ["keep this"] }),
+  music("keep_part", "Keep a written part that is playing, so it can be asked for again. kind: which one (default the newest); name: what to call it.", args({ kind: oneOf(PART_KINDS), name: text("what to call it") }), { examples: ["keep this"] }),
   playing("play_kept_part", "Play a part the user kept earlier, by name.", args({ name: text("its name"), id: text("its id, when it is known") }, ["name"]), { examples: ["play the kept part sparse funk bass"], asks: about("kept parts?") }),
 
   // ----- over several bars -----
@@ -109,8 +109,17 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   playing("pause", "on: pause everything that is playing, exactly like the Stop sign. off: carry on with it from the next bar.", args({ on: ON }, ["on"]), { examples: ["pause", "carry on"] }),
   music("stop_all", "Panic: stop every sound immediately.", args(), { examples: ["stop"], where: "press Panic or Esc" }),
   playing("launch_scene", "Launch song section (scene) 1 to 8 in the DAW. Only does something when a DAW is connected over MIDI.", args({ scene: whole(1, 8) }, ["scene"]), {
-    examples: ["scene three"], asks: about("scenes?|sections?"), ready: (ctx) => (ctx.dawConnected ? null : "scenes are in Logic, and it isn't connected"), final: "a scene that has started can't be taken back",
+    examples: ["scene three"], asks: about("scenes?"), ready: (ctx) => (ctx.dawConnected ? null : "scenes are in Logic, and it isn't connected"), final: "a scene that has started can't be taken back",
   }),
+
+  // ----- layers and sections -----
+  playing("mute_layer", "Mute one layer at the next bar, or bring back exactly what it was playing when it was muted or stopped. chords = the held chord or the chord loop. drums also covers percussion, shaker and congas.",
+    args({ layer: oneOf(LAYERS), muted: ON }, ["layer", "muted"]), { examples: ["mute the bass", "bring back the bass"] }),
+  music("layer_level", "Make ONE layer louder or quieter than the others: percent to set it (100 = as written, up to 150) or change to nudge it (25 is a normal nudge). For the chords, or for everything at once, use set_knob Intensity.",
+    args({ layer: oneOf(PART_KINDS), percent: whole(0, 150), change: whole(-150, 150) }, ["layer"], 2), { examples: ["make the bass quieter", "turn the drums up"] }),
+  playing("save_section", "Save everything that is playing as a section of the song, under a name (verse, chorus, bridge...). A name that exists is replaced.", args({ name: text("the section's name") }, ["name"]), { examples: ["save this as the chorus"] }),
+  playing("play_section", "Go to a saved section at the next bar: it plays exactly what was saved, and nothing else.", args({ name: text("the section's name") }, ["name"]), { examples: ["go to the chorus"], asks: about("sections?") }),
+  music("rename_saved", "Give a kept part or a saved section another name.", args({ name: text("its name now"), new_name: text("the new name") }, ["name", "new_name"]), { examples: ["rename the section chorus to big chorus"], where: "in Train, under Ask Kazoo" }),
 
   // ----- controls -----
   setting("set_key", "Change the key.", args({ tonic: oneOf(TONICS), mode: oneOf(["major", "minor"]) }, ["tonic"]), { examples: ["key of E minor"], commands: (a) => [{ do: "set", control: "key", value: a.mode === undefined ? a.tonic : `${a.tonic} ${a.mode}` }] }),
@@ -134,10 +143,11 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   // ----- signs: all of these go through bandmate/signActions.ts -----
   sign("use_vocabulary", "Switch to another of the user's saved sign vocabularies.", args({ name: text("its name") }, ["name"]), { examples: ["use the jazz signs"], asks: about("sign sets?"), where: "with the Sign set menu in Train" }),
   sign("rename_sign", "Give one of the user's recorded hand signs a new name. Its old names keep working.", args({ sign: text("the sign's current name"), name: text("the new name") }, ["sign", "name"]), { examples: ["sign one is called verse"], asks: /^(?:re)?name (?:signs?|sign \w+)$/ }),
-  sign("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; give pattern, degree, scene, chords or name when the action needs them. The built-in Stop sign can't be changed.",
+  sign("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; layer mutes a layer and brings it back; section goes to a saved section. Give pattern, degree, scene, chords, name, layer or section when the action needs them. sign \"this sign\" = the one being shown to the camera. The built-in Stop sign can't be changed.",
     args({
       sign: text("the sign's name"), action: oneOf(SIGN_ACTIONS), pattern: oneOf(PATTERN_IDS), degree: DEGREE, scene: whole(1, 8), chords: CHORDS, name: oneOf(PROGRESSION_NAMES),
-    }, ["sign", "action"]), { examples: ["put the congas on sign one", "put that on sign two"], asks: about("signs?|sign \\w+") }),
+      layer: oneOf(LAYERS), section: text("the section's name"),
+    }, ["sign", "action"]), { examples: ["put the congas on sign one", "put that on sign two", "sign two mutes the bass"], asks: about("signs?|sign \\w+") }),
   sign("change_modifier", "Change what the recorded modifier of a sign does (a modifier is a move that starts from the sign). change is in words, e.g. minor, seventh, only this one, back in after 4 bars.",
     args({ sign: text("the sign's name"), change: text("what the modifier should do") }, ["sign", "change"]), { examples: ["the modifier on sign one should be minor"], asks: about("modifiers?") }),
 
@@ -159,8 +169,8 @@ export const toCommands = (name: string, given: Given): Command[] | null => (nam
 
 /** Things that are only done by hand, for someone who asks for them. */
 export const BY_HAND: readonly { id: string; hears: RegExp; where: string }[] = [
-  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget|get rid of)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|modifiers?|synonyms?)\b|\b(?:delete|remove|erase|get rid of)(?: \w+){0,4} sign sets?$|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
-  { id: "record", hears: /^(?:record|re record|teach|learn|add|make|create)(?: \w+){0,3} (?:signs?|modifiers?|synonyms?|sign sets?)\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
+  { id: "delete", hears: /\b(?:delete|remove|clear|erase|forget|get rid of)(?: (?:the|my|this|that|a|all|last|every|of|these))* (?:signs?|kept parts?|sections?|modifiers?|synonyms?)\b|\b(?:delete|remove|erase|get rid of)(?: \w+){0,4} (?:sign sets?|sections?)$|^(?:delete|remove|erase|forget) (?:the |my )?(?:intro|verse|chorus|bridge|outro)\b|^(?:clear|delete|erase) (?:all|everything)$/, where: "deleting is only done by hand, in Train" },
+  { id: "record", hears: /^(?:record|re record|teach|learn|add|create|make(?= (?:me |us )?(?:an?|another|new|some|more) ))(?: \w+){0,3} (?:signs?|modifiers?|synonyms?|sign sets?)\b|^train (?:the |a |my )?(?:new )?sign\b/, where: "a sign is recorded by hand, with its Record button in Train" },
   { id: "files", hears: /\b(?:save|load|open|export|import)\b.*\bfiles?\b|^(?:export|import)\b/, where: "files are saved and loaded by hand, in Train" },
   { id: "start", hears: /\b(?:start|open|turn on|switch on|stop|turn off|switch off|close)\b.*\bcamera\b/, where: "press “Start camera + sound” at the top" },
   { id: "ai_key", hears: /\b(?:ai|api|open ?router) key\b/, where: "type the AI key in Settings yourself" },

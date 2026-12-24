@@ -44,7 +44,7 @@ describe("the choices follow what the sign means", () => {
     expect(offers({ type: "STOP_ALL" })).toEqual(["stop only the chord", "stop only the rhythms"]);
   });
   it("the others offer more of their own kind", () => {
-    expect(offers(congas)).toEqual(["only this one", "Shaker instead", "Bass groove instead", "Arpeggio instead"]);
+    expect(offers(congas)).toEqual(["only this one", "Shaker instead", "Bass groove instead", "Arpeggio instead", ...["drums", "percussion", "bass", "riff", "chords"].map((l) => `Mute the ${l} instead`)]);
     expect(offers({ type: "SET_SCENE", scene: 2 })).toEqual([1, 3, 4, 5, 6, 7, 8].map((n) => `Scene ${n} instead`));
     expect(offers({ type: "DRONE_NOTE", note: 0 })).toHaveLength(12);
     expect(offers({ type: "PROGRESSION_TOGGLE", progression: [] }).every((o) => o.startsWith("Loop "))).toBe(true);

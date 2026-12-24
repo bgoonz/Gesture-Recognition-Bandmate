@@ -5,6 +5,20 @@ import { nearestCommand } from "./repair";
 // What people say, and what recognizers write. Add every real mishearing found in use.
 describe("sentences", () => {
   it.each([
+    // layers and sections
+    ["turn the bass down a little", "layer_level bass -15"],
+    ["drums a lot louder", "layer_level drums 50"],
+    ["quieter drums", "layer_level drums -25"],
+    ["mute the chords", "mute_layer chords true"],
+    ["bring the riff back in", "mute_layer riff false"],
+    ["save this as the chorus", "save_section chorus"],
+    ["call this verse two", "save_section verse two"],
+    ["keep this as funky bass", "keep_part bass funky bass"],
+    ["take it to the bridge", "play_section bridge"],
+    ["back to the verse and louder", "play_section verse; set_knob Intensity 25"],
+    ["swing it", "change_setting swing 60"],
+    ["add a bit of swing", "change_setting swing 30"],
+    ["no swing", "change_setting swing 0"],
     // several commands
     ["bring in the congas and the shaker", "rhythm congas true; rhythm shaker true"],
     ["bring in the congas and go to the four chord", "rhythm congas true; set_chord 4"],

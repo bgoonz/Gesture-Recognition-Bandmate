@@ -3,6 +3,7 @@
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
 import type { LogicPort } from "../core/midi/soundSource";
+import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
 import type { SignFix } from "../core/signs/tuning";
@@ -59,6 +60,8 @@ export interface AppState {
   hasAiKey: boolean;
   /** Parts Kazoo wrote that were kept. */
   keptParts: Part[];
+  /** Sections of the song that were saved. */
+  sections: Section[];
   settingsOpen: boolean;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
@@ -92,6 +95,7 @@ export const useAppStore = create<AppState>()(() => ({
   kazooLog: [],
   hasAiKey: false,
   keptParts: [],
+  sections: [],
   settingsOpen: false,
   signFix: null,
   soundProblem: null,

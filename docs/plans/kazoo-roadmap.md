@@ -10,7 +10,18 @@ Guiding rule, as everywhere in this app: in Play, Kazoo asks nothing of the drum
 
 Built on Dec 21, 2026 and tested with unit tests and simulated speech, not yet with a real voice or hands: stage 1, stage 2, stage 3 (examples sit in the Train panel instead of a separate command sheet), stage 5, and from stage 6 "add my chords", swapping a slot, drop out / come back / fades and builds, and signs by name. From stage 4: the microphone question, holding K to talk, and on-device recognition as an option that is off until "Kazoo, stop" has been timed on real machines.
 
-Not built: song sections, "on this sign", layer mute signs beyond on/off signs, swing, knobs that follow the newest layer, renaming kept parts, and stage 7.
+Not built: stage 7.
+
+**Dec 24, 2026: layers and sections.** Tested with unit tests and simulated speech, not yet with a real voice or hands. All of it works without the AI key, and "undo" takes each back.
+
+- **Sections:** "save this as the chorus", "go to the chorus". A section holds the chords, drone, rhythms, written layers, how loud each layer is and the time signature, but not the key, tempo or sound knobs. It always comes in on the next bar line, even when changes land right away. Saving under a name that exists replaces it. Sections are listed under Ask Kazoo in Train, to play, rename or delete, and are saved in this browser.
+- **Signs for layers and sections:** "sign two mutes the bass" (again brings back what it was playing), "sign one goes to the chorus". The Rhythm menu in Train has the mute signs too.
+- **"This sign":** "put that on this sign" means the one held up while saying it. Changing signs still only works in Train.
+- **Muting by voice:** "mute the bass", "bring back the bass" (the one that was playing), "mute the chords".
+- **Loudness of one layer:** "drums up", "make the bass a bit quieter". This was not in the plan. Before, "quieter drums" turned everything down.
+- **Swing:** "make it swing", "more swing", "play it straight", and a slider in Settings, for 4/4, 3/4 and 5/4.
+- **Raising or tilting the hand** can set the loudness of the layer that came in last.
+- **Kept parts:** "keep this bass line as slap", "rename slap to rubber", or click the name.
 
 **Dec 23, 2026: one evolving piece, in Strudel.** Bryan asked for Kazoo to build a piece with the Strudel language, where each request changes one layer and the rest keeps playing. This reverses the "own step grid" decision below.
 

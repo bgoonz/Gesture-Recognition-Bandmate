@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { newRun } from "../core/ai/assistant";
 import type { Sign } from "../core/signs/types";
-import { undoFor, type Snapshot } from "./undo";
+import type { Part } from "../core/rhythm/part";
+import { asTheyWere, undoFor, type Snapshot } from "./undo";
 
 const sign = { id: "s1", name: "One", aliases: [], intent: { type: "NONE" }, modifiers: [] } as unknown as Sign;
+const part = { id: "a", name: "Funk bass" } as Part;
 const before: Snapshot = {
-  music: { macros: [64, 64], chord: null, progression: null, drone: false, rhythms: [], parts: [] },
+  music: { macros: [64, 64], chord: null, progression: null, drone: false, rhythms: [], parts: [], levels: { drums: 100, percussion: 100, bass: 100, riff: 100 } },
   signs: [sign],
   view: { mode: "train", settingsOpen: false, showIntents: true },
   signSet: "main",
-  kept: ["a"],
+  kept: [part],
+  sections: [],
 };
 const after = (change: Partial<Snapshot>, ...did: string[]) => undoFor(before, { ...before, ...change }, { ...newRun("voice"), did });
 
@@ -30,7 +33,14 @@ describe("what undo puts back", () => {
   it("the sign set, without touching the signs in either", () =>
     expect(after({ signSet: "jazz", signs: [] }, "use_vocabulary")).toMatchObject({ signSet: { old: "main", new: "jazz" }, signs: [] }));
 
-  it("only the part that was kept now", () => expect(after({ kept: ["a", "b"] }, "keep_part")).toMatchObject({ kept: ["b"] }));
+  it("only the part that was kept or renamed now", () => {
+    const b = { id: "b", name: "Riff" } as Part;
+    const now = [{ ...part, name: "Slap" }, b];
+    const entry = after({ kept: now }, "keep_part")!;
+    expect(entry).toMatchObject({ music: null, kept: [{ id: "a", was: part }, { id: "b", was: null }] });
+    const later = { id: "c", name: "Kept by hand since" } as Part;
+    expect(asTheyWere([...now, later], entry.kept)).toEqual([part, later]);
+  });
 
   it("a ramp or a drop out, although nothing has moved yet", () => {
     expect(after({}, "ramp_knob")).toMatchObject({ planned: "ramp", music: before.music });
