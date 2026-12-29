@@ -24,12 +24,17 @@ Plan about 30 to 45 minutes for this the first time. After that it's just "open 
 
 1. Open your **Bandmate** template in Logic.
 2. Open Bandmate in Chrome and press **Start camera + sound**.
-3. ⚙ Settings → **MIDI and Logic Pro** → **Send MIDI to**: pick **IAC Driver Bandmate**. Leave **Follow the DAW's clock from** on *auto*: it finds the `Bandmate Clock` cable by itself.
-4. Tick **Mute browser sound** in Settings, so you only hear Logic.
+3. ⚙ Settings → **Sound comes from** → **Logic**. That one choice sends the notes to Logic, follows Logic's tempo, and silences Bandmate's own sound so you don't hear everything twice. It's remembered for next time.
 
-![The bottom of Settings: MIDI and Logic Pro (Send MIDI to, and the clock), then the Kazoo key](images/12-settings-bottom.png)
+If Bandmate finds more than one connection that could be Logic, it asks which one. If it finds none, it says so and changes nothing: check the cable from the setup above, then press **Logic** again.
 
-If the Bandmate port disappears in the middle of a song (Logic quits, the Mac sleeps), the browser sound takes over until it's back, so the music doesn't simply vanish.
+To go back to Bandmate's own sounds, choose **This computer**.
+
+The separate settings are still there if you need an unusual combination: ⚙ Settings → **Exact numbers** → **Sound, one by one**.
+
+![The bottom of Settings: exact numbers, and under them the separate sound settings](images/12-settings-bottom.png)
+
+If the Bandmate connection disappears in the middle of a song (Logic quits, the Mac sleeps), the browser sound takes over until it's back, so the music doesn't simply vanish.
 
 ## Which part goes where
 
@@ -41,9 +46,9 @@ You don't need to remember this, but it helps when building the Logic project:
 | Keys | The chord, an octave up | 2 |
 | Bass | The chord's root | 3 |
 | Drone | The key's root and fifth | 4 |
-| Groove Bass | The "Bass groove" rhythm | 5 |
-| Riff | The "Arpeggio" rhythm | 6 |
-| Perc | Shaker and congas | 10 |
+| Groove Bass | The "Bass groove" rhythm, and bass lines from Kazoo | 5 |
+| Riff | The "Arpeggio" rhythm, and riffs from Kazoo | 6 |
+| Perc | Shaker, congas, and drums and percussion from Kazoo | 10 |
 | *(no track)* | Song sections (scenes), stop, and the 4 knobs | 16 |
 
 The four knobs arrive as MIDI controllers 20 (Intensity), 21 (Brightness), 22 (Space) and 23 (Movement). What each one actually does to the sound (filter, reverb, LFO…) is up to whoever builds the Logic project, using Logic's Learn.
@@ -56,6 +61,6 @@ The **MIDI out** panel on the right lists every message Bandmate sends, coloured
 
 ## Tempo
 
-To start with, **Logic sets the tempo**: set each song's BPM in Logic. While Logic is playing, Bandmate follows its bars through the `Bandmate Clock` cable, and the tempo button at the top shows "DAW". When Logic is stopped, Bandmate uses its own tempo (tap it in with T). Following *your* playing is possible later, see section 4 of [Logic integration](../integrations/logic-integration.md).
+To start with, **Logic sets the tempo**: set each song's BPM in Logic. While Logic is playing, Bandmate follows its bars through the `Bandmate Clock` cable, and the tempo at the top says "from Logic". When Logic is stopped, Bandmate uses its own tempo (type it, or tap it in with T). Following *your* playing is possible later, see section 4 of [Logic integration](../integrations/logic-integration.md).
 
 Next: [Settings →](06-settings.md)

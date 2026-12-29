@@ -27,14 +27,15 @@ const sign = (id, name, intent, ext) => ({ id, name, intent, variants: [{ id: `$
 
 export const signs = [
   { id: "rest", name: "Just playing", intent: { type: "NONE" }, variants: [{ id: "v1", samples: [...samples([false, false, false, false, false], 60), ...samples([true, false, false, false, false], 30)] }] },
+  sign("stop", "Stop", { type: "PAUSE" }, [true, true, true, true, true]),
   sign("s1", "One finger", { type: "SET_CHORD", degree: 0 }, [false, true, false, false, false]),
   sign("s2", "Peace", { type: "SET_CHORD", degree: 3 }, [false, true, true, false, false]),
   sign("s3", "Three", { type: "SET_CHORD", degree: 4 }, [false, true, true, true, false]),
   sign("s4", "Rock horns", { type: "SET_CHORD", degree: 5 }, [false, true, false, false, true]),
-  sign("s5", "Open palm", { type: "DRONE_TOGGLE" }, [true, true, true, true, true]),
+  sign("s5", "Little finger", { type: "DRONE_TOGGLE" }, [false, false, false, false, true]),
   sign("s6", "Hang loose", { type: "RHYTHM_TOGGLE", pattern: "congas" }, [true, false, false, false, true]),
 ];
-signs[2].variants.push({ id: "s2v2", samples: samples([true, true, true, false, false]) });
+signs.find((s) => s.id === "s2").variants.push({ id: "s2v2", samples: samples([true, true, true, false, false]) });
 
 export function writeDemoSigns(file) {
   writeFileSync(file, JSON.stringify({ kind: "bandmate-vocabulary", version: 3, name: "My signs", signs }));

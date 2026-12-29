@@ -18,7 +18,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const vp = { width: 1440, height: 900 };
 
 async function launch(fakeCam = true) {
-  const args = fakeCam ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] : ["--autoplay-policy=no-user-gesture-required"];
+  const args = fakeCam ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] : ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]; // a camera, but no permission
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args });
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, permissions: fakeCam ? ["camera", "midi", "midi-sysex"] : [] });
   const page = await ctx.newPage();
@@ -49,7 +49,24 @@ const shot = (target, name) => target.screenshot({ path: `${outDir}/${name}.png`
 const startApp = async (page) => {
   await page.click("header button.primary");
   await page.waitForFunction(() => document.querySelector("header button.primary")?.textContent === "Running", null, { timeout: 90000 });
+  // Without the piano download the line under the video is about that, which isn't what a player sees.
+  await page.evaluate(() => {
+    const line = document.querySelector("main > section:first-child > p.status");
+    if (line?.textContent.includes("samples missing")) line.style.visibility = "hidden";
+  });
   await wait(1500);
+};
+
+// A name in the list renames when clicked, so open a sign by the cell next to it.
+const selectSign = async (page, name) => {
+  await page.click(`#signList tr:has-text('${name}') td:nth-child(2)`);
+  await wait(300);
+};
+// Types a request to Kazoo (in Train) and gives it time to land on the bar.
+const ask = async (page, text) => {
+  await page.fill(".kazoo-panel input[type=text]", text);
+  await page.press(".kazoo-panel input[type=text]", "Enter");
+  await wait(3500);
 };
 
 // 1. First run
@@ -60,6 +77,7 @@ const startApp = async (page) => {
   await shot(page, "01-first-open");
   await startApp(page);
   await shot(page, "02-first-start-train");
+  await page.click(".mic-question button:has-text('Yes, listen')");
   // Recording "Just playing": the guide on the video
   await page.click("#signList tr.rest");
   await page.click(".editor button.rec");
@@ -72,30 +90,38 @@ const startApp = async (page) => {
   // (Load file adds it as a new vocabulary; make it the Main one, as a player would.)
   await page.setInputFiles("input[type=file]", signsFile);
   await wait(800);
-  await page.click("button:has-text('⚙ Settings')");
+  await page.click("button:has-text('Manage sets')");
   await page.click(".vocab.active button:has-text('Make Main')");
   await wait(300);
-  await page.click("#settings button:has-text('Close')");
+  await shot(page.locator(".sign-sets"), "14-sign-sets");
+  await page.click("button:has-text('Manage sets')");
   await page.click("button:has-text('+ New sign')");
   await page.fill(".editor input[type=text]", "Thumbs up");
-  await page.selectOption(".editor select", { label: "Rhythm on/off: Shaker" });
+  await page.press(".editor input[type=text]", "Enter");
+  await page.selectOption(".editor select[aria-label=Rhythm]", { label: "Shaker" });
+  await page.evaluate(() => document.activeElement.blur());
   await wait(400);
-  await shot(page, "04-new-sign-editor");
-  await page.click("#signList tr:has-text('Peace')");
+  await shot(page.locator(".editor"), "04-new-sign-editor");
+  await selectSign(page, "Peace");
+  await shot(page.locator(".editor"), "05-sign-with-synonym");
+  await page.click(".editor button:has-text('+ Add modifier')");
+  await page.selectOption(".modifiers select", { label: "minor" });
   await wait(300);
-  await shot(page, "05-sign-with-synonym");
+  await shot(page.locator(".editor"), "15-sign-with-modifier");
 
   // Play
   await page.click("button:has-text('② Play')");
   await page.keyboard.press("4");
   await wait(800);
   await page.evaluate(() => (document.querySelector("details.cheat").open = true));
+  await page.evaluate(() => window.scrollTo(0, 0)); // or the top bar covers the video
   await wait(400);
   await shot(page, "06-play");
   await shot(page.locator(".stage"), "07-play-video-closeup");
   await shot(page.locator("details.cheat"), "08-cheat-sheet");
 
   // Kazoo
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => window.__say("Kazoo"));
   await wait(400);
   await shot(page.locator(".stage"), "09-kazoo-listening");
@@ -109,9 +135,19 @@ const startApp = async (page) => {
   await page.click("button:has-text('⚙ Settings')");
   await wait(500);
   await shot(page, "11-settings");
+  await page.evaluate(() => (document.querySelector("#settings details.advanced").open = true));
   await page.evaluate(() => (document.querySelector("#settings").scrollTop = 10000));
   await wait(300);
   await shot(page, "12-settings-bottom");
+  await page.click("#settings button:has-text('Close')");
+
+  // Ask Kazoo, with a piece it is building and a saved section
+  await page.click("button:has-text('① Train')");
+  await ask(page, "give me a drum beat with kick, snare and hi-hats");
+  await ask(page, "play a one five six four");
+  await ask(page, "save this as the chorus");
+  await shot(page.locator(".kazoo-panel"), "16-ask-kazoo");
+  await shot(page.locator(".kazoo-log"), "17-kazoo-log");
   await browser.close();
 }
 
@@ -121,6 +157,7 @@ const startApp = async (page) => {
   await page.goto(URL_);
   await wait(1000);
   await page.click("header button.primary");
+  await page.click(".mic-question button:has-text('Not now')");
   await page.waitForSelector(".alert.show", { timeout: 90000 });
   await wait(800);
   await shot(page.locator(".stage"), "13-alert-camera-blocked");

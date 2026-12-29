@@ -36,17 +36,21 @@ It uses the Chrome installed on the computer (set `CHROME` to its path if it isn
 | Picture | Shows | Used in |
 |---|---|---|
 | `01-first-open` | Before starting | Setup |
-| `02-first-start-train` | First start, Train with Just playing | Setup |
+| `02-first-start-train` | First start: the Kazoo question, and Train with Just playing | Setup |
 | `03-recording-guide` | The recording guide on the video | Training |
 | `04-new-sign-editor` | A new sign being set up | Training |
 | `05-sign-with-synonym` | A sign with two shapes | Training |
+| `14-sign-sets` | Manage sets, with two sign sets | Training |
+| `15-sign-with-modifier` | A sign with a modifier still to record | Training |
 | `06-play` | Play mode, whole screen | README, Playing |
 | `07-play-video-closeup` | The video with chord and knobs | Playing |
 | `08-cheat-sheet` | The cheat sheet | Playing |
 | `09-kazoo-listening` | The video with the big "Kazoo is listening…" badge | Kazoo |
 | `09-kazoo-heard` | The video with "bring in the congas" and Kazoo's answer | Kazoo |
+| `16-ask-kazoo` | Ask Kazoo with a drum layer and a saved section | Kazoo |
+| `17-kazoo-log` | The Kazoo log | Kazoo |
 | `10-midi-log` | The MIDI out log | Logic |
-| `11-settings`, `12-settings-bottom` | Settings (vocabularies at the top) | Training, Settings, Logic |
+| `11-settings`, `12-settings-bottom` | Settings; the second with Exact numbers opened | Settings, Logic |
 | `13-alert-camera-blocked` | A camera error | Troubleshooting |
 
 A screenshot with a real hand in it (a sign being recognized, the green check) can't be made with the fake camera. Take those by hand when they're worth it, and save them in `images/` with a name that says what they show.
