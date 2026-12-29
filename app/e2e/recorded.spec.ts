@@ -6,7 +6,7 @@ const recorded = (page: Page) => page.getByRole("complementary", { name: "Settin
 async function start(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
 }
 
 test("the recorded instruments load by themselves, and one tick compares them with the synth", async ({ page }) => {

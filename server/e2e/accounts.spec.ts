@@ -1,7 +1,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { APP } from "../playwright.config";
 
+/** The first run is over: these tests are about the whole app. */
+const storageState = { cookies: [], origins: [{ origin: APP, localStorage: [{ name: "bandmate.firstRun.v1", value: "true" }] }] };
 /** A computer of its own: nothing is shared with the others but the account. */
-const computer = async (browser: Browser) => (await browser.newContext({ permissions: ["camera"] })).newPage();
+const computer = async (browser: Browser) => (await browser.newContext({ permissions: ["camera"], storageState })).newPage();
 const drawer = (page: Page) => page.getByRole("complementary", { name: "Settings" });
 const account = (page: Page) => drawer(page).getByRole("region", { name: "Account" });
 const openSettings = (page: Page) => page.getByRole("button", { name: /Settings/ }).click();
@@ -39,10 +42,10 @@ test("signs and settings follow you to another computer, and nothing is asked of
   await signedIn(two);
   await expect(drawer(two).getByLabel("7th chords")).toBeChecked();
   await drawer(two).getByRole("button", { name: "Close" }).click();
-  await expect(setNames(two)).toHaveText(["Main ★ Main", "Jazz"]);
+  await expect(setNames(two)).toHaveText(["Main (default)", "Jazz"]);
 
   await two.reload(); // still signed in, and still there
-  await expect(setNames(two)).toHaveText(["Main ★ Main", "Jazz"]);
+  await expect(setNames(two)).toHaveText(["Main (default)", "Jazz"]);
   await openSettings(two);
   await expect(account(two)).toContainText("Signed in as demo-drummer");
 });
@@ -78,7 +81,7 @@ test("someone who isn't on the list is told so, and keeps what they have", async
   await expect(account(page)).toContainText("isn't on this server's list");
   await expect(account(page).getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
   await drawer(page).getByRole("button", { name: "Close" }).click();
-  await expect(setNames(page)).toHaveText(["Main ★ Main", "Mine"]);
+  await expect(setNames(page)).toHaveText(["Main (default)", "Mine"]);
 });
 
 test("while playing there is no sign-in and nothing goes to the server; it catches up afterwards", async ({ browser }) => {
@@ -86,7 +89,9 @@ test("while playing there is no sign-in and nothing goes to the server; it catch
   await signedIn(page);
   await drawer(page).getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /Start camera/ }).click();
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 45_000 }); // without signs, starting ends in Train
   await page.getByRole("button", { name: /Play/ }).first().click();
+  await page.getByRole("button", { name: "Details" }).click();
 
   const asked: string[] = [];
   page.on("request", (r) => /\/(items|auth|ai)\b/.test(new URL(r.url()).pathname) && !r.url().includes("/src/") && asked.push(r.url()));

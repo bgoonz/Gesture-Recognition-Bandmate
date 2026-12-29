@@ -32,8 +32,8 @@ const start = async (page: Page) => {
   await page.getByRole("button", { name: "Start camera + sound" }).click();
   await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
 };
-const chord = (page: Page) => page.locator(".now .chord");
-const status = (page: Page) => page.locator("main > section:first-child p.status");
+const chord = (page: Page) => page.locator(".now .chord, .now-playing .chord");
+const status = (page: Page) => page.locator("[aria-label=Details] > p.status, main > section:first-child p.status");
 
 test("soundcheck: from the first press to one large Play button", async ({ page }) => {
   await fakeMidi(page, [BUS], [CLOCK, PEDAL]);
@@ -87,6 +87,7 @@ test("soundcheck: from the first press to one large Play button", async ({ page 
   await expect(chord(page)).toHaveText("D", { timeout: 10_000 }); // and now they play
 
   // The backup is remembered, until the signs change.
+  await page.getByRole("button", { name: "Details" }).click();
   await page.getByRole("button", { name: "Soundcheck" }).click();
   await ticked("Backup");
 });
@@ -129,6 +130,7 @@ test("Logic's clock is lost mid-song: the beat goes on without a gap, and Logic 
   const tempo = page.locator("header .tempo");
   await expect(tempo).toContainText("120 · from Logic");
   await page.getByRole("button", { name: /② Play/ }).click();
+  await page.getByRole("button", { name: "Details" }).click();
   await page.getByRole("button", { name: "Shaker" }).click();
   const shakes = () => page.evaluate(() => window.midi.sent.filter((m) => m.bytes[0] === 0x99 && m.bytes[1] === 70).map((m) => m.at!));
   await expect.poll(async () => (await shakes()).length, { timeout: 10_000 }).toBeGreaterThan(8);
@@ -220,7 +222,7 @@ test("the timing nudge moves what lands in time, and nothing else", async ({ pag
     app.midiOut = { send: (_: number[], t?: number) => times.push(t) };
     app.controls.set("timing_nudge", -40);
     app.out.send([0x90, 60, 90], 5000);
-    app.out.send([0x90, 60, 90]);
+    app.out.send([0x90, 62, 90]);
     app.midiOut = null;
     app.dispose();
     return times;

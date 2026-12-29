@@ -69,9 +69,9 @@ test.describe("a new player", () => {
 
     await panel.getByRole("button", { name: "Play", exact: true }).click();
     await expect(page.locator("header")).toBeVisible();
-    await expect(page.locator(".now .chord")).toHaveText("—");
+    await expect(page.locator(".now-playing .chord")).toHaveText("—");
     await show(page, { open: 1 });
-    await expect(page.locator(".now .chord")).toHaveText("D");
+    await expect(page.locator(".now-playing .chord")).toHaveText("D");
 
     // Next time, straight to the app.
     await page.waitForTimeout(500);

@@ -72,6 +72,7 @@ test("the app's own drums, bass and click don't move its tempo or count as the d
   await expect(status(page)).toContainText(HEARD_ITSELF, { timeout: 15_000 });
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /Play/ }).first().click();
+  await page.getByRole("button", { name: "Details" }).click();
   for (const name of ["Congas", "Shaker", "Bass groove", "Arpeggio"]) await page.getByRole("button", { name }).click();
   await page.keyboard.press("1");
   await page.waitForTimeout(10_000);
@@ -95,6 +96,7 @@ test("teach a clap, and it plays what it was given", async ({ page }) => {
   await clap(page);
   await expect(card).toContainText("sound taught", { timeout: 15_000 });
   await page.getByRole("button", { name: /Play/ }).first().click();
+  await page.getByRole("button", { name: "Details" }).click();
   await clap(page);
   await expect(page.locator("#log")).toContainText("Hit 1 → rhythm on/off: congas", { timeout: 10_000 });
 });

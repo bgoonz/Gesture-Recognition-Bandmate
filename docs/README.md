@@ -27,6 +27,7 @@ Put each doc in one of these folders, not directly in `docs/`, name it in lowerc
 | Doc | What it covers |
 |---|---|
 | [Feature ideas](plans/feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |
+| [All together](plans/all-together.md) | The branch with every new feature in one app: where the branches clashed, how that was settled, and the order for merging them |
 | [Motion signs](plans/motion-signs-plan.md) | Letting a sign be a movement as well as a held shape: recognition, training, avoiding false triggers |
 | [Sign modifiers](plans/sign-modifiers-plan.md) | Signs that may move, and moves added to a sign to change what it does. Replaces the training part of the motion signs plan |
 | [Drum triggers and tempo](plans/drum-triggers-plan.md) | The playing itself as a control: taught hits and MIDI pads, the app's tempo following the drummer, and signs that count only above a line |

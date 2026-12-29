@@ -50,7 +50,9 @@ test.beforeAll(async () => {
   execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--outDir", dir, "--emptyOutDir", "--logLevel", "error"], { stdio: "inherit" });
   host = new Host(dir);
 });
-test.beforeEach(async () => {
+test.beforeEach(async ({ context }) => {
+  // This web host is another site than the one playwright.config.ts sets up.
+  await context.addInitScript(() => localStorage.setItem("bandmate.firstRun.v1", "true"));
   host.version = 1;
   await host.up();
 });
