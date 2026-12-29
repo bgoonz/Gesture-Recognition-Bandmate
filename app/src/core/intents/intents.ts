@@ -40,6 +40,8 @@ export type Intent =
   | { type: "LAYER_TOGGLE"; layer: Layer }
   /** A saved section of the song, by name, so that saving it again changes what the sign plays. */
   | { type: "PLAY_SECTION"; name: string }
+  /** The saved section after the one that plays; after the last one, the first. */
+  | { type: "NEXT_SECTION" }
   /** This rhythm or part and no other. */
   | { type: "PLAY_ONLY"; what: RhythmIntent }
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
@@ -114,7 +116,10 @@ export const CHOICE_MENUS = {
       ],
     },
   ],
-  scene: [{ label: "Song sections (Logic scenes)", choices: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Scene ${n}`, intent: { type: "SET_SCENE", scene: n } as Intent })) }],
+  scene: [
+    { label: "Your saved sections", choices: [{ label: "Next section", intent: { type: "NEXT_SECTION" } as Intent }] },
+    { label: "Song sections (Logic scenes)", choices: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Scene ${n}`, intent: { type: "SET_SCENE", scene: n } as Intent })) },
+  ],
   volume: [
     {
       label: "The whole band, one step each time",
@@ -201,6 +206,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return `mute / bring back: ${intent.layer}`;
     case "PLAY_SECTION":
       return `section: ${intent.name}`;
+    case "NEXT_SECTION":
+      return "next section";
     case "PROGRESSION_TOGGLE":
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "LOUDNESS":

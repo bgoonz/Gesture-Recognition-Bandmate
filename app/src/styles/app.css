@@ -305,6 +305,15 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(2) select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
+
+/* Listening to the drummer */
+.tempo .follow { font-size: 12px; color: var(--muted); margin-left: 6px; }
+.tempo .follow.following { color: var(--good); }
+.drummer-status .meter { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 6px; }
+.drummer-status .meter > div { height: 100%; width: 0; background: var(--good); }
+.hit-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0; }
+.hit-row.hot { border-color: var(--good); }
+.hit-row > .row { margin-bottom: 6px; }
 /* The exact notes of a chord: a small keyboard */
 .action-picker > button { justify-self: start; }
 .chord-editor { display: grid; gap: 6px; margin-top: 8px; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }

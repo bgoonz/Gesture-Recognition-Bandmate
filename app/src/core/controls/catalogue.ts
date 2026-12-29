@@ -13,6 +13,8 @@ import type { ChoiceControl, Control, Option } from "./types";
 const TOP_BAR = "it's in the top bar";
 const EVERYDAY = "it's in Settings, under Everyday";
 const SETUP = "it's in Settings, under Set up once";
+const DRUMS = "it's in Settings, under Your drums";
+const PROBLEM = "it's in Settings, under Fix a problem";
 const EXACT = "it's in Settings, under Exact numbers";
 const BY_SOUND_SOURCE = "use “Sound comes from” in Settings";
 
@@ -149,6 +151,18 @@ export const CONTROLS: readonly Control[] = [
     hint: () => "Raising and tilting work while you hold a chord sign.",
   }),
 
+  // ----- Settings: Your drums -----
+  onOff("followTempo", {
+    id: "follow_my_tempo", label: "Follow my tempo", says: ["follow my tempo", "following my tempo", "follow my drumming", "follow me", "tempo following"], opposite: ["keep the tempo steady"], section: "your drums", voice: "always", where: DRUMS,
+    help: "The app speeds up and slows down with the drummer, heard by the microphone. Only while the app sets the tempo, not while Logic plays.",
+    hint: () => "Clap, tap or play four even beats to count in. While music plays, it bends with you. Logic can't follow: while Logic plays, its tempo wins.",
+  }),
+  onOff("hitTriggers", {
+    id: "drum_triggers", label: "Hits play things", says: ["hits play things", "drum triggers", "hit triggers", "drum hits"], section: "your drums", voice: "always", where: DRUMS,
+    help: "A hit that was taught in Train, such as a rimshot, or a MIDI drum pad does something, such as going to the next section.",
+    hint: () => "Such as a rimshot for the next section. Teach your hits in Train, under Drum hits. The microphone's sound stays on this computer and isn't recorded.",
+  }),
+
   // ----- Settings: Set up once -----
   choice("instrument", INSTRUMENTS.map((i) => ({ value: i, label: INSTRUMENT_WORDS[i].label, says: INSTRUMENT_SAYS[i] })), {
     id: "instrument", label: "I play", says: ["i play", "my instrument", "instrument"], section: "set up once", voice: "always", where: SETUP,
@@ -175,7 +189,24 @@ export const CONTROLS: readonly Control[] = [
     set: (ctx, on) => ctx.setLocalSpeech(on as boolean),
   }),
 
+  // ----- Settings: Fix a problem -----
+  onOff("signZone", {
+    id: "sign_zone", label: "Signs count only above a line", says: ["signs count only above a line", "signs only above a line", "sign zone", "sign line"], section: "fix a problem", voice: "always", where: PROBLEM,
+    help: "Hands below a line in the picture are ignored, so drumming down there can't set off a sign.",
+    hint: ({ signZone }) => (signZone ? "Raise your hand above the dashed line to make a sign. Hands below it are drawn grey." : "Try this if drum strokes still set off signs."),
+  }),
+  number("zoneLine", {
+    id: "sign_zone_line", label: "Height of the line", says: ["height of the line", "line height"], section: "fix a problem", voice: "always", where: PROBLEM,
+    help: "How high a hand must be for its signs to count, from the bottom of the picture.",
+    min: 10, max: 90, step: 5, unit: "%", nudge: 10, up: ["higher"], down: ["lower"], slider: { low: "low", high: "high" },
+  }),
+
   // ----- Settings: Exact numbers -----
+  number("hitSensitivity", {
+    id: "hit_sensitivity", label: "Hit sensitivity", says: ["hit sensitivity", "drum sensitivity"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "How soft a hit may be and still count. Lower means that only loud hits count.",
+    min: 0, max: 100, step: 5, unit: "%", nudge: 10, slider: { low: "loud hits", high: "soft hits too" },
+  }),
   number("dwell", {
     id: "hold_ms", label: "Hold before a sign counts", says: ["hold before a sign counts", "hold time", "sign hold"], section: "exact numbers", voice: "always", where: EXACT,
     help: "How long a sign must be held before it counts.",

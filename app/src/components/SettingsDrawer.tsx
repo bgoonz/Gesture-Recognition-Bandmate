@@ -7,6 +7,7 @@ import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
+import { DrummerStatus } from "./DrummerStatus";
 import { Rehearsals } from "./Rehearsals";
 import { SignTest } from "./SignTest";
 import { SoundSourceSetting } from "./SoundSourceSetting";
@@ -23,6 +24,9 @@ export function SettingsDrawer() {
       </div>
       <h3>Everyday</h3>
       <Section name="everyday" />
+      <h3>Your drums</h3>
+      <Section name="your drums" />
+      <DrummerStatus />
       <h3>Set up once</h3>
       <ControlField id="instrument" />
       <ControlField id="recording_prompts" />
@@ -31,6 +35,7 @@ export function SettingsDrawer() {
       <KazooSetup />
       <h3>Fix a problem</h3>
       <FixAProblem />
+      <Section name="fix a problem" />
       <ExactNumbers />
       <Rehearsals />
       <SignTest />

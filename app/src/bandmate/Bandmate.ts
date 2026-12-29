@@ -30,6 +30,7 @@ import { HandReader } from "../core/signs/handReader";
 import { ClosestHand } from "../core/signs/hands";
 import { MotionSigns } from "../core/signs/motionSigns";
 import { HandsTestSession, type TestPlan } from "../core/replay/session";
+import type { HitTrigger } from "../core/drummer/triggers";
 import { fixSigns, shownFix, undoFix, type SignProblem } from "../core/signs/tuning";
 import { HandsFree } from "../core/signs/handsFree";
 import { firstSignPhases, phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
@@ -70,6 +71,7 @@ import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
 import { Diagnostics } from "./diagnostics";
+import { Drummer } from "./drummer";
 import { Layers } from "./layers";
 import { FootSwitches } from "./footSwitches";
 import { Loops } from "./loops";
@@ -136,6 +138,7 @@ export class Bandmate {
   readonly soundcheck = new Soundcheck(this);
   readonly footSwitches = new FootSwitches(this);
   readonly offline = new OfflineApp((offline) => this.set({ offline }));
+  readonly drummer: Drummer;
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -233,7 +236,7 @@ export class Bandmate {
 
   private readonly noteOrder = new NoteOrder(() => performance.now());
   /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
-  private readonly out: MidiSink = {
+  readonly out: MidiSink = {
     send: (bytes, at) => {
       const ts = this.noteOrder.time(bytes, at === undefined ? undefined : at + this.settings.nudge);
       this.diagnostics.send(bytes, ts);
@@ -306,6 +309,8 @@ export class Bandmate {
       onChange: () => this.renderNow(),
     });
     this.arranger = new Arranger(this);
+    this.drummer = new Drummer(this);
+    this.scheduler.addSource(() => this.drummer.tick());
     this.comeBackTimer = new BarTimer({ clock: this.clock, bars: this.bars });
     this.scheduler.addSource(() => this.comeBackTimer.tick());
     this.scheduler.addSource(() => this.arranger.tick());
@@ -378,6 +383,7 @@ export class Bandmate {
     await this.keeper.load(lib);
     await this.soundcheck.load();
     void this.offline.start();
+    await this.drummer.load();
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -416,6 +422,7 @@ export class Bandmate {
     removeEventListener("pagehide", this.onPageHide);
     this.stopWatchingCameras?.();
     this.stopListening?.();
+    this.drummer.dispose();
     clearTimeout(this.awakeTimer);
     clearTimeout(this.stopTimer);
     clearTimeout(this.voiceTextTimer);
@@ -475,6 +482,7 @@ export class Bandmate {
       this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
     }
     this.syncListening();
+    this.drummer.sync();
     await this.loadModel();
     this.setStatus("Asking for the camera…");
     if ((await this.startCamera()) && !sampleCount(this.restSign())) {
@@ -513,7 +521,7 @@ export class Bandmate {
     this.engine.setKey(s.tonic, s.mode);
     this.engine.sevenths = s.sevenths;
     this.engine.quantize = this.quantize;
-    if (!prev || prev.bpm !== s.bpm) this.internalClock.setBpm(s.bpm);
+    if (!prev || prev.bpm !== s.bpm || (prev.followTempo && !s.followTempo)) this.internalClock.setBpm(s.bpm);
     this.player.setMeter(s.meter);
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
@@ -529,7 +537,38 @@ export class Bandmate {
     else if (prev && (prev.kazoo !== s.kazoo || prev.micAsked !== s.micAsked)) this.syncListening();
     if (s.chordSigns !== "add") this.loopFromNextChord = false;
     this.set({ settings: s });
+    if (prev && (prev.bpm !== s.bpm || prev.followTempo !== s.followTempo)) this.drummer.follower.reset();
+    if (prev) this.drummer.sync(prev.hitTriggers !== s.hitTriggers || prev.followTempo !== s.followTempo);
     this.renderNow();
+  }
+
+  /** The clock went with the drummer: show and keep that tempo, without setting the clock again. */
+  tempoFollowed(exact: number) {
+    const bpm = Math.round(exact);
+    if (bpm === this.settings.bpm) return;
+    this.settings = { ...this.settings, bpm };
+    saveJson(SETTINGS_KEY, this.settings);
+    this.set({ settings: this.settings });
+  }
+
+  /** From the time stamped on a note to hearing it. What Logic adds isn't known. */
+  get soundLatencyMs(): number {
+    return this.midiOut && this.settings.mute ? 20 : this.synth.latencyMs;
+  }
+
+  /** "Start camera + sound" was pressed and the sound is on. */
+  get running(): boolean {
+    return this.started && this.synth.ready && !this.disposed;
+  }
+
+  get talkingToKazoo(): boolean {
+    return this.state.voice === "awake";
+  }
+
+  /** A taught hit or a pad was played. Like signs, it only acts in Play. */
+  runHit(trigger: HitTrigger) {
+    this.set({ fireCount: this.state.fireCount + 1 });
+    if (this.state.mode === "play" && !this.soundcheck.isOpen) this.perform(trigger.intent, trigger.name);
   }
 
   tap() {
@@ -596,10 +635,12 @@ export class Bandmate {
       this.pickOutput(false);
       this.pickClockInput();
       this.footSwitches.listen();
+      this.drummer.listenToPads();
     };
     this.pickOutput(false);
     this.pickClockInput();
     this.footSwitches.listen();
+    this.drummer.listenToPads();
   }
 
   /** Re-pick the saved output by name; if it vanished, keep the sound going in the browser. */
@@ -842,6 +883,15 @@ export class Bandmate {
         else this.showCaption(source, `No section called ${intent.name} yet`, 3000);
         break;
       }
+      case "NEXT_SECTION": {
+        const section = this.sections.next();
+        this.comingBack = null;
+        if (section) {
+          this.sections.play(section);
+          this.showCaption(source, `Next: ${section.name}`, 3000);
+        } else this.showCaption(source, "No sections saved yet. While it plays, say “Kazoo, save this as the verse”", 4000);
+        break;
+      }
       case "PROGRESSION_TOGGLE":
         if (sameProgression(intent.progression, this.progression.current)) this.progression.stopAtBar();
         else this.progression.start(intent.progression);
@@ -877,6 +927,7 @@ export class Bandmate {
         this.arranger.clear();
         this.layers.forget();
         this.loops.forget();
+        this.sections.fromTheTop();
         this.loopFromNextChord = false;
         this.player.stopAll();
         this.engine.stopAll();
@@ -2126,12 +2177,13 @@ export class Bandmate {
   }
 
   private onHands(readings: HandReading[], video: HTMLVideoElement, now: number) {
-    const { bothHands, motion } = this.settings;
-    const seen = this.reader.read(readings, video.videoWidth / video.videoHeight, now, { bothHands, motion, listen: !this.recording });
-    const { inView, hands, moved } = seen;
+    const { bothHands, motion, signZone, zoneLine } = this.settings;
+    const line = signZone && !this.recording ? zoneLine / 100 : null; // teaching works anywhere
+    const seen = this.reader.read(readings, video.videoWidth / video.videoHeight, now, { bothHands, motion, line, listen: !this.recording });
+    const { inView, hands, ignored, moved } = seen;
     // "Just playing" learns from every hand: either one may be the closest while drumming.
     const everyHand = this.recording?.sign.id === REST_ID;
-    this.draw(everyHand ? inView : hands.flatMap((h) => (h.other ? [h, h.other] : [h])));
+    this.draw(everyHand ? inView : hands.flatMap((h) => (h.other ? [h, h.other] : [h])), line, ignored);
     const mode = this.state.mode;
     const playing = mode === "play" && !this.soundcheck.isOpen;
 
@@ -2141,7 +2193,7 @@ export class Bandmate {
     }
 
     let key: string | null = null;
-    let name = hands.length ? "" : "no hand";
+    let name = hands.length ? "" : ignored.length ? "below the line" : "no hand";
     let detail = "";
     let steering: Hand | null = null;
     if (hands.length && !this.trained().length) name = "hand (no signs taught yet)";
@@ -2216,7 +2268,8 @@ export class Bandmate {
     this.setLive({ recordingProgress: progress, recordingCount: count, recordingCountdown: countdown });
   }
 
-  private draw(readings: HandReading[]) {
+  /** `line`: signs count above it. `ignored`: the hands below. */
+  private draw(readings: HandReading[], line: number | null, ignored: HandReading[]) {
     const canvas = this.canvas;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
@@ -2225,15 +2278,25 @@ export class Bandmate {
     const H = canvas.height;
     ctx.lineWidth = 4;
     ctx.lineCap = "round";
-    for (const { lm } of readings) {
-      ctx.strokeStyle = this.recording?.capturing ? "rgba(255,90,90,.9)" : "rgba(124,196,255,.85)";
+    if (line !== null) {
+      ctx.strokeStyle = "rgba(255,255,255,.6)";
+      ctx.setLineDash([14, 12]);
+      ctx.beginPath();
+      ctx.moveTo(0, (1 - line) * H);
+      ctx.lineTo(W, (1 - line) * H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const { lm } of [...ignored, ...readings]) {
+      const grey = ignored.some((h) => h.lm === lm);
+      ctx.strokeStyle = grey ? "rgba(160,160,160,.5)" : this.recording?.capturing ? "rgba(255,90,90,.9)" : "rgba(124,196,255,.85)";
       for (const [a, b] of HAND_CONNECTIONS) {
         ctx.beginPath();
         ctx.moveTo(lm[a].x * W, lm[a].y * H);
         ctx.lineTo(lm[b].x * W, lm[b].y * H);
         ctx.stroke();
       }
-      ctx.fillStyle = "#6fdc8c";
+      ctx.fillStyle = grey ? "rgba(160,160,160,.6)" : "#6fdc8c";
       for (const p of lm) {
         ctx.beginPath();
         ctx.arc(p.x * W, p.y * H, 4, 0, Math.PI * 2);

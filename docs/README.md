@@ -29,6 +29,7 @@ Put each doc in one of these folders, not directly in `docs/`, name it in lowerc
 | [Feature ideas](plans/feature-ideas.md) | Features from other gesture-music projects, with Bryan's MVP / Later / Skip decisions |
 | [Motion signs](plans/motion-signs-plan.md) | Letting a sign be a movement as well as a held shape: recognition, training, avoiding false triggers |
 | [Sign modifiers](plans/sign-modifiers-plan.md) | Signs that may move, and moves added to a sign to change what it does. Replaces the training part of the motion signs plan |
+| [Drum triggers and tempo](plans/drum-triggers-plan.md) | The playing itself as a control: taught hits and MIDI pads, the app's tempo following the drummer, and signs that count only above a line |
 | [Kazoo voice plan](plans/kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | [Kazoo roadmap](plans/kazoo-roadmap.md) | Stages for making Kazoo fully featured and easy to use, with what is built so far |
 | [Kazoo control plan](plans/kazoo-control-plan.md) | Kazoo controlling every setting and action from one list of controls: what can be said, what voice may touch, and the stages |

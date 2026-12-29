@@ -7,12 +7,15 @@ import type { GestureGate, MotionMeter } from "./gate";
 import type { ClosestHand } from "./hands";
 import type { MotionFired } from "./motion/spotter";
 import type { MotionSigns } from "./motionSigns";
+import { SignZone } from "./zone";
 
 export interface ReadOptions {
   /** A sign can take both hands. */
   bothHands: boolean;
   /** Hands faster than this (palm lengths per second) aren't held signs. */
   motion: number;
+  /** Only hands above this height count, 0 (bottom) to 1 (top). Left out or null: every hand. */
+  line?: number | null;
   /** False while recording: nothing fires. */
   listen: boolean;
 }
@@ -21,6 +24,8 @@ export interface Reading {
   /** Every hand in the picture, and the ones that count. */
   inView: Hand[];
   hands: Hand[];
+  /** The ones below the line. */
+  ignored: Hand[];
   /** The held sign shown now, and the hand that shows it. */
   best: { match: Match; hand: Hand } | null;
   /** The nearest held sign, matched or not. */
@@ -36,14 +41,19 @@ export interface Reading {
 }
 
 export class HandReader {
+  private readonly zone = new SignZone();
+  /** The sign that fired last is still being shown. */
+  private holding = false;
+
   constructor(
     private readonly o: { closestHand: ClosestHand; motion: MotionMeter; classifier: SignClassifier; moves: MotionSigns; gate: GestureGate },
   ) {}
 
   /** `aspect`: the picture's width / height. */
-  read(readings: HandReading[], aspect: number, now: number, { bothHands, motion, listen }: ReadOptions): Reading {
+  read(readings: HandReading[], aspect: number, now: number, { bothHands, motion, line = null, listen }: ReadOptions): Reading {
     const { closestHand, classifier, moves, gate } = this.o;
-    const inView = frameHands(readings, aspect);
+    const all = frameHands(readings, aspect);
+    const inView = line === null ? all : this.zone.pick(all, line, this.holding, now);
     const hands = closestHand.pick(inView, now, bothHands);
     const speeds = this.o.motion.update(hands, now);
     const matches = new Map<Hand, Match>();
@@ -56,7 +66,8 @@ export class HandReader {
     const [muted] = m.muted;
     const held = gate.update(listen ? (r.best?.match.sign?.id ?? null) : null, now);
     if (held.fired) moves.heldFired(now);
-    return { inView, hands, ...r, muted: (muted && matches.get(muted)) ?? null, held, moved: m.fired };
+    this.holding = !!r.best && r.best.match.sign!.id === gate.lastFired;
+    return { inView, hands, ignored: all.filter((h) => !inView.includes(h)), ...r, muted: (muted && matches.get(muted)) ?? null, held, moved: m.fired };
   }
 }
 

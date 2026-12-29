@@ -55,6 +55,16 @@ export interface Settings {
   micAsked: boolean;
   /** Recognize speech on this computer (browsers that can) instead of in the cloud. */
   localSpeech: boolean;
+  /** Taught hits and MIDI pads do what they were set to. */
+  hitTriggers: boolean;
+  /** The app's own tempo follows the drummer. */
+  followTempo: boolean;
+  /** How soft a hit may be and still count, in %. */
+  hitSensitivity: number;
+  /** Signs count only above a line. */
+  signZone: boolean;
+  /** Where that line is, in % of the picture from the bottom. */
+  zoneLine: number;
 }
 
 // Same storage key as the earlier test page, so saved settings carry over.
@@ -67,4 +77,5 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
   kazoo: true, micAsked: false, localSpeech: false,
+  hitTriggers: false, followTempo: false, hitSensitivity: 50, signZone: false, zoneLine: 50,
 };

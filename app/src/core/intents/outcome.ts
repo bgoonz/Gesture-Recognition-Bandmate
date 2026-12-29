@@ -43,7 +43,8 @@ export function outcomeOf(intent: Intent, c: OutcomeContext): string | null {
     case "SET_CHORD":
     case "PLAY_CHORD":
     case "PLAY_NOTES": return c.chord;
-    // Says it in a caption: how much is looping, or why nothing is.
+    // These say it in a caption: how much is looping, which section, or why nothing happens.
+    case "NEXT_SECTION":
     case "LOOP_THAT":
     case "LOOP_LESS": return null;
     case "CHORD_OFF": return "Chord off";

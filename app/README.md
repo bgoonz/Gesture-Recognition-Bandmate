@@ -9,6 +9,7 @@ npm run dev      # http://127.0.0.1:5174
 npm test         # unit tests for src/core
 npm run lint
 npm run build
+npm run check-tempo  # how well the tempo follows recorded drummers (scripts/check-tempo.ts says what to download)
 npm run e2e       # Playwright smoke test (once: npx playwright install chromium)
 npm run replay-hands -- test.json   # how well signs were caught in a recording of hands (--demo: a drawn hand)
 npm run soak      # 30 minutes of playing by itself: memory, late notes, stuck notes
@@ -20,7 +21,7 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 
 | Folder | What | Rules |
 |---|---|---|
-| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, the replay of recorded hands, the health light's rules, the rehearsal log, rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
+| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, the replay of recorded hands, the health light's rules, the rehearsal log, hearing the drummer (`drummer/`: hits, taught sounds, tempo following), rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
 | `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, OpenRouter, storage | Thin wrappers, no app logic. |
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
 | `src/bandmate/training.ts` | What surrounds a recording: beeps and spoken prompts, "now show it to me", the first run. The recorders are in `src/core/signs`; `handsFree.ts` wraps them all, so they wait for a hand. | |
@@ -39,6 +40,8 @@ All musical timing goes through one `Scheduler` (`src/core/scheduler`). Quantize
 With "Mute browser sound" on and the MIDI port open, the browser synth is suspended completely.
 
 If Logic's clock goes silent mid-song, `ClockRouter` carries on with the app's clock at the same beat and tempo, and hands back when the ticks return. The timing nudge shifts timestamps on their way out, never the beat.
+
+Listening to the drummer (`src/core/drummer`, off by default) runs in an audio worklet (`services/drumListener.worklet.ts`), which gets the microphone and the app's own sound and passes on only hits. See `docs/plans/drum-triggers-plan.md`.
 
 ## Offline and updates
 

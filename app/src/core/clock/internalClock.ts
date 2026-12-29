@@ -33,6 +33,14 @@ export class InternalClock implements Clock {
     this.startTime = this.now();
   }
 
+  /** Start over at another tempo, with beat 0 at time `at` (which may have passed). */
+  startAt(at: number, bpm: number) {
+    this.running = true;
+    this.epoch++;
+    this.bpm = bpm;
+    this.startTime = at;
+  }
+
   stop() {
     this.running = false;
     this.epoch++;

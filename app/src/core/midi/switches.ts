@@ -52,6 +52,12 @@ export function readMidi(port: string, data: ArrayLike<number>): { sw: Switch; d
   return null;
 }
 
+/** Whether this message comes from a chosen switch. */
+export function isSwitch(switches: Switches, port: string, data: ArrayLike<number>): boolean {
+  const p = readMidi(port, data);
+  return !!p && SWITCH_ROLES.some((r) => same(switches[r], p.sw));
+}
+
 /** Turns presses into "stop everything" and "talk", and learns which switch is which. */
 export class SwitchBoard {
   /** The one that takes the next press. */

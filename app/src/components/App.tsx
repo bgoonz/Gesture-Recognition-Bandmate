@@ -3,6 +3,7 @@ import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
 import { FirstRun } from "./FirstRun";
+import { DrumHits } from "./DrumHits";
 import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
@@ -74,6 +75,7 @@ export function App() {
         ) : soundcheck ? <Soundcheck /> : performing ? <PerformanceView /> : (
           <section className="side">
             <TrainPanel />
+            <DrumHits />
             <KazooPanel />
             <KazooLog />
             <MidiLog />

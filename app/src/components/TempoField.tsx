@@ -6,11 +6,14 @@ import { useAppStore } from "../state/store";
 
 const TEMPO = control("tempo") as NumberControl;
 
+const FOLLOW_LABEL = { waiting: "waiting for your beat", following: "following you", holding: "holding your tempo" } as const;
+
 /** The tempo: type a number (used on Enter or when leaving the field), or tap it. */
 export function TempoField() {
   const bandmate = useBandmate();
   const bpm = useAppStore((s) => s.settings.bpm);
   const midi = useAppStore((s) => s.midi);
+  const follow = useAppStore((s) => s.drummer.follow);
   const [draft, setDraft] = useState<string | null>(null);
 
   const commit = () => {
@@ -36,6 +39,7 @@ export function TempoField() {
       </label>
       {midi.clockLost && <span className="hint" title="Logic's clock stopped arriving. Bandmate keeps its tempo and beat until it's back.">keeping Logic's tempo</span>}
       <button title="Tap the tempo (key: T)" onClick={() => bandmate.tap()}>Tap</button>
+      {follow && <span className={`follow ${follow}`} role="status">{FOLLOW_LABEL[follow]}</span>}
     </span>
   );
 }

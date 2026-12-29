@@ -21,7 +21,8 @@
     "e2e": "playwright test --trace off",
     "check-movements": "vite-node scripts/check-movements.ts",
     "replay-hands": "vite-node scripts/replay-hands.ts",
-    "soak": "node scripts/soak.mjs"
+    "soak": "node scripts/soak.mjs",
+    "check-tempo": "vite-node scripts/check-tempo.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.5.0",

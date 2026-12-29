@@ -17,7 +17,7 @@ export const ACTION_KINDS: readonly { id: ChoiceMenu; label: string; heading: st
 
 /** Which kind an action is; null when the sign does nothing yet. */
 export function actionKind(intent: Intent): ChoiceMenu | null {
-  if (intent.type === "PLAY_SECTION") return "scene";
+  if (intent.type === "PLAY_SECTION" || intent.type === "NEXT_SECTION") return "scene";
   if (intent.type === "LOUDNESS") return "volume";
   if (intent.type === "LOOP_THAT" || intent.type === "LOOP_LESS") return "loop";
   return kindOf(intent);

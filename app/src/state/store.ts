@@ -3,6 +3,8 @@
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
 import type { Problem } from "../core/health/problems";
+import type { FollowState } from "../core/drummer/tempoFollower";
+import type { HitLibrary, HitSound } from "../core/drummer/triggers";
 import type { LogicPort } from "../core/midi/soundSource";
 import type { Meter } from "../core/music/meter";
 import { partLights, type PartLight } from "../core/music/partLights";
@@ -77,6 +79,20 @@ export interface SavedVersion {
   summary: string;
 }
 
+/** Listening to the drummer: hits that do things, and following the tempo. */
+export interface DrummerState {
+  listening: "off" | "starting" | "checking" | "on" | "error";
+  /** What the sound check or teaching found, or why it can't listen. */
+  message: string;
+  library: HitLibrary;
+  /** What is being taught: a hit's sound or pad, or what normal playing sounds like. */
+  teaching: { what: "sound" | "pad" | "playing"; id: string; sounds: HitSound[] } | null;
+  /** The hit that went off last, and how many have. */
+  heard: { id: string; count: number } | null;
+  /** Null while the tempo isn't following the drummer. */
+  follow: FollowState | null;
+}
+
 export interface AppState {
   settings: Settings;
   mode: Mode;
@@ -122,6 +138,7 @@ export interface AppState {
   signVersions: SavedVersion[];
   /** Signs recorded since they were last saved to a file. */
   notInFile: string[];
+  drummer: DrummerState;
   settingsOpen: boolean;
   /** Play shows the workshop too: sign table, buttons, song controls and logs. */
   detailsOpen: boolean;
@@ -174,6 +191,7 @@ export const useAppStore = create<AppState>()(() => ({
   removals: [],
   signVersions: [],
   notInFile: [],
+  drummer: { listening: "off", message: "", library: { triggers: [], playing: [] }, teaching: null, heard: null, follow: null },
   settingsOpen: false,
   detailsOpen: false,
   soundcheck: null,

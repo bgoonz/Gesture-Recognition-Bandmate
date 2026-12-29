@@ -71,6 +71,9 @@ export class BrowserSynth implements MidiSink {
   private voices: Record<number, Voice> = {};
   private drums!: DrumKit;
   private master!: GainNode;
+  /** The last step before the speakers. */
+  private output!: AudioNode;
+  private tap: MediaStreamAudioDestinationNode | null = null;
   private swell!: GainNode;
   private reverb!: Effect;
   private delay!: Effect;
@@ -92,11 +95,11 @@ export class BrowserSynth implements MidiSink {
 
     this.swell = volume(-4); // the Intensity macro rides this
     this.master = volume(-6);
-    this.swell
+    this.output = this.swell
       .connect(this.master)
       .connect(new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 3, attack: 0.02, release: 0.25 }))
-      .connect(new DynamicsCompressorNode(ctx, { threshold: -1, ratio: 20, attack: 0.003, release: 0.01, knee: 0 })) // a limiter
-      .connect(ctx.destination);
+      .connect(new DynamicsCompressorNode(ctx, { threshold: -1, ratio: 20, attack: 0.003, release: 0.01, knee: 0 })); // a limiter
+    this.output.connect(ctx.destination);
     this.reverb = reverb(ctx, 3, 0.32);
     this.reverb.output.connect(this.swell);
     this.delay = echo(ctx, 0.375, 0.28, 0.14);
@@ -172,6 +175,18 @@ export class BrowserSynth implements MidiSink {
   dispose() {
     this.ready = false;
     if (this.ctx && this.ctx.state !== "closed") void this.ctx.close();
+  }
+
+  /** Everything this computer plays, for telling it apart from what the microphone hears. */
+  stream(): MediaStream | null {
+    if (!this.ready) return null;
+    if (!this.tap) this.output.connect((this.tap = this.ctx.createMediaStreamDestination()));
+    return this.tap.stream;
+  }
+
+  /** From the time stamped on a note to hearing it, as far as the browser knows. */
+  get latencyMs(): number {
+    return this.ready ? (HEAD_START + (this.ctx.outputLatency || this.ctx.baseLatency)) * 1000 : 0;
   }
 
   setMuted(m: boolean) {
