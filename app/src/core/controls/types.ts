@@ -44,7 +44,7 @@ interface Base {
   help: string;
   /** Shown under it on screen. */
   hint?: (s: Readonly<Settings>) => string;
-  section: "top bar" | "everyday" | "set up once" | "exact numbers" | "sound, one by one";
+  section: "top bar" | "everyday" | "your drums" | "set up once" | "fix a problem" | "exact numbers" | "sound, one by one";
   /** The saved settings it owns. */
   keys: readonly (keyof Settings)[];
   /** By voice, typing or AI: always, only in Train, or never. */

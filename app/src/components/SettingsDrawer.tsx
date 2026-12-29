@@ -7,6 +7,7 @@ import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
+import { DrummerStatus } from "./DrummerStatus";
 import { SoundSourceSetting } from "./SoundSourceSetting";
 
 export function SettingsDrawer() {
@@ -20,12 +21,16 @@ export function SettingsDrawer() {
       </div>
       <h3>Everyday</h3>
       <Section name="everyday" />
+      <h3>Your drums</h3>
+      <Section name="your drums" />
+      <DrummerStatus />
       <h3>Set up once</h3>
       <ControlField id="instrument" />
       <SoundSourceSetting />
       <KazooSetup />
       <h3>Fix a problem</h3>
       <FixAProblem />
+      <Section name="fix a problem" />
       <ExactNumbers />
       <p className="hint">
         Bandmate is open source under the GNU AGPL, version 3 or later: <a href="https://github.com/bgoonz/Gesture-Recognition-Bandmate" target="_blank" rel="noreferrer">source code</a>. Kazoo's patterns run on <a href="https://strudel.cc" target="_blank" rel="noreferrer">Strudel</a>.

@@ -12,6 +12,8 @@ export interface LiveState {
   detail: string;
   /** What the hand can steer (HAND_KNOBS), 0..127. */
   knobs: number[];
+  /** How loud the microphone is while listening for hits, in dB. */
+  hitLevel: number;
   /** Beat in the bar, -1 before the clock runs. */
   beat: number;
   /** Progress of the current recording phase, 0..1, and its status line. */
@@ -24,6 +26,7 @@ export const useLiveStore = create<LiveState>()(() => ({
   full: false,
   detail: "",
   knobs: [64, 64, 50, 40, 0],
+  hitLevel: -100,
   beat: -1,
   recordingProgress: 0,
   recordingCount: "",

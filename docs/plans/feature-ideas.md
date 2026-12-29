@@ -38,7 +38,7 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 | A6 | **Arm / disarm gesture** (or a foot switch) so signs only count when armed | Wavr power switch, Glover button | Sticks flying past the camera won't change chords | **Skip**: too much thinking for the drummer; see "Ruling out false positives" below |
 | A7 | **Two-hand roles**: one hand picks chords, the other shapes sound | gesture.live, Wavr | Drummer can keep one hand on the kit | **Either hand, same meaning** |
 | A8 | **Face and head controls**: nod, mouth open, eyebrow raise as triggers | CamMIDI | Hands are busy; the head is free | **Skip**: adds cognitive load while playing |
-| A9 | **Stick-hit and drum-audio triggers**: use hits or a specific drum as an input | Glover drum-hit, Sensory Percussion | Lets the kit itself be a controller, e.g. a rimshot = next section | **Later** |
+| A9 | **Stick-hit and drum-audio triggers**: use hits or a specific drum as an input | Glover drum-hit, Sensory Percussion | Lets the kit itself be a controller, e.g. a rimshot = next section | **Built, off by default**, on the `drum-triggers` branch: [plan](drum-triggers-plan.md) |
 
 ### B. Music
 
@@ -92,7 +92,7 @@ Bryan's rule (Dec 21): ease of use comes first, so no arm sign or two-step comma
 | F5 | **Cooldown after a trigger** | Common debounce/hysteresis practice | After a sign fires, the same sign can't fire again until the hand leaves it. Prevents double-triggers. |
 | F6 | **Prefer a miss over a wrong chord** | Taranta et al. argue false positives cost more than misses | Set thresholds strict by default. A missed sign is just repeated; a wrong chord is heard by everyone. |
 
-**Decision (Bryan, Dec 21): F1, F2, F4 and F5 go in the first version.** F3 stays an optional setting to try if strokes still trigger chords.
+**Decision (Bryan, Dec 21): F1, F2, F4 and F5 go in the first version.** F3 stays an optional setting to try if strokes still trigger chords. It is built on the `drum-triggers` branch: "Signs count only above a line".
 
 Sources: [MediaPipe Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer), [Taranta et al. 2022, rejection thresholds for continuous gestures](https://www.cs.ucf.edu/~jjl/pubs/Taranta2022.pdf), [Gunslinger, CHI 2014](https://www.lri.fr/~anab/teaching/evaluation/papers/gunslinger.pdf), [Midas touch survey, Regensburg 2025](https://epub.uni-regensburg.de/78553/1/3743049.3743055.pdf).
 
@@ -126,5 +126,5 @@ Guiding rule: lowest possible cognitive load for the performer.
 - Built-in browser synth fallback (D4)
 - On failure: say what went wrong on screen, fade out the held chord, and keep trying to reconnect (D5)
 
-**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6), Kazoo pattern library with "from scratch" and "keep this" (B12).
+**Later:** motion gestures (A3), chord editor (B1), looper (B8), installable desktop app sharing the website's React codebase (D6), Kazoo pattern library with "from scratch" and "keep this" (B12).
 **Skipped:** default signs, arm sign, face/head controls, melody voice, scale lock, AI autopilot, setlists.

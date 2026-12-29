@@ -9,6 +9,7 @@ npm run dev      # http://127.0.0.1:5174
 npm test         # unit tests for src/core
 npm run lint
 npm run build
+npm run check-tempo  # how well the tempo follows recorded drummers (scripts/check-tempo.ts says what to download)
 npm run e2e       # Playwright smoke test (once: npx playwright install chromium)
 ```
 
@@ -18,7 +19,7 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 
 | Folder | What | Rules |
 |---|---|---|
-| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
+| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, hearing the drummer (`drummer/`: hits, taught sounds, tempo following), rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
 | `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, OpenRouter, storage | Thin wrappers, no app logic. |
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
 | `src/state/` | Zustand stores: `store.ts` is what the UI shows; `live.ts` holds per-frame values (dwell progress, knob meters, beat lights) that components read with `useLive` (refs, no re-render). | Never put per-frame data in React state. |
@@ -29,6 +30,8 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 All musical timing goes through one `Scheduler` (`src/core/scheduler`). Quantized chord and drone changes and the rhythm patterns are sent about 60 ms before they sound with Web MIDI timestamps, so they land on the bar even if the browser is busy; nothing makes sound from a bare `setTimeout`. The scheduler ticks from a Worker (`services/ticker.ts`), so it keeps running when the window is hidden behind Logic. Hand signs do pause then (the browser stops sending camera frames), and the page shows a one-line note. Panic is sent twice (now, and after the queued look-ahead has played) and also on `pagehide`. `Bandmate.dispose()` releases notes, timers, listeners, camera and audio.
 
 With "Mute browser sound" on and the MIDI port open, the browser synth is suspended completely.
+
+Listening to the drummer (`src/core/drummer`, off by default) runs in an audio worklet (`services/drumListener.worklet.ts`), which gets the microphone and the app's own sound and passes on only hits. See `docs/plans/drum-triggers-plan.md`.
 
 There is no server; if one is needed later (e.g. to hold the OpenRouter key), add it as a sibling `server/` package.
 

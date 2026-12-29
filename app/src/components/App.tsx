@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
+import { DrumHits } from "./DrumHits";
 import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
@@ -60,6 +61,7 @@ export function App() {
         </section>
         <section className="side">
           {mode === "train" ? <TrainPanel /> : <PlayPanel />}
+          {mode === "train" && <DrumHits />}
           {mode === "train" && <KazooPanel />}
           <KazooLog />
           <MidiLog />

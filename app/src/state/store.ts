@@ -2,6 +2,8 @@
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
+import type { FollowState } from "../core/drummer/tempoFollower";
+import type { HitLibrary, HitSound } from "../core/drummer/triggers";
 import type { LogicPort } from "../core/midi/soundSource";
 import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
@@ -29,6 +31,20 @@ export interface Hud {
   sign: string;
   candidate: string | null;
   fired: string | null;
+}
+
+/** Listening to the drummer: hits that do things, and following the tempo. */
+export interface DrummerState {
+  listening: "off" | "starting" | "checking" | "on" | "error";
+  /** What the sound check or teaching found, or why it can't listen. */
+  message: string;
+  library: HitLibrary;
+  /** What is being taught: a hit's sound or pad, or what normal playing sounds like. */
+  teaching: { what: "sound" | "pad" | "playing"; id: string; sounds: HitSound[] } | null;
+  /** The hit that went off last, and how many have. */
+  heard: { id: string; count: number } | null;
+  /** Null while the tempo isn't following the drummer. */
+  follow: FollowState | null;
 }
 
 export interface AppState {
@@ -64,6 +80,7 @@ export interface AppState {
   keptParts: Part[];
   /** Sections of the song that were saved. */
   sections: Section[];
+  drummer: DrummerState;
   settingsOpen: boolean;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
@@ -99,6 +116,7 @@ export const useAppStore = create<AppState>()(() => ({
   hasAiKey: false,
   keptParts: [],
   sections: [],
+  drummer: { listening: "off", message: "", library: { triggers: [], playing: [] }, teaching: null, heard: null, follow: null },
   settingsOpen: false,
   signFix: null,
   soundProblem: null,

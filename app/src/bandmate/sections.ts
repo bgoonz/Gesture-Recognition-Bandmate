@@ -13,6 +13,9 @@ const SECTIONS_KEY = "bandmate.sections.v1";
 export const goTo = ({ name }: Section) => `go to ${/ (?:\d+|one|two|three|four|five|six)$/i.test(name) ? "" : "the "}${name.toLowerCase()}`;
 
 export class Sections {
+  /** The section that was gone to last. */
+  private current: string | null = null;
+
   constructor(private readonly app: Bandmate) {}
 
   load() {
@@ -48,8 +51,20 @@ export class Sections {
     this.set(this.all().filter((s) => s.id !== id));
   }
 
+  /** The one after the section that plays, in the order they were saved; first the first one. */
+  next(): Section | null {
+    const all = this.all();
+    return all[(all.findIndex((s) => s.id === this.current) + 1) % all.length] ?? null;
+  }
+
+  /** Everything was stopped: the song starts from the top. */
+  fromTheTop() {
+    this.current = null;
+  }
+
   /** On the next bar, play this and nothing else. What is in both carries on. */
-  play({ music: next, levels, meter }: Section) {
+  play({ id, music: next, levels, meter }: Section) {
+    this.current = id;
     const { app } = this;
     const { player, engine, progression } = app;
     app.arranger.clear();

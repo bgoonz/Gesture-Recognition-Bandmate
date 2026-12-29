@@ -114,7 +114,7 @@ Logic has no real-time equivalent of Ableton's Tempo Follower, and it **can't fo
 2. **Tap the tempo in.** Logic's **Tempo Interpreter** ("human sync") follows tempo from incoming taps, from the computer keyboard or MIDI notes. A trigger on the kick or a tap sign in the app could feed it. This needs **Advanced** features turned on, and the "smoothing" setting needs testing. Experimental. **(verify)**
 3. **Smart Tempo** (Adapt mode) builds a tempo map from a recorded performance. That's useful for recording a jam, not for following live.
 
-If the drummer wants the bandmate to follow *him* closely, the fallback is the app's own clock with tap tempo (or later, beat tracking from a mic), with Logic only playing the notes the app sends. In that case, don't use Live Loops scenes, because they would run on Logic's tempo.
+If the drummer wants the bandmate to follow *him* closely, the fallback is the app's own clock with tap tempo, or "Follow my tempo", which listens to a mic ([plan](../plans/drum-triggers-plan.md)), with Logic only playing the notes the app sends. In that case, don't use Live Loops scenes, because they would run on Logic's tempo.
 
 ---
 
