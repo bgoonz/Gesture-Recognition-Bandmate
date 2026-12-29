@@ -27,14 +27,25 @@ export class BandmateMidiEngine {
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
   private sounding: HeldChord | null = null;
-  /** A chord that was asked for by hand and still waits for its beat or bar. */
-  waiting: HeldChord | null = null;
+  /** Chords asked for by hand (null: chords off) that wait for their beat or bar, oldest first. */
+  private waiting: { chord: HeldChord | null }[] = [];
   /** Told about every chord as it sounds, and when it ends (null). byHand: it wasn't played by a progression. */
   onChord: ((c: HeldChord | null, voicing: number[], at: number | undefined, byHand: boolean) => void) | null = null;
 
   /** The held chord the way it was asked for, by scale degree or by name, or null. */
   get chord(): HeldChord | null {
     return this.sounding;
+  }
+
+  /** The chord once everything that waits for its beat or bar has landed. */
+  get nextChord(): HeldChord | null {
+    const last = this.waiting.at(-1);
+    return last ? last.chord : this.sounding;
+  }
+
+  /** The last chord asked for by hand, while it waits. */
+  get waitingChord(): HeldChord | null {
+    return this.waiting.at(-1)?.chord ?? null;
   }
 
   /** Scale degree (0..6) of the held chord; null when nothing is held or it was asked for by name. */
@@ -92,6 +103,22 @@ export class BandmateMidiEngine {
     else fn();
   }
 
+  /** The same for a change of chord, which can be dropped while it waits. */
+  private chordLater(chord: HeldChord | null, fn: (at?: number) => void) {
+    const ask = { chord };
+    this.waiting.push(ask);
+    this.later((at) => {
+      if (!this.waiting.includes(ask)) return;
+      this.waiting = this.waiting.filter((w) => w !== ask);
+      fn(at);
+    });
+  }
+
+  /** Forget the chords that still wait: the one that sounds stays. */
+  dropWaitingChords() {
+    this.waiting = [];
+  }
+
   /** At a time already worked out, or quantized as usual. */
   private timed(at: number | undefined, fn: (at?: number) => void) {
     if (at !== undefined) fn(at);
@@ -130,8 +157,7 @@ export class BandmateMidiEngine {
   /** A chord however it was asked for, on the next beat or bar. */
   ask(c: HeldChord): Chord {
     const chord = this.heldChord(c);
-    this.waiting = c;
-    this.later((at) => this.soundChord(c, chord, at, true));
+    this.chordLater(c, (at) => this.soundChord(c, chord, at, true));
     return chord;
   }
 
@@ -163,14 +189,13 @@ export class BandmateMidiEngine {
     this.lastVoicing = notes.pad;
     this.currentChord = chord;
     this.sounding = asked;
-    this.waiting = null;
     (["pad", "keys", "bass"] as const).forEach((r) => this.swap(r, notes[r], this.velocity, at));
     this.onChord?.(asked, notes.pad, at, byHand);
   }
 
   /** Release pad, keys and bass; the drone keeps going. */
   chordOff() {
-    this.later((at) => this.releaseChord(at));
+    this.chordLater(null, (at) => this.releaseChord(at));
   }
 
   private releaseChord(at?: number) {
@@ -182,7 +207,6 @@ export class BandmateMidiEngine {
     const was = this.sounding;
     this.currentChord = null;
     this.sounding = null;
-    this.waiting = null;
     if (was) this.onChord?.(null, [], at, true);
   }
 
@@ -213,12 +237,14 @@ export class BandmateMidiEngine {
 
   /** Release the chord and the drone right away (the Stop sign): no DAW stop, no panic. */
   stopNow() {
+    this.dropWaitingChords();
     this.releaseChord();
     this.notesOff("drone");
   }
 
   /** The DAW's stop-all control, then release every held note. */
   stopAll() {
+    this.dropWaitingChords();
     const ch = channelOf("control");
     this.send([NOTE_ON | ch, CONTRACT.stopAllNote, 127]);
     this.send([NOTE_OFF | ch, CONTRACT.stopAllNote, 0]);

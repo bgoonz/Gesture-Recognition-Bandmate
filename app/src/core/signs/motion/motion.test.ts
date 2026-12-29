@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SignClassifier } from "../classifier";
 import { handFeature } from "../features";
+import { GestureGate, MotionMeter } from "../gate";
 import { REST_ID, type Sign } from "../types";
 import { checkMovement } from "./checks";
 import { MotionClassifier } from "./classifier";
@@ -102,6 +103,62 @@ describe("MotionSpotter", () => {
     const back: Path = (u) => ({ dx: 4 - 4 * u, dy: 0 });
     const s = seq([STILL, { ms: 400 }], [SWIPE_OUT, { ms: 430, seed: 7 }], [back, { ms: 500, seed: 8 }], [STILL, { ms: 600, seed: 9 }]);
     expect(run(s, c).map((f) => f.id)).toEqual(["swipe"]);
+  });
+});
+
+describe("a movement that ends in the shape of a held sign", () => {
+  const HALF = 0.5;
+  const shape = (id: string, open: number): Sign => ({ id, name: id, intent: { type: "CHORD_OFF" }, variants: [{ id: "h", samples: Array.from({ length: 12 }, (_, i) => handFeature(handAt(0.5, 0.5, { open: open + 0.03 * Math.sin(i * 5) }), "Right")) }] });
+  const swiping = [drumming(), shape("palm", 1), shape("half", HALF), moving("swipe", SWIPE_OUT)];
+  const opening = [drumming(), shape("palm", 1), moving("open", OPEN_UP)];
+  const at = (dx: number, open = 1): Path => () => ({ dx, dy: 0, open });
+  const FIST: Path = at(0, 0);
+
+  /** Every sign that fires, held or moving, the way the app reads a hand. */
+  function play(signs: Sign[], ...parts: [Path, MoveOptions][]) {
+    const shapes = new SignClassifier();
+    shapes.setSigns(signs);
+    const moving = new MotionClassifier();
+    moving.setSigns(signs);
+    const spotter = new MotionSpotter(moving);
+    const tracks = new HandTracks();
+    const speed = new MotionMeter();
+    const gate = new GestureGate({ dwellMs: 200 });
+    const fired: { id: string; t: number }[] = [];
+    for (const { t, hand } of seq(...parts)) {
+      const [v] = speed.update([hand], t);
+      const sign = v <= 3 ? shapes.classify(hand.feature).sign : null;
+      const now = tracks.update([hand], t);
+      const moved = spotter.update(now, t, [sign]);
+      const g = gate.update(sign && !spotter.busy(now[0].id) && !spotter.isMuted(now[0].id, sign.id) ? sign.id : null, t);
+      if (g.fired) spotter.noteFired(t);
+      for (const id of [moved?.sign.id, g.fired]) if (id) fired.push({ id, t });
+    }
+    return fired;
+  }
+  const ids = (signs: Sign[], ...parts: [Path, MoveOptions][]) => play(signs, ...parts).map((f) => f.id);
+
+  describe.each([15, 30, 60])("at %i pictures a second", (fps) => {
+    it.each([1, 2, 3, 4, 5, 6])("fires only the movement (hand %i)", (seed) => {
+      expect(ids(opening, [FIST, { ms: 500, fps, seed }], [OPEN_UP, { ms: 430, fps, seed: seed + 10 }], [at(0), { ms: 1500, fps, seed: seed + 20 }])).toEqual(["open"]);
+      expect(ids(swiping, [strokes(3, 1000), { ms: 1000, fps, seed }], [SWIPE_OUT, { ms: 430, fps, seed: seed + 10 }], [at(4), { ms: 1500, fps, seed: seed + 20 }])).toEqual(["swipe"]);
+    });
+
+    it("still fires another sign made right after it, as soon as before", () => {
+      const fired = play(swiping, [strokes(3, 1000), { ms: 1000, fps }], [SWIPE_OUT, { ms: 430, fps, seed: 5 }], [(u) => ({ dx: 4, dy: 0, open: 1 - (1 - HALF) * u }), { ms: 150, fps }], [at(4, HALF), { ms: 1000, fps }]);
+      expect(fired.map((f) => f.id)).toEqual(["swipe", "half"]);
+      expect(fired[1].t).toBeLessThan(1580 + 550);
+    });
+
+    it("still fires a sign that looks much like that shape", () => {
+      const near = [drumming(), shape("palm", 1), shape("near", 0.7), moving("swipe", SWIPE_OUT)];
+      for (const ms of [80, 150, 300]) expect(ids(near, [strokes(3, 1000), { ms: 1000, fps }], [SWIPE_OUT, { ms: 430, fps, seed: 5 }], [(u) => ({ dx: 4, dy: 0, open: 1 - 0.3 * u }), { ms, fps }], [at(4, 0.7), { ms: 1000, fps }])).toEqual(["swipe", "near"]);
+    });
+
+    it("fires that sign again once the hand has been away", () => {
+      const away: [Path, MoveOptions] = [at(4, 0), { ms: 400, fps }];
+      expect(ids(swiping, [strokes(3, 1000), { ms: 1000, fps }], [SWIPE_OUT, { ms: 430, fps, seed: 5 }], [at(4), { ms: 600, fps }], away, [at(4), { ms: 600, fps }])).toEqual(["swipe", "palm"]);
+    });
   });
 });
 

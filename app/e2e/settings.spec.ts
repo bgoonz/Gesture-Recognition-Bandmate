@@ -167,3 +167,8 @@ test("the instrument: drums at first, and no instrument skips the step with it i
   expect(await lastStep("guitar")).toBe("Now hold it with your guitar in your hands");
   expect(await lastStep("none")).toBe("Now raise and lower it");
 });
+
+test("the links at the bottom are readable, visited or not", async ({ page }) => {
+  const settings = await openSettings(page);
+  for (const name of ["source code", "Strudel"]) await expect(settings.getByRole("link", { name })).toHaveCSS("color", "rgb(124, 196, 255)");
+});

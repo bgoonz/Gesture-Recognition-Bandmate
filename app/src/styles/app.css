@@ -13,6 +13,7 @@ label { color: var(--muted); display: inline-flex; gap: 6px; align-items: center
 select, input[type=number], input[type=text], input[type=password], button, textarea { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
 input[type=number] { width: 70px; }
 input[type=range] { width: 130px; }
+a { color: var(--accent); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }

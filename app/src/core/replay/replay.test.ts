@@ -64,10 +64,10 @@ describe("a test of signs nobody has taught yet", () => {
   it("can try fewer", () => expect(checkHands(rec, { learn: 3 }).signs[0]).toMatchObject({ learnedFrom: 3, asked: 7 }));
 });
 
-it("counts a second sign on top of the one asked for", () => {
+it("counts the shape a movement ends on as part of the movement", () => {
   // The swipe ends on an open hand, which is a sign too.
   const rec = generateHands({ moves: { Swipe: SWIPE_OUT }, times: 3, playingSeconds: 0, signs: [restSign(), moving("Swipe", SWIPE_OUT), holding("Palm", 1)] });
-  expect(checkHands(rec).signs[0]).toMatchObject({ hits: 3, mistakenFor: { Palm: 3 } });
+  expect(checkHands(rec).signs[0]).toMatchObject({ hits: 3, mistakenFor: {} });
 });
 
 describe("the file", () => {

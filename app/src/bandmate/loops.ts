@@ -91,7 +91,7 @@ export class Loops {
     // A bar line closer than this has been handed out already.
     let end = this.nextBar(app.clock.position(performance.now() + LOOKAHEAD_MS + 10));
     const heard = [...this.history];
-    const { waiting } = app.engine;
+    const waiting = app.engine.waitingChord;
     if (waiting && app.quantize === "bar") {
       // The last chord was signed, but waits for its bar: that bar is part of the phrase.
       const lands = this.nextBar(app.clock.position());
