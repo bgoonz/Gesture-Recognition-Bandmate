@@ -3,7 +3,7 @@
 import type { Modifier, Sign } from "../types";
 import type { MotionClassifier, MotionScore } from "./classifier";
 import { tail } from "./classifier";
-import { activity, motionNumbers } from "./frames";
+import { activity, motionNumbers, shapeChange, type MotionFrame } from "./frames";
 import type { ModifierClassifier, ModifierScore } from "./modifierClassifier";
 import { ShownSigns } from "./shown";
 import type { Track } from "./tracks";
@@ -16,12 +16,15 @@ export type MotionFired =
 type Match = ({ kind: "sign" } & MotionScore) | ({ kind: "modifier" } & ModifierScore);
 
 interface TrackState {
-  pending: (Match & { stale: number }) | null;
+  /** `end`: the hand when it matched best, which is where the move ends. */
+  pending: (Match & { stale: number; end: MotionFrame }) | null;
   /** After firing: ignore this hand until it pauses, so the way back isn't another sign. */
   settlingSince: number | null;
   settledAt: number;
   /** The last sign this hand made by moving, which a modifier may follow. */
   moved: { sign: Sign; at: number } | null;
+  /** The hand as that sign ended, until it changes shape. */
+  endedOn: MotionFrame | null;
 }
 
 /** Frames without improvement before a match counts as finished. */
@@ -29,6 +32,11 @@ const SETTLE_FRAMES = 2;
 /** A hand counts as paused when its last STILL_MS changed less than this. */
 const STILL_ACTIVITY = 0.6;
 const STILL_MS = 200;
+/**
+ * A hand that changed less than this since a move ended still shows the shape the move ended on.
+ * Higher, and a sign much like that shape is sometimes missed when it follows the move at once.
+ */
+const SAME_SHAPE = 0.5;
 /** Give up waiting for a pause after this long. */
 const MAX_SETTLE_MS = 2000;
 /** A modifier may start this long after a sign that moves has settled. */
@@ -62,7 +70,7 @@ export class MotionSpotter {
     return !!st && (st.settlingSince !== null || st.pending !== null);
   }
 
-  /** This hand still shows a shape its last modifier started or ended on. */
+  /** This hand still shows a shape its last modifier started or ended on, or its last sign that moves ended on. */
   isMuted(track: number, signId: string) {
     return this.shown.isMuted(track, signId);
   }
@@ -78,10 +86,12 @@ export class MotionSpotter {
     let fired: MotionFired | null = null;
     tracks.forEach((track, i) => {
       let st = this.state.get(track.id);
-      if (!st) this.state.set(track.id, (st = { pending: null, settlingSince: null, settledAt: -Infinity, moved: null }));
+      if (!st) this.state.set(track.id, (st = { pending: null, settlingSince: null, settledAt: -Infinity, moved: null, endedOn: null }));
       if (st.settlingSince !== null) {
-        // The shapes a modifier passes through or ends on aren't signs of their own.
-        if (held[i] && !st.moved) this.shown.mute(track.id, held[i].id, now);
+        // The shapes a modifier passes through or ends on aren't signs of their own. Nor is the one a
+        // sign that moves ends on; but another shape right after it is the next sign, so that one counts.
+        if (st.endedOn && shapeChange(st.endedOn, latest(track)) > SAME_SHAPE) st.endedOn = null;
+        if (held[i] && (!st.moved || st.endedOn)) this.shown.mute(track.id, held[i].id, now);
         if (now - st.settlingSince <= MAX_SETTLE_MS && !isStill(track)) return;
         st.settlingSince = null;
         st.settledAt = now;
@@ -89,7 +99,7 @@ export class MotionSpotter {
       const m = this.match(track, st);
       const p = st.pending;
       // A modifier knows which sign it started from, so it wins over a sign that moves alike.
-      if (m && (!p || (m.kind === p.kind ? m.ratio < p.ratio : m.kind === "modifier"))) st.pending = { ...m, stale: 0 };
+      if (m && (!p || (m.kind === p.kind ? m.ratio < p.ratio : m.kind === "modifier"))) st.pending = { ...m, stale: 0, end: latest(track) };
       else if (p) p.stale++;
       const done = st.pending;
       if (!done || done.stale < SETTLE_FRAMES) return;
@@ -98,6 +108,7 @@ export class MotionSpotter {
       if (done.kind === "sign") {
         fired = { kind: "sign", sign: done.sign, variant: done.variant, track: track.id };
         st.moved = { sign: done.sign, at: now };
+        st.endedOn = done.end;
       } else {
         const { sign, modifier, since, start } = done;
         fired = { kind: "modifier", sign, modifier, since, start, track: track.id };
@@ -130,6 +141,8 @@ export class MotionSpotter {
     return m && { kind: "sign", ...m };
   }
 }
+
+const latest = (track: Track) => track.frames[track.frames.length - 1];
 
 function isStill(track: Track) {
   const w = tail(track.frames, STILL_MS);

@@ -99,6 +99,13 @@ export function motionNumbers(frames: MotionFrame[], hand: string, anyShape = fa
   return raw.map((v) => v.map((x, d) => (d < relative ? x - mean[d] : x) * WEIGHTS[d]));
 }
 
+/** How differently a hand is held in two frames (fingers and roll, weighted as above), wherever it is. */
+export function shapeChange(a: MotionFrame, b: MotionFrame): number {
+  if (!a.other !== !b.other) return Infinity; // one hand, then two
+  const one = (p: Omit<MotionFrame, "t" | "other">, q: typeof p) => Math.hypot(wrap(p.roll - q.roll) * WEIGHTS[2], ...p.tips.map((v, i) => (v - q.tips[i]) * WEIGHTS[4 + i]));
+  return Math.max(one(a, b), a.other && b.other ? one(a.other, b.other) : 0);
+}
+
 /** Resample to `n` points evenly spaced in time (linear interpolation). */
 export function resample(frames: MotionFrame[], values: number[][], n = POINTS): number[][] {
   if (values.length === 1) return Array.from({ length: n }, () => [...values[0]]);
