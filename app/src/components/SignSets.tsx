@@ -4,7 +4,7 @@ import { isBuiltIn, sampleCount } from "../core/signs/types";
 import type { Vocabulary } from "../core/vocab/vocabulary";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
-/** Sign sets (vocabularies), at the top of Train: a picker once there are two, and small links to add and manage them. */
+/** Sign sets, at the top of Train: a picker once there are two, and small links to add and manage them. */
 export function SignSets() {
   const bandmate = useBandmate();
   const library = useAppStore((s) => s.library);
@@ -20,7 +20,7 @@ export function SignSets() {
             Sign set
             <select value={active.id} onChange={(e) => bandmate.useVocabulary(e.target.value)}>
               {library.vocabularies.map((v) => (
-                <option key={v.id} value={v.id}>{v.name}{v.id === library.mainId ? " ★ Main" : ""}</option>
+                <option key={v.id} value={v.id}>{v.name}{v.id === library.mainId ? " (default)" : ""}</option>
               ))}
             </select>
           </label>
@@ -34,7 +34,7 @@ export function SignSets() {
       {open === "manage" && (
         <div className="vocabs">
           {library.vocabularies.map((v) => <SignSet key={v.id} set={v} isMain={v.id === library.mainId} inUse={v.id === active.id} />)}
-          <p className="hint">The app opens with the <b>★ Main</b> set. To delete that one, make another one Main first.</p>
+          <p className="hint">The app opens with the <b>default</b> set. To delete that one, make another one the default first.</p>
         </div>
       )}
     </div>
@@ -85,16 +85,16 @@ function SignSet({ set, isMain, inUse }: { set: Vocabulary; isMain: boolean; inU
         ) : (
           <b className="vname">{set.name}</b>
         )}
-        {isMain && <span className="tag main" title="The app opens with this set">★ Main</span>}
+        {isMain && <span className="tag main" title="The app opens with this set">default</span>}
         {inUse && <span className="tag">in use</span>}
       </div>
       <div className="kbd">{signs.length} sign{signs.length === 1 ? "" : "s"}{signs.length ? `, ${recorded} recorded` : ""}</div>
       <div className="vactions">
         {!inUse && <button className="small" onClick={() => bandmate.useVocabulary(set.id)}>Use</button>}
-        {!isMain && <button className="small" onClick={() => bandmate.setMainVocabulary(set.id)}>Make Main</button>}
+        {!isMain && <button className="small" onClick={() => bandmate.setMainVocabulary(set.id)}>Make default</button>}
         <button className="small" onClick={() => setDraft(set.name)}>Rename</button>
         {!isMain && (
-          <button className="small danger" onClick={() => confirm(`Delete the set "${set.name}" and all its signs?`) && bandmate.deleteVocabulary(set.id)}>Delete</button>
+          <button className="small danger" onClick={() => bandmate.deleteVocabulary(set.id)}>Delete</button>
         )}
       </div>
     </div>

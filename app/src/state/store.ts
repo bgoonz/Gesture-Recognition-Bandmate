@@ -31,6 +31,20 @@ export interface Hud {
   fired: string | null;
 }
 
+/** Something removed in Train, or signs restored: said on screen, with Undo when it can be taken back. */
+export interface Removal {
+  id: number;
+  text: string;
+  undo: boolean;
+}
+
+/** An earlier version of the signs that can be restored. */
+export interface SavedVersion {
+  id: string;
+  at: number;
+  summary: string;
+}
+
 export interface AppState {
   settings: Settings;
   mode: Mode;
@@ -64,6 +78,12 @@ export interface AppState {
   keptParts: Part[];
   /** Sections of the song that were saved. */
   sections: Section[];
+  /** What was removed by hand since the app opened, oldest first. */
+  removals: Removal[];
+  /** Newest first. */
+  signVersions: SavedVersion[];
+  /** Signs recorded since they were last saved to a file. */
+  notInFile: string[];
   settingsOpen: boolean;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
@@ -99,6 +119,9 @@ export const useAppStore = create<AppState>()(() => ({
   hasAiKey: false,
   keptParts: [],
   sections: [],
+  removals: [],
+  signVersions: [],
+  notInFile: [],
   settingsOpen: false,
   signFix: null,
   soundProblem: null,

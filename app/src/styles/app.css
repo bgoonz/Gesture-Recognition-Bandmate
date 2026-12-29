@@ -80,12 +80,32 @@ main > section { min-width: 0; }
 /* cheat sheet strip */
 .cheat { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .cheat summary { cursor: pointer; padding: 6px 12px; color: var(--muted); font-size: 13px; }
-.cheat .items { display: flex; gap: 8px; overflow-x: auto; padding: 0 10px 10px; }
-.cheat .item { flex: 0 0 auto; width: 96px; text-align: center; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; }
+.cheat .sheet { padding: 0 10px 10px; }
+.cheat .sheet .row { margin: 0; }
+.cheat h3 { margin: 6px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.cheat .items { display: flex; flex-wrap: wrap; gap: 8px; }
+.cheat .item { min-width: 104px; text-align: center; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .cheat .item.hot { border-color: var(--good); }
-.cheat .item canvas { width: 64px; height: 64px; display: block; margin: 0 auto 2px; }
-.cheat .item b { display: block; font-size: 12px; }
-.cheat .item span { color: var(--muted); }
+.cheat .ways { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 64px; }
+.cheat .ways i, .cheat .moves { color: var(--muted); }
+.cheat .item canvas { width: 64px; height: 64px; display: block; }
+.cheat .item b { display: block; font-size: 13px; }
+.cheat .item span { display: block; }
+
+/* On paper: only the cheat sheet, black on white and large enough to read from the kit */
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; color: #000; }
+  header, .side, .stage, .status, .hidden-note, #settings, .cheat button { display: none !important; }
+  main { display: block; padding: 0; }
+  .cheat { background: none; border: 0; margin: 0; }
+  .cheat summary { padding: 0; font-size: 20pt; color: #000; list-style: none; }
+  .cheat h3 { font-size: 16pt; color: #000; margin: 14pt 0 6pt; break-after: avoid; }
+  .cheat .item, .cheat .item.hot { min-width: 48mm; font-size: 18pt; background: none; border: 1.5pt solid #000; padding: 3mm; break-inside: avoid; }
+  .cheat .item b { font-size: 22pt; }
+  .cheat .item .hint, .cheat .ways i, .cheat .moves { font-size: 12pt; color: #000; }
+  .cheat .item canvas { width: 34mm; height: 34mm; filter: brightness(0); }
+}
 
 table { width: 100%; border-collapse: collapse; }
 td, th { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
@@ -119,7 +139,6 @@ tr.rest td { color: var(--muted); }
 .editor input[type=text] { flex: 1; min-width: 120px; }
 .modifiers { display: grid; gap: 6px; }
 .modifiers h3 { margin: 4px 0 0; font-size: 14px; }
-.modifiers .action-menus { flex-basis: 100%; }
 .variants { display: grid; gap: 6px; }
 .variant { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .variant .vname { font-weight: 600; min-width: 92px; }
@@ -169,8 +188,6 @@ button.link { background: none; border: 0; padding: 2px 4px; color: var(--accent
 .sign-sets .row { justify-content: flex-start; }
 .card h2.kept { margin: 14px 0 4px; }
 button.icon { padding: 2px 6px; }
-td.actions { white-space: nowrap; text-align: right; }
-td.actions button + button { margin-left: 4px; }
 button.danger { border-color: #6a2a2a; }
 button.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
 .vocabs { display: grid; gap: 6px; margin-bottom: 8px; }
@@ -240,15 +257,17 @@ button.kazoo.error .dot { background: var(--bad); }
 
 /* Right away / next bar switch in the top bar */
 button.timing.instant { border-color: var(--warn); color: var(--warn); }
-/* What a sign plays: a grid of menus, one in use at a time */
-.action-menus { margin: 6px 0; }
-.action-menus .plays { display: block; margin-bottom: 4px; }
-.action-menus .hint { margin-left: 6px; font-weight: 400; }
-.menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 8px; }
-.menu-grid label { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 2px; font-size: 12px; color: var(--muted); }
-.menu-grid select { width: 100%; color: var(--muted); }
-.menu-grid label.chosen, .chord-pair.chosen label { color: var(--accent); }
-.chord-pair { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 6px; }
+/* What a sign plays: the kind first, then only that kind's choices */
+.action-picker { display: grid; gap: 6px; }
+.step-label { color: var(--muted); font-size: 13px; }
+.step-label b { display: inline-block; width: 18px; border-radius: 50%; background: var(--line); color: var(--text); text-align: center; font-size: 12px; line-height: 18px; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { min-height: 32px; }
+.choices button[aria-pressed=true] { background: var(--accent); color: #0b1320; border-color: var(--accent); font-weight: 600; }
+.chord-pair label { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 2px; font-size: 12px; color: var(--muted); }
+.chord-pair select { width: 100%; color: var(--muted); }
+.chord-pair.chosen label { color: var(--accent); }
+.chord-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 6px; }
 .chord-pair .diatonic-box { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text); margin-bottom: 2px; }
 .chord-pair .diatonic-box .hint { font-size: 11px; }
 .chord-pair.diatonic { grid-template-columns: 1fr; }
@@ -256,4 +275,18 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(2) select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
-.menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
+
+/* Parts of Train that stay folded until wanted */
+.more-ways > summary, .suggested > summary, .sign-files > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
+.suggested h3, .sign-files h3 { font-size: 13px; margin: 10px 0 4px; }
+.suggested p, .sign-files p { margin: 4px 0; }
+.editor .spacer { flex: 1; }
+.suggestion { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.suggestion canvas { width: 56px; height: 56px; }
+.suggestion .does { color: var(--accent); margin-left: 4px; }
+.sign-files { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+.versions { list-style: none; margin: 6px 0; padding: 0; }
+.versions li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.apart { margin-top: 20px; }
+.reminder { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--warn); border-radius: 8px; }
+.undo-bar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 12px; max-width: 92vw; padding: 10px 14px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }

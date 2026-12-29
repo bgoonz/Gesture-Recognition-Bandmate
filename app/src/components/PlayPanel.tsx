@@ -33,6 +33,7 @@ export function PlayPanel() {
       case "PROGRESSION_TOGGLE": return "ch1+2+3 loop, next bar";
       case "PLAY_ONLY": return "one rhythm, next bar";
       case "STOP_FOR": return "stops, then back by itself";
+      case "LOUDNESS": return "ch16 CC 20 (Intensity)";
       case "RHYTHM_STOP": return "stops ch5/6/10 next bar";
       default: return "";
     }

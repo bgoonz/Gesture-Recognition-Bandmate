@@ -39,6 +39,8 @@ export type Intent =
   /** This rhythm or part and no other. */
   | { type: "PLAY_ONLY"; what: RhythmIntent }
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
+  /** Everything louder or quieter by one step, as "louder" does by voice. */
+  | { type: "LOUDNESS"; by: number }
   | { type: "NONE" };
 
 export const PATTERN_LABELS: Record<PatternId, string> = { shaker: "Shaker", congas: "Congas", bassGroove: "Bass groove", arp: "Arpeggio" };
@@ -59,12 +61,15 @@ export interface ChoiceGroup {
   choices: IntentChoice[];
 }
 
+/** One step louder or quieter, on the Intensity knob (0 to 127). */
+export const LOUDNESS_STEP = 25;
+
 const minorName = (pc: number) => `${TONICS[pc]}m`;
 
 /**
- * What a sign can play, in the three menus of the Train tab. Chords: by name, major and minor
- * (the same whatever the key), plus "in the key" chords that follow the key setting.
- * Tones: a drone on one note. Other: everything else.
+ * What a sign can play, by kind: the editor asks for the kind first, then for one of its choices.
+ * Chords: by name, major and minor (the same whatever the key), plus "in the key" chords that
+ * follow the key setting. Tones: a drone on one note.
  */
 export const CHOICE_MENUS = {
   chord: [
@@ -92,6 +97,15 @@ export const CHOICE_MENUS = {
     },
   ],
   scene: [{ label: "Song sections (Logic scenes)", choices: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `Scene ${n}`, intent: { type: "SET_SCENE", scene: n } as Intent })) }],
+  volume: [
+    {
+      label: "The whole band, one step each time",
+      choices: [
+        { label: "Quieter", intent: { type: "LOUDNESS", by: -LOUDNESS_STEP } as Intent },
+        { label: "Louder", intent: { type: "LOUDNESS", by: LOUDNESS_STEP } as Intent },
+      ],
+    },
+  ],
 } satisfies Record<string, ChoiceGroup[]>;
 
 export type ChoiceMenu = keyof typeof CHOICE_MENUS;
@@ -146,7 +160,7 @@ export function describeIntent(intent: Intent | undefined): string {
     case "PAUSE":
       return "pause / carry on";
     case "SET_SCENE":
-      return `scene ${intent.scene} (DAW)`;
+      return `scene ${intent.scene} (Logic)`;
     case "RHYTHM_TOGGLE":
       return `rhythm on/off: ${PATTERN_LABELS[intent.pattern].toLowerCase()}`;
     case "PART_TOGGLE":
@@ -157,6 +171,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return `section: ${intent.name}`;
     case "PROGRESSION_TOGGLE":
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
+    case "LOUDNESS":
+      return intent.by < 0 ? "quieter" : "louder";
     case "RHYTHM_STOP":
       return "stop rhythms";
     case "STOP_FOR":

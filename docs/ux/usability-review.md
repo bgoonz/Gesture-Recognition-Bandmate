@@ -109,7 +109,7 @@ This drops "next beat" as a timing choice, unless someone uses it.
 2. **Build the performance view.** The biggest gain for someone playing.
 3. **Simplify Settings and the words**, on screen and in Kazoo together, so they match from then on.
 4. **Give Kazoo built-in wording for the seven settings** that need the AI today, using the new names.
-5. **Two-step sign editor.**
+5. **Two-step sign editor.** Built on the `sign-editor` branch (Dec 29), as proposed under "Training shows everything at once". Two additions: a seventh kind, Volume (one step louder or quieter), because the palm-down cue needs something to do; and sections saved with Kazoo are listed under Scene.
 
 Before step 2, a short session at the kit would settle how large the text must be and whether the drummer looks at the screen at all. A test for that is at the end of [ux-research.md](ux-research.md).
 

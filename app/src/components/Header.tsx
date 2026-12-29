@@ -31,7 +31,7 @@ export function Header() {
         <button className={mode === "play" ? "on" : ""} onClick={() => bandmate.setMode("play")}>② Play</button>
       </div>
       <button className="primary" disabled={phase !== "idle"} onClick={() => void bandmate.start()}>
-        {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Running"}
+        {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Camera on"}
       </button>
       <label>
         {control("key").label}

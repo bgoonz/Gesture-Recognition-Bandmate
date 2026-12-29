@@ -37,20 +37,20 @@ test("loads, switches modes, and manages sign sets in Train", async ({ page }) =
   await sets.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card("Jazz set")).toBeVisible();
 
-  // Mark Main
-  await card("Jazz set").getByRole("button", { name: "Make Main" }).click();
-  await expect(card("Jazz set")).toContainText("★ Main");
-  await expect(card("Main")).not.toContainText("★ Main");
+  // Make it the default
+  await card("Jazz set").getByRole("button", { name: "Make default" }).click();
+  await expect(card("Jazz set").locator(".tag.main")).toHaveText("default");
+  await expect(card("Main").locator(".tag.main")).toHaveCount(0);
 
-  // Delete (the Main one can't be deleted, so hand Main back first)
-  await card("Main").getByRole("button", { name: "Make Main" }).click();
-  page.once("dialog", (d) => void d.dismiss());
-  await card("Jazz set").getByRole("button", { name: "Delete" }).click();
-  await expect(card("Jazz set")).toBeVisible(); // asked first
-  page.once("dialog", (d) => void d.accept());
+  // Delete (the default one can't be deleted, so hand that back first)
+  await card("Main").getByRole("button", { name: "Make default" }).click();
   await card("Jazz set").getByRole("button", { name: "Delete" }).click();
   await expect(card("Jazz set")).toHaveCount(0);
-  await expect(card("Main")).toContainText("★ Main");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card("Jazz set")).toBeVisible();
+  await card("Jazz set").getByRole("button", { name: "Delete" }).click();
+  await expect(card("Jazz set")).toHaveCount(0);
+  await expect(card("Main").locator(".tag.main")).toHaveText("default");
   await expect(card("Main").getByRole("button", { name: "Delete" })).toHaveCount(0);
   await expect(picker).toHaveCount(0);
 
@@ -64,7 +64,7 @@ test("starts camera and sound with the fake webcam and runs without errors", asy
 
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   await expect(page.locator(".hidden-note")).toHaveCount(0);
 
   // A key press plays a chord through the scheduler and shows up in the MIDI log.
@@ -78,7 +78,7 @@ test("starts camera and sound with the fake webcam and runs without errors", asy
 test("keeps a beat going when the camera goes away, but lets go of a held chord", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   const playing = page.locator(".sub").first();
   await page.getByRole("button", { name: "Congas" }).click();
   await page.keyboard.press("1");
