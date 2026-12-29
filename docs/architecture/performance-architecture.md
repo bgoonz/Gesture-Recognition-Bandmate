@@ -86,6 +86,11 @@ than on a real laptop. Treat these as causes and proportions, not as the laptop'
   the fallback. MediaPipe 1.5.0 works in a module worker with `FilesetResolver.forVisionTasks(path, true)`;
   without `true` it fails with "ModuleFactory not set".
 
+- **Recorded instruments cost less than the synth** (Dec 29, 2026). Thirty seconds of drums, percussion, bass
+  line, chord bass and riff took about 1.75 s to render with the recordings and 3.1 s with the synth, in the
+  same test browser. Playing a recording is one source and one volume; a synth note is up to two oscillators and
+  two filters. The cost is memory: about 55 MB once decoded. Not yet measured on the laptop.
+
 ### On Bryan's laptop (Intel UHD 620)
 
 20-second runs with drums and a chord loop. "Played" is how far the audio clock got; below about

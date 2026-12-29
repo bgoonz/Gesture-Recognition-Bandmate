@@ -3,9 +3,11 @@
 //   ch 1 pad, 2 keys, 3 bass, 4 drone, 5 rhythm bass, 6 riff/arp, 10 percussion,
 //   16 control (scenes, stop all, macro CCs 20-23: intensity, brightness, space, movement)
 import type { MidiSink } from "../core/midi/contract";
-import { DrumKit, KICK } from "./drumKit";
+import { loadBand, type Band } from "./bandSounds";
+import { DrumKit, KICK, recordSynthDrums, type DrumSounds } from "./drumKit";
 import { chorus, echo, glide, reverb, type Effect } from "./effects";
-import { gainOf, Instrument, SampledInstrument, type Playable, type Timbre } from "./instrument";
+import { gainOf, Instrument, SampledInstrument, Together, type Playable, type Timbre } from "./instrument";
+import { loadRecording } from "./recordings";
 
 // Fetched into public/ by scripts/fetch-assets.mjs, so the piano works with no internet.
 const SALAMANDER = `${import.meta.env.BASE_URL}samples/salamander/`;
@@ -35,6 +37,8 @@ const BASS: Timbre = {
   filter: { base: 120, octaves: 1.7, q: 1, envelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.6 } },
   envelope: { attack: 0.02, decay: 0.3, sustain: 0.9, release: 0.6 },
 };
+/** Under the recorded bass, whose notes die away: swells in as they do, for as long as the chord is held. */
+const BASS_SWELL: Timbre = { ...BASS, envelope: { ...BASS.envelope, attack: 1.5 } };
 /** A slow, breathing texture. */
 const DRONE: Timbre = {
   volume: -26,
@@ -58,15 +62,27 @@ const RIFF: Timbre = {
 };
 const CLICK: Timbre = { volume: -18, wave: "sine", envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 } };
 
+/** Decibels at which the recordings are as loud as the synth sounds they replace. */
+const RECORDED_VOLUME = { bass: 0, rhythmBass: -4, riff: -25 };
+
 interface Voice {
   instrument: Playable;
-  held: Set<number>;
+  /** Notes sounding, with what plays them: the instrument may be swapped before they end. */
+  held: Map<number, Playable>;
 }
+/** The voices with a recorded version, by MIDI channel. */
+const BASS_CHANNEL = 2;
+const RHYTHM_BASS_CHANNEL = 4;
+const RIFF_CHANNEL = 5;
 
 export class BrowserSynth implements MidiSink {
   ready = false;
   keysKind = "";
   private suspended = false;
+  private recorded = false;
+  private synthBand!: { drums: DrumSounds; bass: Playable; rhythmBass: Playable; riff: Playable };
+  private recordedBand: typeof this.synthBand | null = null;
+  private loadingBand = false;
   private ctx!: AudioContext;
   private voices: Record<number, Voice> = {};
   private drums!: DrumKit;
@@ -127,32 +143,25 @@ export class BrowserSynth implements MidiSink {
     const percussion = volume(-8);
     percussion.connect(this.swell);
     percussion.connect(this.reverb.input);
-    this.drums = new DrumKit(ctx, (note) => (note === KICK ? this.swell : percussion));
-    await this.drums.load();
+    this.drums = new DrumKit(ctx, await recordSynthDrums(ctx.sampleRate), (note) => (note === KICK ? this.swell : percussion));
 
     // By MIDI channel; the basses stay dry.
-    const voice = (timbre: Timbre, out: AudioNode): Voice => ({ instrument: new Instrument(ctx, timbre, out), held: new Set() });
+    const voice = (timbre: Timbre, out: AudioNode): Voice => ({ instrument: new Instrument(ctx, timbre, out), held: new Map() });
     this.voices = { 0: voice(PAD, this.padFilter), 1: voice(KEYS, this.keysTone), 2: voice(BASS, this.swell), 3: voice(DRONE, droneFilter), 4: voice(RHYTHM_BASS, this.swell), 5: voice(RIFF, this.keysTone) };
     this.click = new Instrument(ctx, CLICK, this.master);
-    void this.loadPiano();
+    const instrument = (channel: number) => this.voices[channel].instrument;
+    this.synthBand = { drums: this.drums.sounds, bass: instrument(BASS_CHANNEL), rhythmBass: instrument(RHYTHM_BASS_CHANNEL), riff: instrument(RIFF_CHANNEL) };
 
     this.ready = true;
+    void this.loadPiano().then(() => this.syncBand());
     if (this.suspended) await this.setSuspended(true);
   }
 
   /** Swap the electric piano for the recorded grand piano, if the recordings are there. */
   private async loadPiano() {
     try {
-      const recordings = await Promise.all(
-        PIANO_NOTES.map(async (note) => {
-          const file = await fetch(SALAMANDER + pianoFile(note));
-          if (!file.ok) throw new Error(`${file.status} for ${file.url}`);
-          return [note, await this.ctx.decodeAudioData(await file.arrayBuffer())] as const;
-        }),
-      );
-      const keys = this.voices[1];
-      this.release(keys, this.now);
-      keys.instrument = new SampledInstrument(this.ctx, new Map(recordings), 1.2, this.keysTone);
+      const notes = new Map(await Promise.all(PIANO_NOTES.map(async (note) => [note, await loadRecording(this.ctx, SALAMANDER + pianoFile(note))] as const)));
+      this.voices[1].instrument = new SampledInstrument(this.ctx, [{ velocity: 1, level: 1, takes: [notes] }], 1.2, this.keysTone);
       this.keysKind = "piano";
       this.onEvent("Piano samples loaded.");
     } catch (e) {
@@ -162,12 +171,50 @@ export class BrowserSynth implements MidiSink {
     }
   }
 
+  /** Play drums, bass and riffs from recordings of real instruments, or from the synth. Notes sounding finish as they began. */
+  setRecorded(on: boolean) {
+    if (on === this.recorded) return;
+    this.recorded = on;
+    if (this.ready) void this.syncBand();
+  }
+
+  /** Until the recordings have loaded, and if they can't be, the synth plays. */
+  private async syncBand() {
+    if (this.recorded && !this.recordedBand && !this.loadingBand) {
+      this.loadingBand = true;
+      try {
+        this.recordedBand = this.voicesOf(await loadBand(this.ctx));
+        this.onEvent("Recorded drums, bass and electric piano loaded.");
+      } catch (e) {
+        if (!this.ready) return; // the app was closed meanwhile
+        console.warn("No recorded instruments", e);
+        this.onEvent("The recorded instruments couldn't be loaded, so the synth plays instead.");
+      } finally {
+        this.loadingBand = false;
+      }
+    }
+    const band = (this.recorded && this.recordedBand) || this.synthBand;
+    this.drums.sounds = band.drums;
+    this.voices[BASS_CHANNEL].instrument = band.bass;
+    this.voices[RHYTHM_BASS_CHANNEL].instrument = band.rhythmBass;
+    this.voices[RIFF_CHANNEL].instrument = band.riff;
+  }
+
+  private voicesOf(band: Band): typeof this.synthBand {
+    return {
+      drums: band.drums,
+      bass: new Together([band.bass(RECORDED_VOLUME.bass, this.swell), new Instrument(this.ctx, BASS_SWELL, this.swell)]),
+      rhythmBass: band.bass(RECORDED_VOLUME.rhythmBass, this.swell),
+      riff: band.electricPiano(RECORDED_VOLUME.riff, this.keysTone),
+    };
+  }
+
   private get now() {
     return this.ctx.currentTime + HEAD_START;
   }
 
   private release(v: Voice, time: number) {
-    v.held.forEach((n) => v.instrument.stop(n, time));
+    v.held.forEach((instrument, n) => instrument.stop(n, time));
     v.held.clear();
   }
 
@@ -238,11 +285,12 @@ export class BrowserSynth implements MidiSink {
     const v = this.voices[ch];
     if (!v) return;
     if (type === 0x90 && d2 > 0) {
-      if (v.held.has(d1)) v.instrument.stop(d1, t);
+      v.held.get(d1)?.stop(d1, t);
       v.instrument.start(d1, t, d2 / 127);
-      v.held.add(d1);
+      v.held.set(d1, v.instrument);
     } else if (type === 0x80 || type === 0x90) {
-      if (v.held.delete(d1)) v.instrument.stop(d1, t);
+      v.held.get(d1)?.stop(d1, t);
+      v.held.delete(d1);
     } else if (type === 0xb0 && (d1 === 123 || d1 === 120)) {
       this.release(v, t);
     }

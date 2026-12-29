@@ -1,8 +1,9 @@
-// The drum and percussion sounds of the browser synth (General MIDI note numbers). Each one is
+// The drum and percussion sounds of the browser synth (General MIDI note numbers). Each synth sound is
 // made with Tone.js once, when the sound starts, and kept as a short recording. Playing a
 // recording costs next to nothing; keeping a synthesizer running for every cymbal used about a
 // sixth of a processor core even in silence, which is enough to make the music crackle.
 import * as Tone from "tone";
+import { layerFor, type Layer, type Recording } from "./recordings";
 
 interface Sound {
   seconds: number;
@@ -67,35 +68,54 @@ const SOUNDS: Record<number, Sound> = {
   82: shaker,
 };
 
-export class DrumKit {
-  private readonly takes = new Map<number, AudioBuffer[]>();
-  private hits = 0;
+/** What to play, by General MIDI note. */
+export type DrumSounds = ReadonlyMap<number, readonly Layer<Recording>[]>;
 
-  constructor(private readonly ctx: AudioContext, private readonly outputFor: (note: number) => AudioNode) {}
-
-  /** Record every sound. */
-  async load() {
-    const done = new Map<Sound, AudioBuffer[]>();
-    for (const [note, sound] of Object.entries(SOUNDS)) {
-      let takes = done.get(sound);
-      if (!takes) {
-        takes = [];
-        for (let k = 0; k < (sound.noisy ? TAKES : 1); k++) takes.push((await Tone.Offline(() => sound.hit(Tone.getDestination()), sound.seconds, 1, this.ctx.sampleRate)).get()!);
-        done.set(sound, takes);
+/** Record every synth sound. */
+export async function recordSynthDrums(sampleRate: number): Promise<DrumSounds> {
+  const sounds = new Map<number, readonly Layer<Recording>[]>();
+  const done = new Map<Sound, readonly Layer<Recording>[]>();
+  for (const [note, sound] of Object.entries(SOUNDS)) {
+    let layers = done.get(sound);
+    if (!layers) {
+      const takes: Recording[] = [];
+      for (let k = 0; k < (sound.noisy ? TAKES : 1); k++) {
+        const recorded = await Tone.Offline(() => sound.hit(Tone.getDestination()), sound.seconds, 1, sampleRate);
+        takes.push({ buffer: recorded.get()!, start: 0 });
       }
-      this.takes.set(Number(note), takes);
+      layers = [{ velocity: 1, level: 1, takes }];
+      done.set(sound, layers);
     }
-    // Tone.js opens a sound output of its own as soon as it loads. Only the recordings needed it.
-    if (!Tone.getContext().disposed) Tone.getContext().dispose();
+    sounds.set(Number(note), layers);
   }
+  // Tone.js opens a sound output of its own as soon as it loads. Only the recordings needed it.
+  if (!Tone.getContext().disposed) Tone.getContext().dispose();
+  return sounds;
+}
+
+const CLOSED_HAT = 42;
+const OPEN_HAT = 46;
+
+export class DrumKit {
+  private hits = 0;
+  private openHat: GainNode | null = null;
+
+  /** `sounds` can be swapped while it plays: hits already sounding finish. */
+  constructor(private readonly ctx: BaseAudioContext, public sounds: DrumSounds, private readonly outputFor: (note: number) => AudioNode) {}
 
   play(note: number, time: number, velocity: number) {
-    const takes = this.takes.get(note);
-    if (!takes) return;
-    const source = new AudioBufferSourceNode(this.ctx, { buffer: takes[this.hits++ % takes.length] });
-    const amp = new GainNode(this.ctx, { gain: velocity });
+    const layers = this.sounds.get(note);
+    if (!layers) return;
+    const { layer, gain } = layerFor(layers, velocity);
+    const { buffer, start } = layer.takes[this.hits++ % layer.takes.length];
+    const source = new AudioBufferSourceNode(this.ctx, { buffer });
+    const amp = new GainNode(this.ctx, { gain });
     source.connect(amp).connect(this.outputFor(note));
     source.onended = () => amp.disconnect();
-    source.start(time);
+    source.start(time, start);
+    if (note === CLOSED_HAT || note === OPEN_HAT) {
+      this.openHat?.gain.setTargetAtTime(0, time, 0.02); // the cymbals close
+      this.openHat = note === OPEN_HAT ? amp : null;
+    }
   }
 }

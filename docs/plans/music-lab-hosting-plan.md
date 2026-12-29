@@ -94,6 +94,21 @@ A Cloudflare dashboard change for you, plus one small code change in each repo.
 
 ### Stage 2: share one thing without joining (when Bandmate needs it)
 
+**Built on the `recorded-sounds` branch, Dec 29, 2026.** What was chosen:
+
+| Part | Recording | From Music Lab? |
+| --- | --- | --- |
+| Drum kit | MuldjordKit, three loudnesses (CC BY 4.0) | Yes |
+| Bass, for bass lines and under chords | Fashionbass, two loudnesses and two takes (CC0) | Yes |
+| Riffs | 1977 Rhodes electric piano, two loudnesses (CC BY 4.0) | Yes |
+| Congas, shaker, claps, tambourine, cowbell, cabasa | Versilian Community Sample Library (CC0) | No: Music Lab has no congas, and its others come from a small General MIDI sound font |
+| Chords | The recorded grand piano Bandmate already had | No change |
+
+- **To compare:** Settings, "Recorded instruments". It switches while music plays, and "Kazoo, recorded instruments off" does the same.
+- **Not copied:** Music Lab's recorded grooves and strumming, which are playing styles rather than sounds.
+- **Pad and drone stay synth sounds.** Bass notes under a held chord start as a recording, then a soft synth note swells in, because a real bass string dies away after about three seconds.
+- The files are 3 MB in all, with their licences in `app/public/sounds/band/LICENSES.md`.
+
 Start with the recorded band sounds. Copy the chosen files into Bandmate with their licence notes. Bandmate must keep its own copy so it works offline at a gig. If the same code then needs fixing in both places more than once or twice, that is the sign to consider Stage 3.
 
 ### Stage 3: join the repos (only if a trigger is met)

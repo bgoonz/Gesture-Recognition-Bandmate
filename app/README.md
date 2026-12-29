@@ -15,7 +15,7 @@ npm run replay-hands -- test.json   # how well signs were caught in a recording 
 npm run soak      # 30 minutes of playing by itself: memory, late notes, stuck notes
 ```
 
-Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound).
+Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound). The recorded drums, bass and electric piano are in the repo, in `public/sounds/band/`, with their licences in `LICENSES.md` there.
 
 ## Layout
 
@@ -32,6 +32,9 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 ## When something goes wrong
 
 The light in the corner of the video is green, amber or red. H opens the numbers behind it, with "Save diagnostics". Settings has the log of each rehearsal, and "Test my signs". All of it stays in the browser until it is saved to a file.
+## Sound on this computer
+
+`services/browserSynth.ts` plays the notes when Logic doesn't. "Recorded instruments" in Settings (on by default) swaps the synth's drums, bass and riffs for the recordings that `services/bandSounds.ts` lists. They load after the app has started, and the synth plays until then or if they can't be loaded. To add a recording, put the file in `public/sounds/band/`, list it in `bandSounds.ts` and credit it in `LICENSES.md`.
 
 ## Timing
 

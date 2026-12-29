@@ -19,6 +19,8 @@ describe("sentences", () => {
     ["swing it", "change_setting swing 60"],
     ["add a bit of swing", "change_setting swing 30"],
     ["no swing", "change_setting swing 0"],
+    ["recorded instruments off", "change_setting recorded_instruments false"],
+    ["real instruments on", "change_setting recorded_instruments true"],
     // several commands
     ["bring in the congas and the shaker", "rhythm congas true; rhythm shaker true"],
     ["bring in the congas and go to the four chord", "rhythm congas true; set_chord 4"],
