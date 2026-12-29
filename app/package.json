@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test --trace off",
-    "check-movements": "vite-node scripts/check-movements.ts"
+    "check-movements": "vite-node scripts/check-movements.ts",
+    "compare-models": "vite-node scripts/compare-models/run.ts --"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.5.0",
