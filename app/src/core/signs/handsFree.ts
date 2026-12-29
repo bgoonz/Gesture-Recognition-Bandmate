@@ -23,28 +23,28 @@ export class HandsFree {
   private paused = false;
   private view: Omit<RecordingView, "waiting"> | null = null;
 
-  constructor(private readonly inner: Recorder, now: number) {
+  constructor(readonly recorder: Recorder, now: number) {
     this.last = now;
   }
 
   get sign() {
-    return this.inner.sign;
+    return this.recorder.sign;
   }
   get done() {
-    return this.inner.done;
+    return this.recorder.done;
   }
   /** Taking samples right now. */
   get capturing() {
-    return this.inner.capturing && !this.paused;
+    return this.recorder.capturing && !this.paused;
   }
 
   next(now: number) {
-    this.inner.next(now - this.stopped);
+    this.recorder.next(now - this.stopped);
     this.steadied = false;
   }
 
   result() {
-    return this.inner.result();
+    return this.recorder.result();
   }
 
   tick(now: number, hands: Hand[]): RecordingView {
@@ -52,21 +52,21 @@ export class HandsFree {
     this.last = now;
     if (hands.length) this.seenAt = now;
     this.follow(hands[0], now);
-    if (this.inner.capturing) this.steadied = false; // for the step after this one
+    if (this.recorder.capturing) this.steadied = false; // for the step after this one
 
     const waiting = this.waitingFor(now);
     if (waiting || passed > GAP_MS) this.stopped += passed;
-    if (waiting === "paused" && !this.paused) this.inner.interrupted?.();
+    if (waiting === "paused" && !this.paused) this.recorder.interrupted?.();
     this.paused = waiting === "paused";
     // Before a step starts, the recorder still says which step it is; its countdown stands still.
-    if (waiting !== "paused" || !this.view) this.view = this.inner.tick(now - this.stopped, hands);
+    if (waiting !== "paused" || !this.view) this.view = this.recorder.tick(now - this.stopped, hands);
     return waiting ? { ...this.view, capturing: false, countdown: 0, count: WAITING_TEXT[waiting], waiting } : { ...this.view, waiting: null };
   }
 
   private waitingFor(now: number): Waiting | null {
-    const { start, pauseAfter } = this.inner.needs;
+    const { start, pauseAfter } = this.recorder.needs;
     const unseen = now - this.seenAt;
-    if (this.inner.capturing) return pauseAfter !== null && unseen > pauseAfter ? "paused" : null;
+    if (this.recorder.capturing) return pauseAfter !== null && unseen > pauseAfter ? "paused" : null;
     if (start === "now") return null;
     if (unseen > LOST_MS) return "hand";
     if (start === "still" && !this.steadied) {

@@ -1,6 +1,6 @@
 // What is wrong right now, sorted by how much it matters while playing. "serious": the music is
 // affected, so it is shown large until it is fixed. "later": it can wait until after the song.
-export type ProblemId = "camera" | "tracking" | "logic" | "save" | "mic" | "screen";
+export type ProblemId = "camera" | "tracking" | "logic" | "save" | "mic" | "screen" | "health";
 
 export interface Problem {
   id: ProblemId;

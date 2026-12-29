@@ -191,6 +191,16 @@ export class BrowserSynth implements MidiSink {
     } else await this.ctx.resume();
   }
 
+  /** For diagnostics: the audio context's state, or "off" before the start. */
+  get state(): string {
+    return this.ready ? this.ctx.state : "off";
+  }
+
+  /** It can be heard, or it is off on purpose. */
+  get ok() {
+    return !this.ready || this.suspended || this.ctx.state === "running";
+  }
+
   metronome(accent: boolean) {
     if (!this.ready || this.suspended) return;
     const note = accent ? 72 : 67;

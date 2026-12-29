@@ -7,6 +7,7 @@ import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
+import { PerformanceNumbers } from "./PerformanceNumbers";
 import { PerformanceView } from "./performance/PerformanceView";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { Soundcheck } from "./Soundcheck";
@@ -80,6 +81,7 @@ export function App() {
         )}
       </main>
       <SettingsDrawer />
+      <PerformanceNumbers />
     </>
   );
 }

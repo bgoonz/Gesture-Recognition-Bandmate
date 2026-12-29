@@ -463,6 +463,22 @@ which is good).
 
 ## 8. Testing
 
+**Built Dec 29, 2026** (except the latency benchmark, which needs a loopback port on a real machine):
+
+- **Every note that starts also stops:** `src/bandmate/notesEnd.test.ts` plays random things through
+  the whole app and keeps account of every note by the time it sounds. It found a real fault: Web
+  MIDI can't take back a note sent ahead for the next bar, so a note-off sent "now" (the Stop sign,
+  a chord change just before the bar) arrived before the note it was meant to end, and the note
+  rang on. `core/midi/noteOrder.ts` now keeps messages about one note in order.
+- **Recorded hands:** Settings, "Test my signs" records hand positions with what was asked for;
+  `npm run replay-hands` and `npm test` replay them (`app/recordings/README.md`). No real
+  recordings yet: the tests use computer-drawn hands.
+- **Soak test:** `npm run soak` (30 minutes, or give the minutes). A computer-drawn hand makes
+  signs while hand tracking works on the fake camera picture. It fails on growing memory, late
+  notes, stuck notes, errors or missed signs.
+
+The plan was:
+
 Already in place: vitest unit tests for clocks, engine, rhythm player, classifier, theory and
 vocabularies, with injected `now()`. Good base. Add:
 
@@ -492,6 +508,14 @@ vocabularies, with injected `now()`. Good base. Add:
   minutes, sampling memory and LoAF counts every minute. Fail on steady growth.
 
 ## 9. Profiling and observability
+
+**Built Dec 29, 2026.** The light is in the corner of the video, with a few words only when there is
+something to do. H opens the numbers. "Save diagnostics" (there, and in Settings under Rehearsal
+log) saves the last ten minutes of numbers, the rehearsal's log, the MIDI log and the setup to a
+file, without pictures, sound or the AI key. The limits for amber and red are in
+`core/health/health.ts`; they are first guesses until they have been seen on the drummer's laptop.
+
+The plan was:
 
 - **In-app perf HUD**, hidden behind a key (the drummer should never need it): camera fps,
   inference ms (p50/p95), frames dropped by backpressure, main-thread long frames per minute,
@@ -601,8 +625,8 @@ checklist and show a warning when `document.visibilityState` becomes `hidden`.
 - rVFC frame pump with capture timestamps; latency stats in the HUD.
 - MIDI clock line-fit predictor (done on `gig-ready`: `core/clock/tickLine.ts`); loopback jitter benchmark.
 - Timing nudge (done on `gig-ready`: Settings, Exact numbers, 60 ms either way). An automatic offset from the synth's `outputLatency` is not built.
-- Perf HUD + health dot; LoAF observer; diagnostics export.
-- Landmark fixture recorder + replay tests; Playwright fake-camera e2e; soak test.
+- [x] Perf HUD + health dot; LoAF observer; diagnostics export (see §9).
+- [x] Landmark fixture recorder + replay tests; Playwright fake-camera e2e; soak test (see §8).
 - One Euro filter on knob values.
 - Kazoo: AudioWorklet mic tap → worker, decide on cross-origin isolation.
 - Desktop: decide Tauri + Rust MIDI core vs Electron after a one-day spike on the Mac
@@ -610,7 +634,7 @@ checklist and show a warning when `document.visibilityState` becomes `hidden`.
 
 ## Risk and bug-prevention checklist
 
-- [ ] Every note-on has a guaranteed note-off path: release, panic, port change, page unload,
+- [x] Every note-on has a guaranteed note-off path: release, panic, port change, page unload,
       HMR, pattern stop, clock switch. Covered by a randomized test.
 - [ ] Nothing that makes sound depends on `setTimeout`/`setInterval` firing on time; scheduled
       sends carry timestamps.

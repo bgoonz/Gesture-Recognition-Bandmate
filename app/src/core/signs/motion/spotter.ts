@@ -8,10 +8,12 @@ import type { ModifierClassifier, ModifierScore } from "./modifierClassifier";
 import { ShownSigns } from "./shown";
 import type { Track } from "./tracks";
 
-export type MotionFired =
+/** `distance` and `limit`: how close the match was. */
+export type MotionFired = { distance: number; limit: number } & (
   | { kind: "sign"; sign: Sign; variant: number; track: number }
   /** `since`: when the sign it modifies was first shown; `start`: when the move began. */
-  | { kind: "modifier"; sign: Sign; modifier: Modifier; since: number; start: number; track: number };
+  | { kind: "modifier"; sign: Sign; modifier: Modifier; since: number; start: number; track: number }
+);
 
 type Match = ({ kind: "sign" } & MotionScore) | ({ kind: "modifier" } & ModifierScore);
 
@@ -95,12 +97,13 @@ export class MotionSpotter {
       if (!done || done.stale < SETTLE_FRAMES) return;
       st.pending = null;
       if (fired || (done.kind === "sign" && now - this.lastFiredAt < this.cooldownMs)) return;
+      const { distance, limit } = done;
       if (done.kind === "sign") {
-        fired = { kind: "sign", sign: done.sign, variant: done.variant, track: track.id };
+        fired = { kind: "sign", sign: done.sign, variant: done.variant, track: track.id, distance, limit };
         st.moved = { sign: done.sign, at: now };
       } else {
         const { sign, modifier, since, start } = done;
-        fired = { kind: "modifier", sign, modifier, since, start, track: track.id };
+        fired = { kind: "modifier", sign, modifier, since, start, track: track.id, distance, limit };
         st.moved = null;
         this.shown.mute(track.id, sign.id, now);
         if (held[i]) this.shown.mute(track.id, held[i].id, now);

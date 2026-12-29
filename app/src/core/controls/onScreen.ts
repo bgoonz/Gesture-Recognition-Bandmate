@@ -61,6 +61,7 @@ export const METHODS: Record<string, Counterpart> = {
   skipFileReminder: not("only hides a reminder"),
   addSuggested: does("record"),
   printCheatSheet: not("opens the browser's print window, which needs a click"),
+  startHandsTest: not("testing signs is done by hand, in front of the camera"),
   selectSign: not("only shows a sign's details"),
   ask: not("this is asking Kazoo"),
   updateApp: not("a new version is only taken before Start, by hand"),

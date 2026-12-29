@@ -5,13 +5,14 @@ import type { HandReading } from "../core/signs/features";
 import { loadLandmarker, readingsOf } from "./landmarker";
 
 export type VisionRequest = { type: "load"; site: string } | { type: "detect"; picture: ImageBitmap; time: number };
-export type VisionAnswer = { ok: true; hands: HandReading[] } | { ok: false; error: string };
+export type VisionAnswer = { ok: true; hands: HandReading[]; delegate?: string } | { ok: false; error: string };
 
 let landmarker: HandLandmarker | null = null;
+let delegate = "";
 
 async function answer(m: VisionRequest): Promise<HandReading[]> {
   if (m.type === "load") {
-    landmarker = await loadLandmarker(m.site, "worker");
+    ({ landmarker, delegate } = await loadLandmarker(m.site, "worker"));
     return [];
   }
   try {
@@ -25,7 +26,7 @@ async function answer(m: VisionRequest): Promise<HandReading[]> {
 self.addEventListener("message", (e: MessageEvent<VisionRequest>) => {
   const reply = (a: VisionAnswer) => self.postMessage(a);
   answer(e.data).then(
-    (hands) => reply({ ok: true, hands }),
+    (hands) => reply({ ok: true, hands, delegate }),
     (error: unknown) => reply({ ok: false, error: error instanceof Error ? error.message : String(error) }),
   );
 });

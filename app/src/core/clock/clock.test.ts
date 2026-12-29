@@ -161,3 +161,14 @@ describe("clocks", () => {
     expect(tap.tap(1000)).toBe(120);
   });
 });
+
+it("measures how unevenly the DAW's ticks arrive", () => {
+  const jitterOf = (wobble: number) => {
+    const mc = new MidiClock({ now: () => 0 });
+    mc.handle([0xfa], 0);
+    for (let i = 0; i < 48; i++) mc.handle([0xf8], 1000 + i * 20 + (i % 2) * wobble);
+    return mc.jitterMs;
+  };
+  expect(jitterOf(0)).toBeCloseTo(0, 5);
+  expect(jitterOf(5)).toBeCloseTo(5, 0);
+});

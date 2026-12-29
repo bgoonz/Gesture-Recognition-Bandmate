@@ -5,6 +5,15 @@ phases 2 to 4 is on the `motion-signs` branch (recognizer, training, playing), n
 with a camera at the kit. `npm run check-movements -- <vocabulary file>` runs phase 1's
 offline check on a saved vocabulary: its movement takes and its "Just playing" recording.
 
+Dec 29, 2026: phase 1's recording can now be made in the app. Settings, **Test my signs**: play for a
+minute, then make each movement when the screen calls it. Movements that haven't been taught can be
+typed in; the first half of their takes teaches them and the second half tests them. It reports
+hits, misses and false triggers, and the file can be replayed with `npm run replay-hands` (add
+`--learn 3,5,8` to see how many takes are needed). It works with bare hands at a laptop: "playing"
+is then air drumming. Only tried with computer-drawn hands so far, so whether movements work at a
+kit is still open. One finding from those: a movement that ends on a shape that is itself a
+held sign also fires that sign, about a quarter of a second later.
+
 **Goal.** Let a sign be a movement (a flick, a circle, a hand opening) as well as a held
 shape. The drummer teaches it by doing it, and playing with it takes no more thought than
 the held signs do today.

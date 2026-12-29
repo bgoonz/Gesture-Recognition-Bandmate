@@ -21,8 +21,14 @@ function warmUp(landmarker: HandLandmarker) {
   landmarker.detectForVideo(blank, 0);
 }
 
+export interface LoadedLandmarker {
+  landmarker: HandLandmarker;
+  /** The graphics card, or the processor when that failed. */
+  delegate: "GPU" | "CPU";
+}
+
 /** The model, on the graphics card or else the CPU. `site` is the app's own address, ending in a slash. Throws if neither the local files nor the internet work. */
-export async function loadLandmarker(site: string, where: "page" | "worker"): Promise<HandLandmarker> {
+export async function loadLandmarker(site: string, where: "page" | "worker"): Promise<LoadedLandmarker> {
   const inWorker = where === "worker"; // a module worker needs the module build of the runtime
   const localWasm = `${site}mediapipe/wasm`;
   const localModel = `${site}models/hand_landmarker.task`;
@@ -39,7 +45,7 @@ export async function loadLandmarker(site: string, where: "page" | "worker"): Pr
       minTrackingConfidence: 0.5,
     });
     warmUp(landmarker);
-    return landmarker;
+    return { landmarker, delegate };
   };
   try {
     return await make("GPU");

@@ -3,6 +3,7 @@ import { useBandmate } from "../bandmate/context";
 import type { LiveState } from "../state/live";
 import { useAppStore } from "../state/store";
 import { BeatRow } from "./BeatRow";
+import { HealthLight } from "./HealthLight";
 import { Caption, KazooBadge, MicQuestion } from "./KazooOverlays";
 import { KnobMeters } from "./KnobMeters";
 import { SignCheckCard } from "./SignCheckCard";
@@ -65,6 +66,7 @@ export function Stage({ small }: { small: boolean }) {
               <SignBadge />
               <NowPanel />
               <BeatRow />
+              <HealthLight />
               <KazooBadge />
               <MicQuestion />
               <SignCheckCard />

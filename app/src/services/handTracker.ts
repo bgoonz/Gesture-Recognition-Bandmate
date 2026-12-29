@@ -7,13 +7,17 @@ import type { VisionService } from "./vision";
 
 export class HandTracker implements VisionService {
   private landmarker: HandLandmarker | null = null;
+  runsOn = "";
 
   get ready() {
     return !!this.landmarker;
   }
 
   async load() {
-    this.landmarker ??= await loadLandmarker(import.meta.env.BASE_URL, "page");
+    if (this.landmarker) return;
+    const { landmarker, delegate } = await loadLandmarker(import.meta.env.BASE_URL, "page");
+    this.landmarker = landmarker;
+    this.runsOn = `${delegate}, on the page`;
   }
 
   async detect(video: HTMLVideoElement, time: number): Promise<HandReading[]> {

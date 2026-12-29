@@ -30,6 +30,14 @@ export class TickLine {
     return this.slope;
   }
 
+  /** Spread (standard deviation, ms) of the gaps between the ticks. */
+  get jitterMs() {
+    const gaps = this.points.slice(1).map((p, i) => p.t - this.points[i].t);
+    if (!gaps.length) return 0;
+    const mean = gaps.reduce((sum, g) => sum + g, 0) / gaps.length;
+    return Math.sqrt(gaps.reduce((sum, g) => sum + (g - mean) ** 2, 0) / gaps.length);
+  }
+
   /** The time of the tick `ahead` ticks after the last one. */
   timeAt(ahead: number) {
     return this.at0 + ahead * this.slope;
