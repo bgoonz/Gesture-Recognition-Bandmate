@@ -60,6 +60,8 @@ function addedBy(app: Bandmate, name: string, a: Record<string, unknown>): Inten
       return part ? { type: "PART_TOGGLE", part } : null;
     }
     case "launch_scene": return { type: "SET_SCENE", scene: Number(a.scene) };
+    case "loop_that": return { type: "LOOP_THAT", ...(a.bars !== undefined && { bars: num(a.bars) }) };
+    case "remove_loop_layer": return { type: "LOOP_LESS" };
     case "mute_layer": return { type: "LAYER_TOGGLE", layer: a.layer as Layer };
     case "save_section":
     case "play_section": {
@@ -194,6 +196,9 @@ function recording(app: Bandmate, { changes }: Run, ids: string[], change: () =>
   return reply;
 }
 
+/** "The loop" is a chord loop when nothing was looped by hand. */
+const theLoop = (app: Bandmate, layer: Layer): Layer => (layer === "loop" && !app.loops.layers.length && !app.layers.isMuted("loop") && (app.progression.current || app.layers.isMuted("chords")) ? "chords" : layer);
+
 const SIGN_TUNING = ["sign_sensitivity", "hold_ms"];
 
 function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: Run): string {
@@ -281,6 +286,20 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       app.expectConfirmation();
       return `${app.describeProgression(p)} from the next bar`;
     }
+    case "loop_that": {
+      const layers = app.loops.layers.length;
+      const said = app.loops.loopThat(barCount(a.bars));
+      if (app.loops.layers.length > layers) app.expectConfirmation();
+      return said;
+    }
+    case "remove_loop_layer":
+      if (app.loops.layers.length) app.expectConfirmation();
+      return app.loops.lessLayers();
+    case "stop_loop":
+      if (!app.loops.layers.length) return app.progression.current ? runTool(app, "stop_progression", {}, run) : "no loop is playing";
+      app.layers.mute("loop");
+      app.expectConfirmation();
+      return "the loop stops at the next bar. Say “bring back the loop” to hear it again";
     case "stop_progression":
       app.layers.remember("chords");
       if (!app.progression.current) {
@@ -325,7 +344,7 @@ function runTool(app: Bandmate, name: string, a: Record<string, unknown>, run: R
       return `${KNOBS[k]} ${Math.round((app.macroVals[k] / 127) * 100)}%`;
     }
     case "mute_layer": {
-      const layer = a.layer as Layer;
+      const layer = theLoop(app, a.layer as Layer);
       const [is, isnt] = layer === "drums" || layer === "chords" ? ["are", "aren't"] : ["is", "isn't"];
       if (bool(a.muted)) {
         if (!app.layers.mute(layer)) return `the ${layer} ${isnt} playing`;
@@ -406,6 +425,7 @@ export function aiState(app: Bandmate) {
     key: `${s.tonic} ${s.mode}`,
     chord: c ? `${c.numeral} (${c.name})` : "none",
     progression: app.progression.current ? app.describeProgression(app.progression.current) : "none",
+    loop: app.loops.describe() || "none",
     drone: app.droneOn,
     rhythms: app.player.list(),
     layers: app.player.parts().map(({ name, kind, meter, code }) => ({ name, kind, writtenIn: meter, code })),

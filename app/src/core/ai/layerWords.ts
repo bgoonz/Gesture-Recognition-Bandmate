@@ -11,6 +11,7 @@ const LAYER_WORDS: [RegExp, Layer][] = [
   [/^(?:bass|base)(?: ?line| part| groove)?$/, "bass"],
   [/^(?:riff|melody|lead|arpeggio)$/, "riff"],
   [/^(?:chords|chord (?:loop|progression)|progression)$/, "chords"],
+  [/^loop(?:er)?$/, "loop"],
 ];
 /** The layer some words name, without anything else. */
 export const layerNamed = (words: string): Layer | undefined => LAYER_WORDS.find(([re]) => re.test(words.replace(/^(?:the|my|that|this) /, "")))?.[1];
@@ -33,11 +34,11 @@ function loudness(t: string): ToolCall | null {
   for (const re of LOUDER) {
     const { layer: words = "", way = "", before, after } = t.match(re)?.groups ?? {};
     const layer = layerNamed(words);
-    if (layer && layer !== "chords") return { name: "layer_level", args: { layer, change: STEP(before ?? after) * (/louder|up|higher|more/.test(way) ? 1 : -1) } };
+    if (layer && layer !== "chords" && layer !== "loop") return { name: "layer_level", args: { layer, change: STEP(before ?? after) * (/louder|up|higher|more/.test(way) ? 1 : -1) } };
   }
   const exact = t.match(/^(?:set |turn |put )?(.+?)(?: (?:volume|level|loudness))? (?:to |at )?(\d{1,3})(?: percent)?$/);
   const layer = exact && layerNamed(exact[1]);
-  return layer && layer !== "chords" ? { name: "layer_level", args: { layer, percent: Math.min(150, Number(exact[2])) } } : null;
+  return layer && layer !== "chords" && layer !== "loop" ? { name: "layer_level", args: { layer, percent: Math.min(150, Number(exact[2])) } } : null;
 }
 
 function muting(t: string): ToolCall | null {
@@ -56,7 +57,7 @@ const GO = /^(?:(?:go|jump|skip|switch|move|cut|get|take (?:it|me|us)|bring (?:i
 function sections(t: string): ToolCall | null {
   const named = t.match(KEEP_NAMED);
   const kind = named && layerNamed(named[1]);
-  if (kind && kind !== "chords") return { name: "keep_part", args: { kind: kind satisfies PartKind, name: named[2] } };
+  if (kind && kind !== "chords" && kind !== "loop") return { name: "keep_part", args: { kind: kind satisfies PartKind, name: named[2] } };
   const saved = t.match(SAVE)?.[1];
   // "Keep this as funky bass" names the bass line; anything else is a section.
   if (saved && !isPartOfSong(saved) && kindIn(saved)) return { name: "keep_part", args: { kind: kindIn(saved), name: saved } };

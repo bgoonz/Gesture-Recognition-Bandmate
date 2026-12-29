@@ -7,7 +7,7 @@ import { asTheyWere, undoFor, type Snapshot } from "./undo";
 const sign = { set: "main", id: "s1", name: "One", aliases: [], intent: { type: "NONE" }, modifiers: [] } as unknown as Sign & { set: string };
 const part = { id: "a", name: "Funk bass" } as Part;
 const before: Snapshot = {
-  music: { macros: [64, 64], chord: null, progression: null, drone: false, rhythms: [], parts: [], levels: { drums: 100, percussion: 100, bass: 100, riff: 100 } },
+  music: { macros: [64, 64], chord: null, progression: null, drone: false, rhythms: [], parts: [], levels: { drums: 100, percussion: 100, bass: 100, riff: 100 }, loop: [] },
   signs: [sign],
   view: { mode: "train", settingsOpen: false, showIntents: true },
   signSet: "main",

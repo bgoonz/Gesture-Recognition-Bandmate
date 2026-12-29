@@ -2,6 +2,7 @@
 // "pause". Each has to be the whole request, so none of them is found inside another sentence.
 import { bare } from "../controls/words";
 import { findLayerCommand } from "./layerWords";
+import { findLoopCommand } from "./loopWords";
 import type { ToolCall } from "./tools";
 
 type Rule = [RegExp, name: string, args: (m: RegExpMatchArray) => Record<string, unknown>];
@@ -26,6 +27,8 @@ const KEPT = /^play (?:the |my )?(?:kept|saved) part (?:called |named )?(.+)$/;
 export function findAppAction(request: string): ToolCall | null {
   const kept = request.match(KEPT);
   if (kept) return { name: "play_kept_part", args: { name: kept[1] } };
+  const loop = findLoopCommand(request);
+  if (loop) return loop;
   const words = bare(request);
   for (const [re, name, args] of RULES) {
     const m = words.match(re);

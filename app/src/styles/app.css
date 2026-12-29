@@ -58,6 +58,9 @@ main > section { min-width: 0; }
 .beats span { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.15); }
 .beats span.on { background: var(--accent); }
 .beats span.on.one { background: var(--warn); }
+.loop-meter { position: absolute; left: 12px; bottom: 32px; display: flex; align-items: center; gap: 4px; max-width: 45%; background: rgba(10,12,16,.7); border-radius: 8px; padding: 3px 8px; font-size: 15px; font-weight: 700; color: var(--good); }
+.loop-meter i { flex: 0 1 22px; min-width: 6px; height: 8px; border-radius: 3px; background: rgba(255,255,255,.2); }
+.loop-meter i.on { background: var(--good); }
 .alert { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(60,12,12,.92); border: 1px solid var(--bad); border-radius: 12px; padding: 14px 18px; font-size: 17px; text-align: center; max-width: 80%; display: none; }
 .alert.show { display: block; }
 .caption { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(10,12,16,.85); border: 1px solid var(--accent); border-radius: 10px; padding: 8px 14px; font-size: 16px; max-width: 80%; text-align: center; display: none; }
@@ -257,3 +260,14 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 .menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
+/* The exact notes of a chord: a small keyboard */
+.action-menus > button { margin-top: 6px; }
+.chord-editor { display: grid; gap: 6px; margin-top: 8px; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }
+.chord-editor .chord-name { font-size: 18px; }
+.chord-editor .row button { background: var(--panel); }
+.piano { position: relative; display: flex; height: 92px; }
+.piano button { padding: 0; border-radius: 0 0 4px 4px; }
+.piano .white { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; background: #dfe3ea; border-color: #6d7688; color: #4a5265; font-size: 10px; }
+.piano .black { position: absolute; top: 0; width: 3.1%; height: 58%; transform: translateX(-50%); background: #14171e; border-color: #000; }
+.piano button[aria-pressed=true] { background: var(--accent); }
+.piano button:focus-visible { outline: 2px solid var(--warn); z-index: 1; }

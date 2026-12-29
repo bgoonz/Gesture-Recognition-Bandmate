@@ -4,6 +4,7 @@ import { HAND_KNOBS } from "../core/intents/intents";
 import type { LiveState } from "../state/live";
 import { speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
+import { LoopMeter } from "./LoopControls";
 import { useLive } from "./useLive";
 
 // What the live store (per-frame values) does to the DOM, without React re-rendering.
@@ -48,6 +49,7 @@ export function Stage() {
       <Check />
       <NowPanel />
       <Beats />
+      <LoopMeter />
       <Alert />
       <Caption />
       <KazooBadge />

@@ -4,6 +4,7 @@ import { findSign } from "../signs/names";
 import type { Sign } from "../signs/types";
 import { DEGREE, findProgression } from "./progressionWords";
 import { isPartOfSong, layerNamed } from "./layerWords";
+import { findLoopCommand } from "./loopWords";
 import { patternIn } from "./patternWords";
 import type { ToolCall } from "./tools";
 
@@ -16,6 +17,7 @@ const RENAME = [
 const LINK = /^(?:put|assign|reassign|map|bind|attach|associate|link|connect|set|change|switch) (.+)$/;
 const DOES = /^(?:make |have |let |set )?(.+?) (?:(?:should|could|will|can|to|now|just|also) )*(?:turns?|toggles?|starts?|plays?|does|do|controls?|triggers?|means?|goes to|go to|brings? in|jumps? to|be|is) (.+)$/;
 const MUTES = /^(?:make |have |let )?(.+?) (?:(?:should|could|will|can|to|now|just|also) )*(?:mutes?(?: and unmutes?)?|unmutes?|silences?|brings? back) (.+)$/;
+const LOOPS = /^(?:make |have |let )?(.+?) (?:(?:should|could|will|can|to|now|just|also) )*(?:loops?|repeats?) (.+)$/;
 /** The sign in front of the camera, however it is said. */
 export const SHOWN = /\b(?:the |my )?(?:sign (?:that )?i (?:m|am) (?:now )?(?:showing|making|holding|doing|signing)(?: (?:you|now|right now))?|current sign|sign i m on)\b/g;
 const LAST = /^(?:that|this|it|what (?:you|kazoo|we) just \w+|the last (?:thing|one)(?: you \w+)?|the thing you just \w+)$/;
@@ -24,6 +26,9 @@ const LAST = /^(?:that|this|it|what (?:you|kazoo|we) just \w+|the last (?:thing|
 function parseAction(raw: string): Record<string, unknown> | null {
   const a = raw.replace(/\b(?:on (?:and|or) off|off and on)\b/g, " ").replace(/\s+/g, " ").trim().replace(/^on (?=the )/, "");
   if (LAST.test(a)) return { action: "last_change" };
+  const loop = findLoopCommand(a);
+  if (loop?.name === "loop_that") return { action: "loop_that", ...loop.args };
+  if (loop?.name === "remove_loop_layer") return { action: loop.name };
   if (/^(?:nothing|do nothing)$/.test(a)) return { action: "nothing" };
   if (/^(?:the )?chords? off$|^stop the chords?$/.test(a)) return { action: "chord_off" };
   if (/^(?:the )?drone$/.test(a)) return { action: "drone" };
@@ -75,6 +80,9 @@ export function findSignCommand(t: string, signs: readonly Sign[]): ToolCall | n
   const mutes = s.match(MUTES);
   const layer = mutes && isSign(mutes[1]) && layerNamed(mutes[2]);
   if (layer) return { name: "assign_sign", args: { sign: mutes[1], action: "layer", layer } };
+  const loops = s.match(LOOPS);
+  const looped = loops && isSign(loops[1]) && findLoopCommand(`loop ${loops[2].replace(/\bplay$/, "played")}`);
+  if (looped) return { name: "assign_sign", args: { sign: loops[1], action: looped.name, ...looped.args } };
   const does = s.match(DOES);
   return does && assign(does[1], does[2]);
 }

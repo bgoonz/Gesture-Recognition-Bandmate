@@ -125,8 +125,10 @@ function signIntent(app: Bandmate, a: Given): Intent {
       if (!PATTERN_IDS.includes(pattern)) throw new Error("say which rhythm: shaker, congas, bass or arpeggio");
       return { type: "RHYTHM_TOGGLE", pattern };
     }
+    case "loop_that": return { type: "LOOP_THAT", ...(a.bars !== undefined && { bars: Number(a.bars) }) };
+    case "remove_loop_layer": return { type: "LOOP_LESS" };
     case "layer":
-      if (!a.layer) throw new Error("say which layer: drums, percussion, bass, riff or chords");
+      if (!a.layer) throw new Error("say which layer: drums, percussion, bass, riff, chords or loop");
       return { type: "LAYER_TOGGLE", layer: a.layer as Layer };
     case "section": {
       const section = app.sections.named(String(a.section ?? ""));
@@ -146,7 +148,7 @@ const writtenInstead = (app: Bandmate, pattern: PatternId) =>
   (pattern === "bassGroove" || pattern === "arp") && !app.player.isOn(pattern) && app.player.parts().some((p) => p.kind === PATTERN_LAYER[pattern]);
 
 /** The actions that add something a sign can do. */
-const ADDS = new Set(["set_chord", "chord_off", "drone", "rhythm", "play_progression", "play_part", "drum_beat", "change_drums", "play_kept_part", "launch_scene", "mute_layer", "save_section", "play_section"]);
+const ADDS = new Set(["set_chord", "chord_off", "drone", "rhythm", "play_progression", "play_part", "drum_beat", "change_drums", "play_kept_part", "launch_scene", "mute_layer", "save_section", "play_section", "loop_that", "remove_loop_layer"]);
 
 /** What the action depends on is what is playing or was just added, and an earlier part of the request supplies it. */
 function supplied(app: Bandmate, a: Given, earlier: readonly Call[]): boolean {

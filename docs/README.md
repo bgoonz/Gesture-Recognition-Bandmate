@@ -32,6 +32,7 @@ Put each doc in one of these folders, not directly in `docs/`, name it in lowerc
 | [Kazoo voice plan](plans/kazoo-voice-plan.md) | Voice control: "Kazoo" wake word, local speech-to-text, AI-written patterns sent as MIDI |
 | [Kazoo roadmap](plans/kazoo-roadmap.md) | Stages for making Kazoo fully featured and easy to use, with what is built so far |
 | [Kazoo control plan](plans/kazoo-control-plan.md) | Kazoo controlling every setting and action from one list of controls: what can be said, what voice may touch, and the stages |
+| [Looper and chord editor](plans/looper-chord-editor-plan.md) | "Loop that": repeating what you just played, in layers, and choosing the exact notes of a chord |
 | [Partner access](plans/partner-access-plan.md) | How a partner can use Kazoo's AI on Bryan's OpenRouter account: their own capped key now, and when a sign-in server would be worth building |
 | [Hosting plan](plans/hosting-plan.md) | Shipping the app: static PWA first, then accounts, an AI proxy, and a desktop app |
 | [Hosting with Music Lab](plans/music-lab-hosting-plan.md) | Whether to join this repo with Music Lab: share an address first, keep two repos, and when and how to join them later |

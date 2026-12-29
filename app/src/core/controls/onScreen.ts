@@ -47,6 +47,7 @@ export const METHODS: Record<string, Counterpart> = {
   cancelRecording: RECORDING,
   renameSign: does("rename_sign"),
   updateSign: does("assign_sign"),
+  previewNotes: not("only lets you hear the notes that are being chosen"),
   updateModifier: does("change_modifier"),
   removeModifier: does("remove_modifier"),
   removeVariant: does("delete"),
@@ -71,6 +72,9 @@ export const INTENTS: Record<string, Counterpart> = {
   STOP_ALL: does("stop_all"),
   RHYTHM_TOGGLE: does("rhythm"),
   PLAY_SECTION: does("play_section"),
+  LOOP_THAT: does("loop_that"),
+  LOOP_LESS: does("remove_loop_layer"),
+  LAYER_TOGGLE: does("mute_layer"),
 };
 
 /** Methods that only read, or connect the screen to the app. */

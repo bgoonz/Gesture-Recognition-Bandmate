@@ -14,6 +14,8 @@ export interface LiveState {
   knobs: number[];
   /** Beat in the bar, -1 before the clock runs. */
   beat: number;
+  /** Bar of the loop that was made from the playing, -1 when there is none. */
+  loopBar: number;
   /** Progress of the current recording phase, 0..1, and its status line. */
   recordingProgress: number;
   recordingCount: string;
@@ -25,6 +27,7 @@ export const useLiveStore = create<LiveState>()(() => ({
   detail: "",
   knobs: [64, 64, 50, 40, 0],
   beat: -1,
+  loopBar: -1,
   recordingProgress: 0,
   recordingCount: "",
 }));

@@ -13,7 +13,7 @@ function setup(meter: Meter = "4/4") {
     timeAt: (p: number) => s.start + p * 1000,
   };
   const played: [number | string | null, number][] = []; // a degree, or a named chord as "7 major"
-  const show = (c: LoopChord | null) => (c && ("degree" in c ? c.degree : `${c.root} ${c.quality}`));
+  const show = (c: LoopChord | null) => (c && ("degree" in c ? c.degree : "root" in c ? `${c.root} ${c.quality}` : c.notes.join(" ")));
   const p = new ProgressionPlayer({ clock, bars, play: (d, at) => played.push([show(d), at]), now: () => s.t });
   const runTo = (end: number) => {
     for (; s.t <= end; s.t += 10) p.tick();

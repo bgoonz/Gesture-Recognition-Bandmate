@@ -1,8 +1,9 @@
 // What a sign (or a modifier) plays, picked from menus.
 import { useState } from "react";
-import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
+import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, isChord, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { diatonicChord, ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { useAppStore } from "../state/store";
+import { ChordEditor } from "./ChordEditor";
 
 const MENU_LABELS: Record<ChoiceMenu, string> = { chord: "Chord", tone: "Tone", loop: "Chord loop", rhythm: "Rhythm", stop: "Stop", scene: "Scene" };
 
@@ -33,7 +34,8 @@ export function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (inten
           </label>
         ))}
       </div>
-      {current === null && intent.type !== "NONE" && <div className="hint">Now plays: {describeIntent(intent)}</div>}
+      <ChordEditor intent={intent} onPick={onPick} />
+      {current === null && intent.type !== "PLAY_NOTES" && intent.type !== "NONE" && <div className="hint">Now plays: {describeIntent(intent)}</div>}
     </div>
   );
 }
@@ -50,7 +52,7 @@ function ChordPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Inte
   const diatonic = diatonicPref ?? (intent.type === "SET_CHORD" ? true : intent.type === "PLAY_CHORD" ? false : true);
   const q = intent.type === "PLAY_CHORD" ? intent.quality : quality;
   const value = diatonic ? (intent.type === "SET_CHORD" ? String(intent.degree) : "") : intent.type === "PLAY_CHORD" ? String(intent.root) : "";
-  const chosen = intent.type === "SET_CHORD" || intent.type === "PLAY_CHORD";
+  const chosen = isChord(intent);
   const pick = (v: string) => {
     if (v === "") return;
     if (diatonic) onPick({ type: "SET_CHORD", degree: Number(v) });
