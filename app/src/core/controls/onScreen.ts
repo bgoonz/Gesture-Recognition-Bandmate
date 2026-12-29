@@ -63,7 +63,7 @@ export const METHODS: Record<string, Counterpart> = {
   printCheatSheet: not("opens the browser's print window, which needs a click"),
   selectSign: not("only shows a sign's details"),
   ask: not("this is asking Kazoo"),
-  releaseToTalk: not("this is asking Kazoo"),
+  updateApp: not("a new version is only taken before Start, by hand"),
 };
 
 /** The parts of teaching a sign around its recording (src/bandmate/training.ts). */
@@ -94,4 +94,4 @@ export const INTENTS: Record<string, Counterpart> = {
 };
 
 /** Methods that only read, or connect the screen to the app. */
-export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkModifier", "verdict", "soundOf", "describeProgression", "handleKey", "trained", "init", "dispose"];
+export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkModifier", "verdict", "soundOf", "describeProgression", "handleKey", "handleKeyUp", "handleBlur", "trained", "init", "dispose"];

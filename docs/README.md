@@ -65,6 +65,7 @@ The original stack comparison and MVP design is [research 07](research/07-archit
 | Doc | What it covers |
 |---|---|
 | [Merge train](guides/merge-train.md) | How finished branches are merged together, tested once and landed on `main` |
+| [Gig ready](guides/gig-ready.md) | Soundcheck, playing without internet, foot switches, and what happens when Logic drops out: how each works and how to try it |
 
 ## Research
 

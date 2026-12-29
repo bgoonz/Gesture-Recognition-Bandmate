@@ -9,6 +9,7 @@ import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
 import { PerformanceView } from "./performance/PerformanceView";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { Soundcheck } from "./Soundcheck";
 import { Stage } from "./Stage";
 import { TrainPanel } from "./TrainPanel";
 
@@ -18,13 +19,14 @@ export function App() {
   const details = useAppStore((s) => s.detailsOpen);
   const firstRun = useAppStore((s) => s.firstRun);
   const hidden = useAppStore((s) => s.hidden);
+  const soundcheck = useAppStore((s) => !!s.soundcheck);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (bandmate.handleKey(e)) e.preventDefault();
     };
-    const onKeyUp = (e: KeyboardEvent) => e.key.toLowerCase() === "k" && bandmate.releaseToTalk();
-    const onBlur = () => bandmate.releaseToTalk();
+    const onKeyUp = (e: KeyboardEvent) => bandmate.handleKeyUp(e);
+    const onBlur = () => bandmate.handleBlur();
     // A menu, checkbox or slider changed with the mouse would keep the keyboard, so the next
     // shortcut would change it again. Changed from the keyboard, it keeps its focus.
     let byPointer = false;
@@ -54,7 +56,7 @@ export function App() {
     };
   }, [bandmate]);
 
-  const performing = mode === "play" && !firstRun;
+  const performing = mode === "play" && !firstRun && !soundcheck;
   return (
     <>
       {!firstRun && <Header />}
@@ -62,13 +64,13 @@ export function App() {
       <main className={firstRun ? "first-run" : performing ? `perform${details ? " with-details" : ""}` : undefined}>
         <section className="camera">
           <Stage small={performing} />
-          {!performing && <UnderVideo firstRun={!!firstRun} />}
+          {!performing && <UnderVideo cheatSheet={!firstRun && !soundcheck} />}
         </section>
         {firstRun ? (
           <section className="side">
             <FirstRun step={firstRun} />
           </section>
-        ) : performing ? <PerformanceView /> : (
+        ) : soundcheck ? <Soundcheck /> : performing ? <PerformanceView /> : (
           <section className="side">
             <TrainPanel />
             <KazooPanel />
@@ -82,11 +84,11 @@ export function App() {
   );
 }
 
-function UnderVideo({ firstRun }: { firstRun: boolean }) {
+function UnderVideo({ cheatSheet }: { cheatSheet: boolean }) {
   const status = useAppStore((s) => s.status);
   return (
     <>
-      {!firstRun && <CheatSheet />}
+      {cheatSheet && <CheatSheet />}
       <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
     </>
   );

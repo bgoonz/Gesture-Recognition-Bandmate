@@ -11,6 +11,7 @@ export class MidiPorts {
   access: MIDIAccess | null = null;
   supported = typeof navigator !== "undefined" && "requestMIDIAccess" in navigator;
   onChange: (() => void) | null = null;
+  private listening: { port: MIDIInput; stop: () => void }[] = [];
 
   async init(): Promise<boolean> {
     if (!this.supported) return false;
@@ -28,6 +29,22 @@ export class MidiPorts {
   dispose() {
     if (this.access) this.access.onstatechange = null;
     this.onChange = null;
+    this.listen([], () => {});
+  }
+
+  /** Hear everything these inputs send, instead of the ones listened to before. */
+  listen(names: readonly string[], fn: (port: string, data: Uint8Array) => void) {
+    this.listening.forEach((l) => l.stop());
+    this.listening = [...new Set(names)].flatMap((name) => {
+      const port = this.input(name);
+      if (!port) return [];
+      const on = (e: Event) => {
+        const { data } = e as MIDIMessageEvent;
+        if (data) fn(name, data);
+      };
+      port.addEventListener("midimessage", on);
+      return [{ port, stop: () => port.removeEventListener("midimessage", on) }];
+    });
   }
 
   outputs(): PortInfo[] {

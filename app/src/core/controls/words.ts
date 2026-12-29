@@ -1,8 +1,8 @@
 // Spoken words made easier to match: one spelling, no politeness, numbers as digits.
 
-/** Lower case, no punctuation. "1.5" and "g#" stay whole; "what's" becomes "what s", "80%" "80 percent". */
+/** Lower case, no punctuation. "1.5" and "g#" stay whole; "what's" becomes "what s", "80%" "80 percent", "-20" "minus 20". */
 export const tidy = (raw: string) =>
-  raw.toLowerCase().replace(/%/g, " percent ").replace(/(\d)\.(\d)/g, "$1_$2").replace(/[^a-z0-9#_]+/g, " ").replace(/_/g, ".").replace(/\bhundred and (?=[a-z])/g, "hundred ").trim();
+  raw.toLowerCase().replace(/%/g, " percent ").replace(/(^| )-(?=\d)/g, "$1minus ").replace(/(\d)\.(\d)/g, "$1_$2").replace(/[^a-z0-9#_]+/g, " ").replace(/_/g, ".").replace(/\bhundred and (?=[a-z])/g, "hundred ").trim();
 
 const OPENING = "okay|ok|so|now|hey|um|uh|please|and|then|also|well|just|maybe|actually|kazoo";
 /** Ways to ask for something. A request is a request, however it is phrased. */

@@ -8,6 +8,7 @@ import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
 import { SoundSourceSetting } from "./SoundSourceSetting";
+import { SwitchSettings } from "./SwitchSettings";
 
 export function SettingsDrawer() {
   const open = useAppStore((s) => s.settingsOpen);
@@ -24,6 +25,7 @@ export function SettingsDrawer() {
       <ControlField id="instrument" />
       <ControlField id="recording_prompts" />
       <SoundSourceSetting />
+      <SwitchSettings />
       <KazooSetup />
       <h3>Fix a problem</h3>
       <FixAProblem />

@@ -17,17 +17,20 @@ export function Header() {
   const mode = useAppStore((s) => s.mode);
   const phase = useAppStore((s) => s.phase);
   const voice = useAppStore((s) => s.voice);
+  const update = useAppStore((s) => s.offline.update);
+  const soundcheck = useAppStore((s) => !!s.soundcheck);
   const kazooOn = useAppStore((s) => s.settings.kazoo && s.settings.micAsked);
   const details = useAppStore((s) => s.detailsOpen);
-  const playing = mode === "play";
+  const playing = mode === "play" && !soundcheck;
   const controls = !playing || details;
+  const settingUp = controls || phase === "idle"; // while playing, only what a player needs
 
   return (
     <header>
       <div className="bar-items">
         {controls && <h1>Bandmate</h1>}
         <div className="modes">
-          <button className={`train${playing ? "" : " on"}`} aria-pressed={!playing} onClick={() => bandmate.setMode("train")}>① Train</button>
+          <button className={`train${mode === "train" && !soundcheck ? " on" : ""}`} aria-pressed={mode === "train" && !soundcheck} onClick={() => bandmate.setMode("train")}>① Train</button>
           <button className={playing ? "on" : ""} aria-pressed={playing} onClick={() => bandmate.setMode("play")}>② Play</button>
         </div>
         {!playing && (
@@ -35,6 +38,8 @@ export function Header() {
             {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Camera on"}
           </button>
         )}
+        {settingUp && <button aria-pressed={soundcheck} title="Check everything before a gig" onClick={() => (soundcheck ? bandmate.soundcheck.close() : bandmate.soundcheck.open())}>Soundcheck</button>}
+        {update && phase === "idle" && <button className="update" title="It takes a second. Until you press this, you keep the version you have." onClick={() => void bandmate.updateApp()}>New version: update</button>}
         {controls ? <SongControls /> : <SongValues />}
         <span className="grow" />
         <button

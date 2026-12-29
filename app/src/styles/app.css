@@ -303,6 +303,23 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 
+/* Soundcheck: beside the camera, with one large Play button at the end */
+.soundcheck { display: flex; flex-direction: column; gap: 10px; align-self: start; }
+.soundcheck .row { margin: 0; }
+.soundcheck h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.soundcheck ol { list-style: none; margin: 0; padding: 0; }
+.soundcheck li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.soundcheck li p { margin: 0; color: var(--muted); font-size: 14px; }
+.soundcheck .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; background: var(--panel2); color: var(--muted); }
+.soundcheck .ok .mark { background: var(--good); color: #0b1320; }
+.soundcheck .problem .mark { background: var(--bad); color: #0b1320; }
+.soundcheck .problem p { color: var(--text); }
+.soundcheck .fixes { display: flex; gap: 6px; }
+.soundcheck .tag { font-size: 13px; }
+.soundcheck .tag.shown { color: var(--good); border-color: var(--good); }
+.soundcheck button.play { background: var(--good); border-color: var(--good); color: #0b1320; font-size: 34px; font-weight: 800; padding: 22px; border-radius: 12px; }
+button.update { border-color: var(--good); color: var(--good); }
+
 /* Parts of Train that stay folded until wanted */
 .more-ways > summary, .suggested > summary, .sign-files > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
 .suggested h3, .sign-files h3 { font-size: 13px; margin: 10px 0 4px; }

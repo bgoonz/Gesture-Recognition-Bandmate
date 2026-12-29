@@ -34,6 +34,7 @@ export function TempoField() {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </label>
+      {midi.clockLost && <span className="hint" title="Logic's clock stopped arriving. Bandmate keeps its tempo and beat until it's back.">keeping Logic's tempo</span>}
       <button title="Tap the tempo (key: T)" onClick={() => bandmate.tap()}>Tap</button>
     </span>
   );

@@ -1,4 +1,5 @@
 import type { Quantize } from "./clock/clock";
+import type { Switches } from "./midi/switches";
 import type { Meter } from "./music/meter";
 import type { Mode } from "./music/theory";
 import type { Instrument } from "./signs/instruments";
@@ -37,6 +38,10 @@ export interface Settings {
   midiOut: string;
   /** MIDI input for the DAW's clock: "auto" (a port named "Bandmate Clock"), "" (app's own clock) or a port name */
   clockIn: string;
+  /** ms that timed music is sent later (or, below 0, earlier), to line it up with what is heard */
+  nudge: number;
+  /** Foot switches and pads for stopping everything and for talking to Kazoo. */
+  switches: Switches;
   /** what height / tilt drive, as an index into HAND_KNOBS; -1 = nothing */
   heightKnob: number;
   tiltKnob: number;
@@ -58,7 +63,7 @@ export const SETTINGS_KEY = "bandmate.settings.v1";
 export const DEFAULT_SETTINGS: Settings = {
   instrument: "drums", recordingPrompts: "voice",
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", swing: 0, metro: false, mute: false,
-  dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
+  dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", nudge: 0, switches: { panic: null, talk: null }, heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
   kazoo: true, micAsked: false, localSpeech: false,

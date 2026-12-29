@@ -38,6 +38,13 @@ export class InternalClock implements Clock {
     this.epoch++;
   }
 
+  /** Take over from another clock at beat `pos`, at its tempo. The beat goes on, so the epoch stays. */
+  carryOn(pos: number, bpm: number, t = this.now()) {
+    this.running = true;
+    this.bpm = bpm;
+    this.startTime = t - pos * this.beatMs;
+  }
+
   /** Change tempo without jumping: the current beat position is kept. */
   setBpm(bpm: number) {
     const pos = this.position();

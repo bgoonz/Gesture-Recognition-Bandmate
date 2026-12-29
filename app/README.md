@@ -27,9 +27,15 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 
 ## Timing
 
-All musical timing goes through one `Scheduler` (`src/core/scheduler`). Quantized chord and drone changes and the rhythm patterns are sent about 60 ms before they sound with Web MIDI timestamps, so they land on the bar even if the browser is busy; nothing makes sound from a bare `setTimeout`. The scheduler ticks from a Worker (`services/ticker.ts`), so it keeps running when the window is hidden behind Logic. Hand signs do pause then (the browser stops sending camera frames), and the page shows a one-line note. Panic is sent twice (now, and after the queued look-ahead has played) and also on `pagehide`. `Bandmate.dispose()` releases notes, timers, listeners, camera and audio.
+All musical timing goes through one `Scheduler` (`src/core/scheduler`). Quantized chord and drone changes and the rhythm patterns are sent 150 ms before they sound with Web MIDI timestamps, so they land on the bar even if the browser is busy; nothing makes sound from a bare `setTimeout`. The scheduler ticks from a Worker (`services/ticker.ts`), so it keeps running when the window is hidden behind Logic. Hand signs do pause then (the browser stops sending camera frames), and the page shows a one-line note. Panic is sent twice (now, and after the queued look-ahead has played) and also on `pagehide`. `Bandmate.dispose()` releases notes, timers, listeners, camera and audio.
 
 With "Mute browser sound" on and the MIDI port open, the browser synth is suspended completely.
+
+If Logic's clock goes silent mid-song, `ClockRouter` carries on with the app's clock at the same beat and tempo, and hands back when the ticks return. The timing nudge shifts timestamps on their way out, never the beat.
+
+## Offline and updates
+
+`npm run build` also writes `dist/sw.js` (`build/offline.ts`), a service worker with a list of every file in the build. It keeps them on the computer (`src/core/offline/shelf.ts`). A new version is downloaded beside the one in use and waits until the player presses “New version: update”, offered only before Start. On `localhost` and `127.0.0.1` the page itself comes from the server while it runs, so an old build never hides the one you are working on. There is no service worker in `npm run dev`.
 
 There is no server; if one is needed later (e.g. to hold the OpenRouter key), add it as a sibling `server/` package.
 

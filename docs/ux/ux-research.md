@@ -160,6 +160,8 @@ The tilt, height and with-a-stick steps can come later as "make this sign strong
 
 ### 8. Soundcheck
 
+*Built on the branch `gig-ready`: see [Gig ready](../guides/gig-ready.md).*
+
 **Now:** readiness is spread over the Start button, the status line, the tempo button ("DAW"), Settings and the MIDI log.
 
 **Do this:** one screen, opened before a gig, with a tick or a fix for each line: camera and light, each sign shown once, sound (a test chord), Logic connected, Logic's tempo arriving, signs backed up. When everything passes, one large **Play** button opens the performance view. This moves the checking out of the performance.
