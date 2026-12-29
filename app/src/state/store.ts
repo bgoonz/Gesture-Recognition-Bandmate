@@ -1,6 +1,7 @@
 // What the UI shows. The Bandmate controller (src/bandmate) is the only writer; components
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import type { KazooLogEntry } from "../core/ai/kazooLog";
+import { NO_LESSONS, type Lessons } from "../core/ai/learned";
 import { create } from "zustand";
 import type { Problem } from "../core/health/problems";
 import type { FollowState } from "../core/drummer/tempoFollower";
@@ -17,8 +18,9 @@ import type { RecordingStep } from "../core/signs/recording";
 import type { Verdict } from "../core/signs/shapeCheck";
 import type { ShowStage } from "../core/signs/showBack";
 import type { SignFix } from "../core/signs/tuning";
-import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
+import { DEFAULT_SETTINGS, type Hearing, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
+import type { Mic } from "../services/microphone";
 import type { PortInfo } from "../services/midi";
 
 export type Mode = "train" | "play";
@@ -128,6 +130,10 @@ export interface AppState {
   /** Kazoo's debug log, newest first. */
   kazooLog: KazooLogEntry[];
   hasAiKey: boolean;
+  /** The microphones to choose from; empty until the browser may use one. */
+  mics: Mic[];
+  /** A way of hearing that is being downloaded. */
+  hearingToCome: Hearing | null;
   /** Parts Kazoo wrote that were kept. */
   keptParts: Part[];
   /** Sections of the song that were saved. */
@@ -139,6 +145,8 @@ export interface AppState {
   /** Signs recorded since they were last saved to a file. */
   notInFile: string[];
   drummer: DrummerState;
+  /** Wordings Kazoo learned from the AI, and the ones it offers to learn. */
+  lessons: Lessons;
   settingsOpen: boolean;
   /** Play shows the workshop too: sign table, buttons, song controls and logs. */
   detailsOpen: boolean;
@@ -186,12 +194,15 @@ export const useAppStore = create<AppState>()(() => ({
   voiceText: "",
   kazooLog: [],
   hasAiKey: false,
+  mics: [],
+  hearingToCome: null,
   keptParts: [],
   sections: [],
   removals: [],
   signVersions: [],
   notInFile: [],
   drummer: { listening: "off", message: "", library: { triggers: [], playing: [] }, teaching: null, heard: null, follow: null },
+  lessons: NO_LESSONS,
   settingsOpen: false,
   detailsOpen: false,
   soundcheck: null,

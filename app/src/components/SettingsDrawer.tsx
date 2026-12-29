@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
-import { CONTROLS } from "../core/controls/catalogue";
+import { control, CONTROLS } from "../core/controls/catalogue";
 import type { Control } from "../core/controls/types";
+import type { Hearing } from "../core/settings";
+import { valueText } from "../core/controls/wording";
 import { shownFix } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
-import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
 import { DrummerStatus } from "./DrummerStatus";
@@ -50,9 +51,17 @@ export function SettingsDrawer() {
 /** The settings of one section, in the order of the control list. */
 const Section = ({ name }: { name: Control["section"] }) => CONTROLS.filter((c) => c.section === name).map((c) => <ControlField key={c.id} id={c.id} />);
 
+const HEARS_WITH: Record<Hearing, string> = {
+  browser: "While Kazoo listens, the browser sends the microphone's sound to Google (Chrome) or Microsoft (Edge).",
+  "browser here": "No audio leaves this computer, and it works offline. The language is downloaded once (about 60 MB). Only newer browsers can do this.",
+  own: "No audio leaves this computer, and it works offline, in any browser. It is downloaded once (about 65 MB). New: it may miss its name more often than the browser does.",
+};
+
 function KazooSetup() {
   const bandmate = useBandmate();
-  const localSpeech = useAppStore((s) => s.settings.localSpeech);
+  const { hearing, mic } = useAppStore((s) => s.settings);
+  const mics = useAppStore((s) => s.mics);
+  const toCome = useAppStore((s) => s.hearingToCome);
   const hasKey = useAppStore((s) => s.hasAiKey);
   const [key, setKey] = useState(getAiKey());
   return (
@@ -63,14 +72,11 @@ function KazooSetup() {
       <p className="hint">
         {hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.
       </p>
-      {localSpeechSupported() && <ControlField id="local_speech" />}
-      <p className="hint">
-        {!speechSupported()
-          ? "This browser has no speech recognition, so Kazoo can't listen. Use Chrome or Edge."
-          : localSpeech
-            ? "No audio leaves this computer, and it works offline. If “Kazoo, stop” feels slow, turn this off."
-            : `While Kazoo listens, the browser sends the microphone's sound to Google (Chrome) or Microsoft (Edge).${localSpeechSupported() ? " Turn this on to keep it here; it downloads the language once (about 60 MB)." : ""} The Kazoo button at the top turns listening on and off.`}
-      </p>
+      <ControlField id="hearing" />
+      {toCome && <p className="hint" role="status">Getting “{valueText(control("hearing"), toCome)}” ready. Kazoo keeps hearing the old way until then.</p>}
+      <p className="hint">{HEARS_WITH[hearing]} The Kazoo button at the top turns listening on and off.</p>
+      <ControlField id="microphone"><Choices all={mics.map((m) => ({ value: m.id, name: m.name }))} chosen={mic} missing="the one you chose" /></ControlField>
+      {!mics.length && <p className="hint">Your microphones show here once Kazoo has listened.</p>}
     </>
   );
 }
@@ -105,8 +111,8 @@ function ExactNumbers() {
 
       <h3>Sound, one by one</h3>
       <p className="hint">“Sound comes from” sets these three together.</p>
-      <ControlField id="midi_output"><Ports names={midi.outputs.map((p) => p.name)} chosen={s.midiOut} /></ControlField>
-      <ControlField id="clock_input"><Ports names={midi.inputs.map((p) => p.name)} chosen={s.clockIn === "auto" ? "" : s.clockIn} /></ControlField>
+      <ControlField id="midi_output"><Choices all={midi.outputs.map(port)} chosen={s.midiOut} /></ControlField>
+      <ControlField id="clock_input"><Choices all={midi.inputs.map(port)} chosen={s.clockIn === "auto" ? "" : s.clockIn} /></ControlField>
       <ControlField id="mute_browser_sound" />
       <p className="hint">
         {midi.clockName ? `Clock input: ${midi.clockName}. ${midi.following ? `Following Logic at ${midi.bpm} BPM.` : "Logic isn't playing, so the app uses its own tempo."}` : "No clock input: the app uses its own tempo."}
@@ -116,12 +122,14 @@ function ExactNumbers() {
   );
 }
 
-/** The connected ports, and the chosen one even while it is unplugged. */
-function Ports({ names, chosen }: { names: string[]; chosen: string }) {
+const port = ({ name }: { name: string }) => ({ value: name, name });
+
+/** What is connected, and the chosen one even while it is unplugged. `missing`: what to call that one. */
+function Choices({ all, chosen, missing = chosen }: { all: { value: string; name: string }[]; chosen: string; missing?: string }) {
   return (
     <>
-      {chosen && !names.includes(chosen) && <option value={chosen}>{chosen} (not connected)</option>}
-      {names.map((n) => <option key={n} value={n}>{n}</option>)}
+      {chosen && !all.some((x) => x.value === chosen) && <option value={chosen}>{missing} (not connected)</option>}
+      {all.map((x) => <option key={x.value} value={x.value}>{x.name}</option>)}
     </>
   );
 }

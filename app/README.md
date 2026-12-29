@@ -15,14 +15,14 @@ npm run replay-hands -- test.json   # how well signs were caught in a recording 
 npm run soak      # 30 minutes of playing by itself: memory, late notes, stuck notes
 ```
 
-Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound). The recorded drums, bass and electric piano are in the repo, in `public/sounds/band/`, with their licences in `LICENSES.md` there.
+Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model, the grand piano samples and the speech models for Kazoo's own hearing (48 MB) in `public/` so the app works offline (without the samples the keys use an electric piano sound; without the speech models Kazoo's own hearing can't be turned on). The recorded drums, bass and electric piano are in the repo, in `public/sounds/band/`, with their licences in `LICENSES.md` there.
 
 ## Layout
 
 | Folder | What | Rules |
 |---|---|---|
 | `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, the replay of recorded hands, the health light's rules, the rehearsal log, hearing the drummer (`drummer/`: hits, taught sounds, tempo following), rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
-| `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, OpenRouter, storage | Thin wrappers, no app logic. |
+| `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, Kazoo's own hearing (`hearing/`), OpenRouter, storage | Thin wrappers, no app logic. |
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
 | `src/bandmate/training.ts` | What surrounds a recording: beeps and spoken prompts, "now show it to me", the first run. The recorders are in `src/core/signs`; `handsFree.ts` wraps them all, so they wait for a hand. | |
 | `src/state/` | Zustand stores: `store.ts` is what the UI shows; `live.ts` holds per-frame values (dwell progress, knob meters, beat lights) that components read with `useLive` (refs, no re-render). | Never put per-frame data in React state. |

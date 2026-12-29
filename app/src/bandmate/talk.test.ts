@@ -146,7 +146,7 @@ describe("refused, with where to do it", () => {
     ["put the congas on the stop sign", "I can't do that: “Stop” always pauses and carries on, so that you can rely on it. Use another sign."],
   ])("%s", async (text, reply) => expect(await onlySays(talkToApp(), text)).toBe(reply));
 
-  it.each(["rename sign one to verse", "sign one should play the congas", "put the shaker on sign two", "switch to the jazz signs", "use sonnet for the AI model", "sound comes from Logic", "turn on speech on this computer"])(
+  it.each(["rename sign one to verse", "sign one should play the congas", "put the shaker on sign two", "switch to the jazz signs", "use sonnet for the AI model", "sound comes from Logic", "set the hearing to the browser online"])(
     "in Play: %s", async (text) => expect(await onlySays(talkToApp({ mode: "play" }), text)).toMatch(/^I can't do that while you play\. Go to Train first/));
 
   it("“next beat” gets the two that exist", async () => {

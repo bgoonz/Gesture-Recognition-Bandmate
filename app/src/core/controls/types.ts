@@ -1,6 +1,6 @@
 // What a control is: one setting or top-bar value, described once. The screen, the voice rules,
 // the AI's tool, the saved-value checks and the answers all read these.
-import type { ChordSigns, Settings } from "../settings";
+import type { ChordSigns, Hearing, Settings } from "../settings";
 
 export type Value = boolean | number | string;
 
@@ -12,7 +12,8 @@ export interface ControlContext {
   readonly followingLogic: boolean;
   /** Whether Logic can be reached; "choose" when several connections could be it. */
   readonly logic: "found" | "choose" | "none" | "blocked" | "not started";
-  readonly localSpeechSupported: boolean;
+  /** The ways of hearing this browser has. */
+  readonly hearing: readonly Hearing[];
   /** "Start camera + sound" was pressed. */
   readonly started: boolean;
   readonly dawConnected: boolean;
@@ -22,7 +23,7 @@ export interface ControlContext {
   update(patch: Partial<Settings>): void;
   setChordSigns(how: ChordSigns): void;
   soundFrom(source: "computer" | "logic"): void;
-  setLocalSpeech(on: boolean): void;
+  setHearing(hearing: Hearing): void;
 }
 
 /** One of the things a request could mean: what to call it, and the arguments that mean only that. */

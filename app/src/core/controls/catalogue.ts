@@ -4,7 +4,7 @@ import { soundSource } from "../midi/soundSource";
 import { MAX_NUDGE_MS } from "../scheduler/scheduler";
 import { canSwing, METERS, type Meter } from "../music/meter";
 import { TONICS, type Mode, type Tonic } from "../music/theory";
-import { DEFAULT_SETTINGS, type ChordSigns, type Settings } from "../settings";
+import { DEFAULT_SETTINGS, HEARING, type ChordSigns, type Hearing, type Settings } from "../settings";
 import { INSTRUMENT_WORDS, INSTRUMENTS, type Instrument } from "../signs/instruments";
 import { SENSITIVITY, toSensitivity, toStrict } from "../signs/tuning";
 import { choice, number, onOff } from "./build";
@@ -186,12 +186,29 @@ export const CONTROLS: readonly Control[] = [
     help: "This computer plays drums, bass and riffs from recordings of real instruments. When this is off, a synth makes them.",
     hint: ({ recorded }) => (recorded ? "Drums, bass and riffs are recordings of real instruments. Untick to compare with the synth." : "A synth makes the drums, bass and riffs. Tick to compare with real instruments."),
   }),
-  onOff("localSpeech", {
-    id: "local_speech", label: "Recognize speech on this computer", says: ["recognize speech on this computer", "speech on this computer", "local speech"], section: "set up once", voice: "train", where: SETUP,
-    help: "Speech is recognized here, so no audio leaves this computer.",
-    note: (on) => (on ? "once its download is done" : undefined),
-    ready: (ctx, on) => (on && !ctx.localSpeechSupported ? "this browser can't recognize speech on the computer" : null),
-    set: (ctx, on) => ctx.setLocalSpeech(on as boolean),
+  choice("hearing", [
+    { value: "browser", label: "the browser, over the internet", says: ["the browser online", "online", "the internet", "the cloud", "google"] },
+    { value: "browser here", label: "the browser, on this computer", says: ["the browser on this computer", "the browser offline"] },
+    { value: "own", label: "Kazoo's own hearing, on this computer", says: ["its own hearing", "own hearing", "your own hearing", "kazoo s own hearing", "your own ears", "itself", "yourself"] },
+  ], {
+    id: "hearing", label: "Kazoo hears with", says: ["hearing", "speech recognition"], section: "set up once", voice: "train", where: SETUP,
+    help: "What turns speech into words. On this computer, no audio leaves it and no internet is needed.",
+    note: (how) => (how === "browser" ? undefined : "once its download is done"),
+    ready: (ctx, how) => {
+      if (ctx.hearing.includes(how as Hearing)) return null;
+      return how === "browser" ? "this browser has no speech recognition" : "this browser can't recognize speech on the computer";
+    },
+    set: (ctx, how) => ctx.setHearing(how as Hearing),
+    clean: (saved) => {
+      // It used to be "speech on this computer", on or off.
+      if ((saved as { localSpeech?: unknown }).localSpeech === true && saved.hearing === DEFAULT_SETTINGS.hearing) return { hearing: "browser here" };
+      return { hearing: HEARING.includes(saved.hearing) ? saved.hearing : DEFAULT_SETTINGS.hearing };
+    },
+  }),
+  choice("mic", [{ value: "", label: "the computer's usual one", says: ["the usual one"] }], {
+    id: "microphone", label: "Kazoo's microphone", says: ["microphone", "mic"], section: "set up once", voice: "never", where: SETUP,
+    help: "The microphone Kazoo listens to.",
+    open: true, clean: undefined,
   }),
 
   // ----- Settings: Fix a problem -----

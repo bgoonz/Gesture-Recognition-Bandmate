@@ -106,7 +106,7 @@ A sentence can produce several. If any one is invalid, none is applied.
 - **Turn the model's extra thinking off.** It is on by default for [Haiku 5.5](https://openrouter.ai/anthropic/claude-haiku-5.5) and for [DeepSeek's own API](https://api-docs.deepseek.com/api/create-chat-completion/), and this is a simple translation job.
 - **Tell it the last few commands**, including those handled locally, so "a bit more" works.
 - **Always leave it a way to ask or decline**, so it isn't pushed into a wrong action.
-- **Learn phrases.** When the AI understands a new wording correctly, offer in Train to remember it. From then on it is a local rule: instant, free and the same every time.
+- **Learn phrases.** When the AI understands a new wording correctly, offer in Train to remember it. From then on it is a local rule: instant, free and the same every time. Built on `kazoo-hearing`; see [below](#learned-phrases).
 
 Checking arguments matters because that is where voice systems tend to go wrong. In [one 2026 study](https://arxiv.org/html/2605.15104), the largest group of failures (40 to 57%, depending on the model) had the right tool with a wrong value. In [another](https://arxiv.org/html/2604.22821), the best speech model got 92% of direct commands right but only 33% of requests where the meaning was implied. Those studies used other models and tasks, so treat them as a warning, not a forecast.
 
@@ -147,7 +147,23 @@ Run the same test on Haiku 5.5, DeepSeek V4.1 Flash and Kimi K2.6:
 
 Suggested bar: at least 95% exactly right, no wrong action that stops or changes the music, and under 1.5 seconds for 95% of requests. These are our targets, not a standard. On the estimates above, all three together should cost under $5. It needs an OpenRouter key.
 
-Today's tests check only that these sentences go to the AI, not what the AI does with them.
+The test is written, and hasn't been run. In `app/`:
+
+```
+npm run compare-models                                  # what it would do and cost; sends nothing
+OPENROUTER_API_KEY=… npm run compare-models -- --go     # runs it, about $2; stops before $5
+```
+
+It leaves a report in `app/logs/`. The sentences and the accepted answers are in `app/scripts/compare-models/sentences.ts`. `npm test` checks that each sentence really goes to the AI, and that the scoring works. One request to one model can be tried first with `--runs 1 --model haiku` (about 5 cents).
+
+The accepted answers are our judgment. Read the misses in the report before blaming a model: some may deserve to be added.
+
+## Learned phrases
+
+- Offered when the AI understood a request and all of it was done. The offer waits in Train, under Ask Kazoo. **Nothing is learned without a click**, and nothing appears in Play.
+- Never offered: music the AI wrote; anything about one sign or name; words that point at something ("that", "again", "the other one"); a step that led to an exact number ("a touch faster" → 95); an answer to a question from the AI; a request that was undone.
+- Kazoo's own rules come first, "stop" above all. A learned phrase is only looked up when no rule understands the sentence, and only when all its words match, politeness aside. It then passes the same checks as any other request.
+- Kept in this browser (`bandmate.phrases.v1`). Code: `core/ai/learned.ts`, `bandmate/lessons.ts`.
 
 ## Order of work
 

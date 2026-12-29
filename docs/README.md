@@ -84,6 +84,7 @@ at the time; later decisions are noted where they apply.
 | [06 Similar projects](research/06-similar-projects.md) | AirChords, gesture-synth, gesture.live, CamMIDI, Wekinator, etc. |
 | [07 Architecture options and MVP](research/07-architecture-and-mvp.md) | Two candidate stacks, an extensible "gesture → intent → action" design, an MVP scope |
 | [08 Open questions](research/08-open-questions.md) | Things to decide together |
+| [Kazoo's own hearing](research/kazoo-hearing.md) | Hearing "Kazoo" and turning speech into text on the computer itself: which models, their licences, how well they do, and choosing a microphone |
 | [Musical communication in sign](research/asl-music-communication.md) | How Deaf musicians and signing ensembles communicate music (ASL, Soundpainting, Rhythm with Signs, band signals), and what Bandmate can borrow |
 
 Note: `sound-options.md` was written separately and leans harder toward "the app never

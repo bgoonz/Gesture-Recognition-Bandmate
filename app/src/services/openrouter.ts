@@ -9,7 +9,7 @@ export const getAiKey = () => localStorage.getItem(AI_KEY_STORAGE) ?? "";
 export const setAiKey = (key: string) => (key ? localStorage.setItem(AI_KEY_STORAGE, key) : localStorage.removeItem(AI_KEY_STORAGE));
 
 /** Thinking first would take longer than a player can wait. Models that can't switch it off get the least of it. */
-const EFFORT: Record<string, "none" | "low"> = { "anthropic/claude-haiku-5.5": "none" };
+const EFFORT: Record<string, "none" | "low"> = { "anthropic/claude-haiku-5.5": "none", "deepseek/deepseek-v4.1-flash-1214": "none", "moonshotai/kimi-k2.6": "none" };
 
 /** What one call used, as OpenRouter reports it with every answer. Without a cost, the call failed or was cut off. */
 export interface AiUse {
@@ -21,12 +21,12 @@ export interface AiUse {
   answerTokens?: number;
 }
 
-/** OpenRouter, telling `onUse` what each call cost. */
-export const openRouter = (onUse: (use: AiUse) => void): Complete => async (request) => {
+/** OpenRouter with this key, telling `onUse` what each call cost. */
+export const openRouter = (key: () => string, onUse: (use: AiUse) => void): Complete => async (request) => {
   const t0 = performance.now();
   let use: Partial<AiUse> = {};
   try {
-    const { message, usage } = await post(request);
+    const { message, usage } = await post(key(), request);
     use = { cost: usage?.cost, promptTokens: usage?.prompt_tokens, answerTokens: usage?.completion_tokens };
     return message;
   } finally {
@@ -39,11 +39,11 @@ interface Answer {
   usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
-async function post({ model, messages, tools, signal }: Parameters<Complete>[0]): Promise<Answer> {
+async function post(key: string, { model, messages, tools, signal }: Parameters<Complete>[0]): Promise<Answer> {
   const res = await fetch(URL, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${getAiKey()}`, "Content-Type": "application/json", "X-Title": "Bandmate" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Bandmate" },
     body: JSON.stringify({ model, messages, tools, max_tokens: 2500, temperature: 0.2, reasoning: { effort: EFFORT[model] ?? "low" } }),
   });
   if (!res.ok) {

@@ -10,10 +10,11 @@ Guiding rule, as everywhere in this app: in Play, Kazoo asks nothing of the drum
 
 Built on Dec 21, 2026 and tested with unit tests and simulated speech, not yet with a real voice or hands: stage 1, stage 2, stage 3 (examples sit in the Train panel instead of a separate command sheet), stage 5, and from stage 6 "add my chords", swapping a slot, drop out / come back / fades and builds, and signs by name. From stage 4: the microphone question, holding K to talk, and on-device recognition as an option that is off until "Kazoo, stop" has been timed on real machines.
 
-Not built: stage 7, except two parts:
+Not built: stage 7, except three parts:
 
 - The foot switch and MIDI pad for panic and push-to-talk (branch `gig-ready`).
 - The rehearsal log (branch `diagnostics`, Dec 29, 2026). It starts with Start and writes down every sign that fired and how close the match was, what Kazoo heard, what it did, and what the AI cost. The last 30 are kept in this browser, under Settings, Rehearsal log. Talk that isn't for Kazoo is only counted, so other people's words are never kept. An AI request that was cancelled has an unknown cost and is counted as such.
+- Kazoo's own hearing, off by default, and a choice of microphone (branch `kazoo-hearing`, Dec 29, 2026). How, why and how well: [Kazoo's own hearing](../research/kazoo-hearing.md).
 
 **Dec 24, 2026: layers and sections.** Tested with unit tests and simulated speech, not yet with a real voice or hands. All of it works without the AI key, and "undo" takes each back.
 
@@ -142,8 +143,8 @@ Each stage ships on its own. Order is by what Bryan hit first.
 
 ### Stage 7: later
 
-- A trained "Kazoo" wake word (openWakeWord) and MoonshineJS as engines for browsers without on-device recognition.
-- Talkback mic selection. The Web Speech API always uses the system default microphone, so this needs one of those engines.
+- **Built on `kazoo-hearing`.** A "Kazoo" wake word and speech-to-text on this computer, for browsers without recognition of their own. Not with openWakeWord and MoonshineJS as first written here: [what was chosen instead](../research/kazoo-hearing.md).
+- **Built on `kazoo-hearing`.** Talkback mic selection, for Kazoo's own hearing and also for the browser's: Chrome and Edge 135 and later can listen to a chosen microphone.
 - Foot switch and MIDI pad for panic and push-to-talk.
 - A rehearsal log: every trigger, transcript, action and AI cost, to tune thresholds from real use. **Built.**
 

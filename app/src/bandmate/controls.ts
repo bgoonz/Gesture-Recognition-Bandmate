@@ -4,7 +4,7 @@ import { run, type Outcome } from "../core/controls/gate";
 import { touch, type Touched } from "../core/controls/touched";
 import type { Command, ControlContext, Source, Value } from "../core/controls/types";
 import { logicPort } from "../core/midi/soundSource";
-import { localSpeechSupported } from "../services/speech";
+import { hearingSupported } from "../services/listen";
 import { useAppStore } from "../state/store";
 import type { Bandmate } from "./Bandmate";
 import { toolProblem } from "./aiTools";
@@ -24,8 +24,8 @@ function contextFor(app: Bandmate): ControlContext {
       if (!app.midi.access) return useAppStore.getState().phase === "running" ? "blocked" : "not started";
       return logicPort(app.connectedOutputs(), app.settings.midiOut).kind;
     },
-    get localSpeechSupported() {
-      return localSpeechSupported();
+    get hearing() {
+      return hearingSupported();
     },
     get started() {
       return useAppStore.getState().phase !== "idle";
@@ -40,7 +40,7 @@ function contextFor(app: Bandmate): ControlContext {
     update: (patch) => app.updateSettings(patch),
     setChordSigns: (how) => app.setChordSigns(how),
     soundFrom: (source) => (source === "logic" ? void app.soundFromLogic() : app.soundFromComputer()),
-    setLocalSpeech: (on) => void app.setLocalSpeech(on),
+    setHearing: (how) => void app.setHearing(how),
   };
 }
 

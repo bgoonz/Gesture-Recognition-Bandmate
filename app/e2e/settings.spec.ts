@@ -110,7 +110,7 @@ test("every setting in the control list is on screen under its own name", async 
   const labels = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path);
     const { CONTROLS } = await load("/src/core/controls/catalogue.ts");
-    const inSettings = (CONTROLS as { id: string; label: string; section: string }[]).filter((x) => x.section !== "top bar" && x.id !== "local_speech"); // not every browser has local speech
+    const inSettings = (CONTROLS as { id: string; label: string; section: string }[]).filter((x) => x.section !== "top bar");
     return inSettings.map((x) => x.label);
   });
   expect(labels.length).toBeGreaterThan(10);

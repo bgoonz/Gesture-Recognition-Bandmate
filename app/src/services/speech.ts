@@ -3,7 +3,9 @@
 //
 // Trade-off: Chrome and Edge transcribe in the cloud, so while listening is on the audio is
 // streamed to Google (Chrome) or Microsoft (Edge), and it needs the internet. Newer Chrome can do
-// it on this computer instead (`local`), after a one-time language download.
+// it on this computer instead (`local`), after a one-time language download. For browsers with
+// neither, there is Kazoo's own hearing (hearing/ownEars.ts).
+import { closeMic, MIC_GONE, openMic, type OpenMic } from "./microphone";
 
 interface Alternative {
   transcript: string;
@@ -22,7 +24,7 @@ interface RecognitionLike {
   onend: (() => void) | null;
   processLocally?: boolean;
   phrases?: unknown[];
-  start(): void;
+  start(audio?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
 }
@@ -44,6 +46,24 @@ export const speechSupported = () => !!recognizer();
 /** Can this browser recognize speech on this computer at all? */
 export const localSpeechSupported = () => !!recognizer()?.available;
 
+let takesTrack: boolean | null = null;
+/**
+ * Can speech recognition listen to a microphone of our choice? Chrome and Edge can since version 135.
+ * One that can refuses something that isn't a track; one that can't ignores it and starts, so it is stopped at once.
+ */
+function canChooseMic(SR: Ctor): boolean {
+  if (takesTrack !== null) return takesTrack;
+  const probe = new SR();
+  try {
+    probe.start({} as MediaStreamTrack);
+    probe.abort();
+    takesTrack = false;
+  } catch (e) {
+    takesTrack = e instanceof TypeError;
+  }
+  return takesTrack;
+}
+
 /** Get on-device recognition ready, downloading the language if needed (once, about 60 MB). Throws if it can't. */
 export async function prepareLocalSpeech(): Promise<void> {
   const SR = recognizer();
@@ -57,6 +77,8 @@ export interface ListenOptions {
   local?: boolean;
   /** Words to expect, so they are heard right. Only used with `local`. */
   phrases?: string[];
+  /** The microphone's id; "" is the computer's usual one. */
+  mic?: string;
 }
 
 /** Expected words, in browsers that take them. */
@@ -73,7 +95,7 @@ export interface ListenHandlers {
 }
 
 /** Listen until the returned function is called. Restarts after silences and network blips. */
-export function listenContinuously(h: ListenHandlers, { local = false, phrases = [] }: ListenOptions = {}): () => void {
+export function listenContinuously(h: ListenHandlers, { local = false, phrases = [], mic = "" }: ListenOptions = {}): () => void {
   const SR = recognizer();
   if (!SR) {
     h.onError("This browser has no speech recognition. Use Chrome or Edge.", true);
@@ -84,6 +106,7 @@ export function listenContinuously(h: ListenHandlers, { local = false, phrases =
   let usePhrases = local && phrases.length > 0;
   let rec: RecognitionLike | null = null;
   let restart: ReturnType<typeof setTimeout> | undefined;
+  let chosen: OpenMic | null = null;
 
   const begin = () => {
     if (stopped) return;
@@ -123,15 +146,34 @@ export function listenContinuously(h: ListenHandlers, { local = false, phrases =
       if (!stopped) restart = setTimeout(begin, delay);
     };
     try {
-      rec.start();
+      const track = chosen?.stream.getAudioTracks()[0];
+      if (track?.readyState === "live") rec.start(track);
+      else rec.start();
     } catch {
       restart = setTimeout(begin, 1000);
     }
   };
-  begin();
+
+  /** Only for a chosen microphone: the usual one starts without waiting for anything. */
+  const beginWithMic = async () => {
+    try {
+      if (canChooseMic(SR)) {
+        const opened = await openMic(mic);
+        if (stopped) return closeMic(opened);
+        chosen = opened;
+        if (opened.substitute) h.onError(MIC_GONE, false);
+      } else h.onError("This browser always uses the computer's usual microphone. To use the one you chose, set “Kazoo hears with” to Kazoo's own hearing.", false);
+    } catch {
+      // Blocked or busy: the recognizer runs into the same thing and says what to do.
+    }
+    begin();
+  };
+  if (mic) void beginWithMic();
+  else begin();
 
   return () => {
     stopped = true;
+    closeMic(chosen);
     clearTimeout(restart);
     rec?.abort();
   };

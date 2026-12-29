@@ -113,6 +113,8 @@ describe("misheard", () =>
     ["scene for", "launch_scene 4"],
     ["paws", "pause true"],
     ["undue that", "undo"],
+    ["and do that", "undo"], // Kazoo's own hearing
+    ["bring in the condos", "rhythm congas true"],
     ["clear the mini log", "clear_log midi"],
     ["open the setting", "settings_panel true"],
   ]));
@@ -203,3 +205,13 @@ describe("its name, as recognizers write it", () => {
   });
   it.each(["casino", "cuckoo", "the zoo", "bamboo", "cashew", "kung fu"])("not %s", (word) => expect(heard(`${word} bring in the congas`)).toBeNull());
 });
+
+describe("requests whose other half used to be dropped", () =>
+  check([
+    ["let everything drop out for eight and then come back", "drop_out 8"],
+    ["mute just the bass please", "rhythm bassGroove false"],
+    ["mute everything but the bass", "rhythms_only bassGroove"],
+    ["bring in the congas with a shaker on top", "AI"],
+    ["play a sad chord loop in a minor", "AI"],
+    ["loop one five sex four", "play_progression 1564"],
+  ]));

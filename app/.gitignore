@@ -4,6 +4,7 @@ dist
 public/mediapipe
 public/models
 public/samples
+public/hearing
 *.local
 tsconfig.tsbuildinfo
 test-results

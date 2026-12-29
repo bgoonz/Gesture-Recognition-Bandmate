@@ -45,5 +45,5 @@ export default defineConfig({
     target: "es2022",
     rollupOptions: { output: { manualChunks: { react: ["react", "react-dom", "zustand"], audio: ["tone"], strudel: ["@strudel/core", "@strudel/mini", "acorn"] } } },
   },
-  test: { include: ["src/**/*.test.ts"], environment: "node" },
+  test: { include: ["{src,scripts}/**/*.test.ts"], environment: "node" },
 });

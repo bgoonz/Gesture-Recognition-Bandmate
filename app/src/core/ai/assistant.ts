@@ -23,6 +23,8 @@ export type Complete = (req: { model: string; messages: ChatMessage[]; tools: To
 
 /** user: the request; route: local or AI; writing: what the player has to wait for; tool: an action and its result; error: why one failed; assistant: the reply. */
 export type AssistantEvent =
+  /** The AI understood a request that made sense by itself, and all of it was done. */
+  | { kind: "understood"; request: string; calls: readonly Call[]; text: string }
   | { kind: "user" | "route" | "writing" | "tool"; text: string }
   | { kind: "error"; text: string; /** An error about code it wrote: that code. */ code?: string }
   | { kind: "assistant"; text: string; /** The request it answers. */ request: string; /** Something newer was asked meanwhile. */ late: boolean };
@@ -163,12 +165,12 @@ export class Assistant {
     try {
       const first = await complete();
       if (!first) return null;
-      const { reply, badMusic } = this.follow(first, run);
+      const { reply, badMusic } = this.follow(first, run, text);
       if (!writing || !badMusic) return reply;
       const results = first.tool_calls!.map((c): ChatMessage => ({ role: "tool", tool_call_id: c.id, content: `Nothing was done. ${reply} Send every call again, corrected.` }));
       messages.push(first, ...results);
       const second = await complete();
-      return second && this.follow(second, run).reply;
+      return second && this.follow(second, run, text).reply;
     } finally {
       clearTimeout(timer);
       if (this.busy === controller) this.busy = null;
@@ -176,11 +178,17 @@ export class Assistant {
   }
 
   /** Do what the AI made of the request: all of it, or none. Only a question or a refusal is shown in its own words. */
-  private follow(answer: ChatMessage, run: Run): { reply: string; badMusic?: boolean } {
+  private follow(answer: ChatMessage, run: Run, request: string): { reply: string; badMusic?: boolean } {
     const calls = readCalls(answer);
     if (calls && !calls.length) return { reply: answer.content?.trim() || DIDNT_GET_THAT };
     const { ok, reply, refused }: Checked = calls ? this.d.conversation.check(calls, "ai") : { ok: false, reply: cannot("the AI's answer was garbled") };
-    if (ok) return { reply: this.runAll(calls!, { ...run, source: "ai" }) };
+    if (ok) {
+      const before = run.did.length;
+      const did = this.runAll(calls!, { ...run, source: "ai" });
+      const answered = this.history.at(-1)?.content?.endsWith("?"); // so the words may only answer that question
+      if (run.did.length - before === calls!.length && !answered) this.d.onEvent({ kind: "understood", request, calls: calls!, text: did });
+      return { reply: did };
+    }
     this.d.onEvent({ kind: "error", text: `${answer.tool_calls!.map((c) => `${c.function.name}(${c.function.arguments})`).join(", ")}: ${reply}`, code: typeof refused?.args.code === "string" ? refused.args.code : undefined });
     return { reply, badMusic: !calls || refused?.name === "play_part" };
   }

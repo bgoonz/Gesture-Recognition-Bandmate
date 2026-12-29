@@ -10,6 +10,9 @@ export type ChordSigns = (typeof CHORD_SIGNS)[number];
 /** What guides a recording, besides the words on the video. */
 export const RECORDING_PROMPTS = ["voice", "beeps", "off"] as const;
 export type RecordingPrompts = (typeof RECORDING_PROMPTS)[number];
+/** Who turns speech into words: the browser online, the browser on this computer, or Kazoo itself on this computer. */
+export const HEARING = ["browser", "browser here", "own"] as const;
+export type Hearing = (typeof HEARING)[number];
 
 export interface Settings {
   /** What the player plays: training shows each sign with it in hand. */
@@ -55,8 +58,9 @@ export interface Settings {
   kazoo: boolean;
   /** The microphone question has been answered. */
   micAsked: boolean;
-  /** Recognize speech on this computer (browsers that can) instead of in the cloud. */
-  localSpeech: boolean;
+  hearing: Hearing;
+  /** The microphone Kazoo listens to, by the browser's id for it ("" = the computer's usual one). */
+  mic: string;
   /** Taught hits and MIDI pads do what they were set to. */
   hitTriggers: boolean;
   /** The app's own tempo follows the drummer. */
@@ -78,6 +82,6 @@ export const DEFAULT_SETTINGS: Settings = {
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", nudge: 0, switches: { panic: null, talk: null }, heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
-  kazoo: true, micAsked: false, localSpeech: false,
+  kazoo: true, micAsked: false, hearing: "browser", mic: "",
   hitTriggers: false, followTempo: false, hitSensitivity: 50, signZone: false, zoneLine: 50,
 };

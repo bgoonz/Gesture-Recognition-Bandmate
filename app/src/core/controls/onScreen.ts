@@ -8,6 +8,7 @@ const does = (id: string): Counterpart => ({ does: id });
 const not = (why: string): Counterpart => ({ not: why });
 
 const RECORDING = not("part of recording a sign, which is done by hand");
+const PHRASES = not("choosing what Kazoo learns is done by hand, in Train");
 const SIGN_SETS = not("making and naming sign sets is done by hand");
 
 /** The app's methods that the screen calls. */
@@ -32,6 +33,9 @@ export const METHODS: Record<string, Counterpart> = {
   renamePart: does("rename_saved"),
   forgetSection: does("delete"),
   renameSection: does("rename_saved"),
+  rememberPhrase: PHRASES,
+  declinePhrase: PHRASES,
+  forgetPhrase: PHRASES,
   useVocabulary: does("use_vocabulary"),
   deleteVocabulary: does("delete"),
   createVocabulary: SIGN_SETS,

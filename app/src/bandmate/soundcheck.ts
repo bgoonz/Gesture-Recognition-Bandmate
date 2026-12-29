@@ -89,7 +89,7 @@ export class Soundcheck {
       chord: seen.chord,
       logic: settings.midiOut ? { port: settings.midiOut, connected: midi.connected, clockPort: midi.clockName, followsClock: settings.clockIn !== "", bpm: seen.logicBpm } : null,
       switches: [...(panic ? [{ name: "the one that stops everything", pressed: seen.pressed.has("panic") }] : []), ...(talk ? [{ name: "the one for talking to Kazoo", pressed: seen.pressed.has("talk") }] : [])],
-      kazoo: settings.kazoo && settings.micAsked ? { heard: seen.heardVoice, error: voice === "error" ? voiceText : null, needsInternet: !settings.localSpeech, online: navigator.onLine } : null,
+      kazoo: settings.kazoo && settings.micAsked ? { heard: seen.heardVoice, error: voice === "error" ? voiceText : null, needsInternet: settings.hearing === "browser", online: navigator.onLine } : null,
       backedUp: this.backups[app.vocabulary.id] === this.printOf(app.vocabulary),
       offline,
     };

@@ -6,8 +6,8 @@ import { join, relative, resolve, sep } from "node:path";
 import { build, type Plugin, type ResolvedConfig } from "vite";
 import type { Release } from "../src/core/offline/shelf";
 
-/** For browsers so old that the app doesn't run there anyway; 20 MB of them. */
-const LEFT_OUT = /nosimd|^sw\.js$/;
+/** For browsers so old that the app doesn't run there anyway (20 MB), and Kazoo's own hearing (48 MB), which is fetched and kept once it is turned on. */
+const LEFT_OUT = /nosimd|^hearing\/|^sw\.js$/;
 
 const fingerprint = (data: string | Buffer) => createHash("sha256").update(data).digest("hex").slice(0, 16);
 

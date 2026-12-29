@@ -111,3 +111,18 @@ describe("WakeParser after a question from Kazoo", () => {
     expect(p.feed("bring in the congas", true, 200)).toBeNull();
   });
 });
+
+describe("WakeParser.attentive", () => {
+  it("is true only while words count without the name", () => {
+    const p = new WakeParser({ windowMs: 6000 });
+    expect(p.attentive(500)).toBe(false);
+    p.hold();
+    expect(p.attentive(1000)).toBe(true);
+    p.release(2500);
+    expect(p.attentive(2000)).toBe(true);
+    expect(p.attentive(3000)).toBe(false);
+    p.feed("kazoo", true, 10_000);
+    expect(p.attentive(12_000)).toBe(true);
+    expect(p.attentive(17_000)).toBe(false);
+  });
+});
