@@ -1,6 +1,7 @@
 // Every setting and every value in the top bar. A new one is added here and nowhere else.
 import { HAND_KNOBS, NEWEST_LAYER } from "../intents/intents";
 import { soundSource } from "../midi/soundSource";
+import { MAX_NUDGE_MS } from "../scheduler/scheduler";
 import { canSwing, METERS, type Meter } from "../music/meter";
 import { TONICS, type Mode, type Tonic } from "../music/theory";
 import { DEFAULT_SETTINGS, type ChordSigns, type Settings } from "../settings";
@@ -182,6 +183,12 @@ export const CONTROLS: readonly Control[] = [
     help: "How far the knobs move per hand movement.",
     min: 0.5, max: 2, step: 0.1, unit: "", nudge: 0.2, slider: {},
   }),
+  number("nudge", {
+    id: "timing_nudge", label: "Timing nudge", says: ["timing nudge", "nudge", "sound timing"], section: "exact numbers", voice: "always", where: EXACT,
+    help: "Sends the music a little earlier or later. If Bandmate sounds late against your playing, go below 0.",
+    hint: () => "If Bandmate sounds late against your playing or Logic, go below 0. It moves everything that lands in time; a change that lands right away can't come earlier.",
+    min: -MAX_NUDGE_MS, max: MAX_NUDGE_MS, step: 5, unit: " ms", nudge: 10, up: ["later"], down: ["earlier"], slider: { low: "earlier", high: "later" },
+  }),
   choice("chordSigns", [
     { value: "take over", label: "takes over (the loop ends)", says: ["takes over", "end the loop", "ends the loop", "normal"] },
     { value: "add", label: "joins the end of the loop", says: ["joins", "join", "joins the loop", "join the loop"] },
@@ -217,6 +224,7 @@ export const CONTROLS: readonly Control[] = [
 
 /** Settings without a control of their own, and why. */
 export const NOT_CONTROLS: Partial<Record<keyof Settings, string>> = {
+  switches: "a foot switch or pad is chosen by pressing it",
   micAsked: "remembers that the microphone question was answered; Kazoo listening sets it",
 };
 

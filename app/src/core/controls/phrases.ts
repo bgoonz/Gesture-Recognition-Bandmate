@@ -50,10 +50,10 @@ function onOff(c: OnOffControl, s: string): boolean | "toggle" | null {
 const UP = "up|higher|more|raise|increase";
 const DOWN = "down|lower|less|decrease|reduce";
 const UNIT = "(?: (?:percent|bpm|beats per minute|beats|ms|milliseconds?|palms(?: per second| s)?))?";
-const N = `(\\d+(?:\\.\\d+)?)${UNIT}`;
+const N = `(-?\\d+(?:\\.\\d+)?)${UNIT}`;
 
 function number(c: NumberControl, s: string): Omit<Command, "control"> | null {
-  s = digits(s);
+  s = digits(s).replace(/\b(?:minus|negative) (?=\d)/g, "-");
   if (c.unit === " ms") s = s.replace(/\bhalf second\b/, "500").replace(/(\d+(?:\.\d+)?) seconds?\b/, (_, n) => String(Number(n) * 1000));
   const up = [UP, ...(c.up ?? [])].join("|");
   const down = [DOWN, ...(c.down ?? [])].join("|");

@@ -64,6 +64,14 @@ const asked = (c: (typeof CONTROLS)[number], n: string) => [
 ];
 const questions = CONTROLS.flatMap((c) => names(c.id).flatMap((n) => asked(c, n).map((q) => [q, c.id] as const)));
 
+describe("numbers below zero", () => {
+  it.each(["timing nudge minus twenty", "timing nudge -20", "set the timing nudge to negative 20"])("%s", (text) => {
+    const { app, say } = fakeTalk();
+    say(text);
+    expect(app.settings.nudge).toBe(-20);
+  });
+});
+
 describe("every question is answered in Train and in Play, and changes nothing", () => {
   it.each(questions)("%s", (text, id) => {
     for (const mode of ["train", "play"] as const) {

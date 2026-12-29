@@ -11,8 +11,10 @@ import { now as perfNow } from "../clock/clock";
  * the page is ever kept busy (hand tracking, drawing), or notes are missed and the music is choppy.
  */
 export const LOOKAHEAD_MS = 150;
+/** The timing nudge moves timed MIDI by at most this much. Earlier eats into the head start above. */
+export const MAX_NUDGE_MS = 60;
 /** Panic is sent again this long after, once everything already queued with a timestamp has played. */
-export const PANIC_REPEAT_MS = LOOKAHEAD_MS + 10;
+export const PANIC_REPEAT_MS = LOOKAHEAD_MS + MAX_NUDGE_MS + 10;
 
 /** Calls back about every 10 ms. Must keep running when the page is hidden (a Worker does; setInterval does not). */
 export interface Ticker {

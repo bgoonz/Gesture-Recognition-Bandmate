@@ -18,6 +18,7 @@ export class BandmateMidiEngine {
   sevenths = false;
   quantize: Quantize = "bar";
   velocity = 90;
+  private readonly macros = new Map<number, number>();
   held: Record<HeldRole, number[]> = { pad: [], keys: [], bass: [], drone: [] };
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
@@ -188,6 +189,7 @@ export class BandmateMidiEngine {
   /** Macro CC (index 0..3), value 0..127. */
   setMacro(index: number, value: number) {
     const v = Math.max(0, Math.min(127, Math.round(value)));
+    this.macros.set(index, v);
     this.send([CC | channelOf("control"), CONTRACT.macroCCs[index], v]);
   }
 
@@ -212,15 +214,19 @@ export class BandmateMidiEngine {
     (Object.keys(CONTRACT.channels) as Role[]).forEach((r) => this.send([CC | channelOf(r), ALL_NOTES_OFF, 0]));
   }
 
-  /** The DAW port came back: it holds none of what we think is sounding. Silence it, then start the chord and drone again on the next bar. */
+  /**
+   * Another instrument plays from now on (the DAW port went away or came back), and it knows none of
+   * what is sounding. Silence it, set its knobs, then start the chord and drone again on the next bar.
+   */
   resync() {
     const { chord } = this;
-    const drone = this.held.drone.length > 0;
+    const drone = [...this.held.drone];
     this.panic();
-    if (!chord && !drone) return;
+    this.macros.forEach((v, k) => this.setMacro(k, v));
+    if (!chord && !drone.length) return;
     this.scheduler?.after(PANIC_REPEAT_MS + 10, () => {
       if (chord && !this.sounding) this.ask(chord);
-      if (drone && !this.held.drone.length) this.droneOn();
+      if (drone.length && !this.held.drone.length) this.later((at) => this.swap("drone", drone, 80, at));
     });
   }
 }

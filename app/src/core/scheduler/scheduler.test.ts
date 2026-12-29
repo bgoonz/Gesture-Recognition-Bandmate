@@ -99,12 +99,12 @@ describe("Scheduler", () => {
     expect(ticker.running).toBe(false);
   });
 
-  it("falls back to the app's clock when the DAW's ticks stop, and plays what was waiting", () => {
+  it("when the DAW's ticks stop, a waiting change still lands on the bar it was waiting for", () => {
     const time = { t: 0 };
     const internal = new InternalClock({ bpm: 120, now: () => time.t });
     internal.start();
     const midi = new MidiClock({ now: () => time.t });
-    const router = new ClockRouter(internal);
+    const router = new ClockRouter(internal, () => time.t);
     router.external = midi;
     const rebased: number[] = [];
     const scheduler = new Scheduler({ clock: router, ticker: fakeTicker(), now: () => time.t, onRebase: () => rebased.push(time.t) });
@@ -115,14 +115,13 @@ describe("Scheduler", () => {
     expect(router.following).toBe(true);
     const got: (number | undefined)[] = [];
     scheduler.schedule("bar", (at) => got.push(at));
-    time.t += 100; // no more ticks: Logic stopped without saying so
-    scheduler.tick();
-    expect(got).toEqual([]);
-    time.t += 500;
-    scheduler.tick();
+    while (time.t < 2000) {
+      time.t += 10; // no more ticks
+      scheduler.tick();
+    }
     expect(router.following).toBe(false);
-    expect(got).toEqual([undefined]);
-    expect(rebased.length).toBe(2); // the DAW's start, then its silence
+    expect(got.map((at) => Math.round(at!))).toEqual([2000]);
+    expect(rebased.length).toBe(1); // only the DAW's start
   });
 });
 
@@ -174,7 +173,9 @@ describe("BandmateMidiEngine through the scheduler", () => {
     const e = new BandmateMidiEngine({ output: out, scheduler });
     e.quantize = "none";
     e.setChord(3);
-    e.droneOn();
+    e.droneNote(9);
+    e.setMacro(2, 99);
+    const drone = e.held.drone;
     out.sent.length = 0;
     e.resync();
     expect(e.currentChord).toBeNull();
@@ -182,6 +183,7 @@ describe("BandmateMidiEngine through the scheduler", () => {
     time.t = PANIC_REPEAT_MS + 10;
     scheduler.tick();
     expect(e.currentChord?.numeral).toBe("IV");
-    expect(e.held.drone.length).toBe(3);
+    expect(e.held.drone).toEqual(drone); // the same note, not the key's own drone
+    expect(out.sent.some((m) => m.bytes[1] === 22 && m.bytes[2] === 99)).toBe(true); // knobs too
   });
 });
