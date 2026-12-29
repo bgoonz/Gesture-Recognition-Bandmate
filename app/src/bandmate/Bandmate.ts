@@ -453,6 +453,7 @@ export class Bandmate {
     this.classifier.strictness = s.strict;
     this.moves.strictness = s.strict;
     if (prev && prev.bothHands !== s.bothHands) this.moves.reset();
+    this.synth.setRecorded(s.recorded);
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();

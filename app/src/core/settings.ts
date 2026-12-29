@@ -21,6 +21,8 @@ export interface Settings {
   swing: number;
   metro: boolean;
   mute: boolean;
+  /** This computer plays drums, bass and riffs from recordings of real instruments instead of the synth. */
+  recorded: boolean;
   /** ms a sign must be held before it counts */
   dwell: number;
   strict: number;
@@ -52,7 +54,7 @@ export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   instrument: "drums",
-  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", swing: 0, metro: false, mute: false,
+  tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", swing: 0, metro: false, mute: false, recorded: true,
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",

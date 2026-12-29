@@ -3,6 +3,8 @@
 // change during a note are worked out once per block of samples where the ear can't tell. A synth
 // library's voices do it for every sample, which took over half a processor core for four chords.
 
+import { layerFor, nearestNote, type Layer, type Recording } from "./recordings";
+
 interface Envelope {
   attack: number;
   decay: number;
@@ -73,7 +75,7 @@ interface Note {
 export class Instrument implements Playable {
   private readonly playing = new Map<number, Note>();
 
-  constructor(private readonly ctx: AudioContext, private readonly timbre: Timbre, private readonly out: AudioNode) {}
+  constructor(private readonly ctx: BaseAudioContext, private readonly timbre: Timbre, private readonly out: AudioNode) {}
 
   start(note: number, time: number, velocity: number) {
     this.stop(note, time);
@@ -124,23 +126,31 @@ export class Instrument implements Playable {
   }
 }
 
+/** One way of playing the instrument; each take is a set of recordings by MIDI note. */
+export type PitchedLayer = Layer<ReadonlyMap<number, Recording>>;
+
 /** Plays recordings of an instrument, each note from the recording nearest in pitch. */
 export class SampledInstrument implements Playable {
   private readonly playing = new Map<number, { source: AudioBufferSourceNode; amp: GainNode }>();
+  private notes = 0;
 
-  constructor(private readonly ctx: AudioContext, private readonly recordings: ReadonlyMap<number, AudioBuffer>, private readonly release: number, private readonly out: AudioNode) {}
+  /** `volume` is in decibels. */
+  constructor(private readonly ctx: BaseAudioContext, private readonly layers: readonly PitchedLayer[], private readonly release: number, private readonly out: AudioNode, private readonly volume = 0) {}
 
   start(note: number, time: number, velocity: number) {
     this.stop(note, time);
-    const nearest = [...this.recordings.keys()].reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
-    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.recordings.get(nearest), playbackRate: 2 ** ((note - nearest) / 12) });
-    const amp = new GainNode(this.ctx, { gain: velocity });
+    const { layer, gain } = layerFor(this.layers, velocity);
+    const recordings = layer.takes[this.notes++ % layer.takes.length];
+    const nearest = nearestNote(recordings.keys(), note);
+    const { buffer, start } = recordings.get(nearest)!;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: 2 ** ((note - nearest) / 12) });
+    const amp = new GainNode(this.ctx, { gain: gain * gainOf(this.volume) });
     source.connect(amp).connect(this.out);
     source.onended = () => {
       amp.disconnect();
       if (this.playing.get(note)?.amp === amp) this.playing.delete(note);
     };
-    source.start(time);
+    source.start(time, start);
     this.playing.set(note, { source, amp });
   }
 
@@ -150,5 +160,18 @@ export class SampledInstrument implements Playable {
     this.playing.delete(note);
     n.amp.gain.setTargetAtTime(0, time, constantFor(this.release));
     n.source.stop(time + this.release * 1.2);
+  }
+}
+
+/** Two instruments playing the same notes together. */
+export class Together implements Playable {
+  constructor(private readonly instruments: readonly Playable[]) {}
+
+  start(note: number, time: number, velocity: number) {
+    this.instruments.forEach((i) => i.start(note, time, velocity));
+  }
+
+  stop(note: number, time: number) {
+    this.instruments.forEach((i) => i.stop(note, time));
   }
 }

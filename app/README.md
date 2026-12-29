@@ -12,7 +12,7 @@ npm run build
 npm run e2e       # Playwright smoke test (once: npx playwright install chromium)
 ```
 
-Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound).
+Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound). The recorded drums, bass and electric piano are in the repo, in `public/sounds/band/`, with their licences in `LICENSES.md` there.
 
 ## Layout
 
@@ -23,6 +23,10 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
 | `src/state/` | Zustand stores: `store.ts` is what the UI shows; `live.ts` holds per-frame values (dwell progress, knob meters, beat lights) that components read with `useLive` (refs, no re-render). | Never put per-frame data in React state. |
 | `src/components/` | React UI. Components read the store and call `Bandmate` methods. | No business logic. |
+
+## Sound on this computer
+
+`services/browserSynth.ts` plays the notes when Logic doesn't. "Recorded instruments" in Settings (on by default) swaps the synth's drums, bass and riffs for the recordings that `services/bandSounds.ts` lists. They load after the app has started, and the synth plays until then or if they can't be loaded. To add a recording, put the file in `public/sounds/band/`, list it in `bandSounds.ts` and credit it in `LICENSES.md`.
 
 ## Timing
 

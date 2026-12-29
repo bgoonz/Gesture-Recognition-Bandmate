@@ -23,12 +23,13 @@ export function SettingsDrawer() {
       <h3>Set up once</h3>
       <ControlField id="instrument" />
       <SoundSourceSetting />
+      <ControlField id="recorded_instruments" />
       <KazooSetup />
       <h3>Fix a problem</h3>
       <FixAProblem />
       <ExactNumbers />
       <p className="hint">
-        Bandmate is open source under the GNU AGPL, version 3 or later: <a href="https://github.com/bgoonz/Gesture-Recognition-Bandmate" target="_blank" rel="noreferrer">source code</a>. Kazoo's patterns run on <a href="https://strudel.cc" target="_blank" rel="noreferrer">Strudel</a>.
+        Bandmate is open source under the GNU AGPL, version 3 or later: <a href="https://github.com/bgoonz/Gesture-Recognition-Bandmate" target="_blank" rel="noreferrer">source code</a>. Kazoo's patterns run on <a href="https://strudel.cc" target="_blank" rel="noreferrer">Strudel</a>. The recorded instruments are free recordings by Lars Muldjord, Karoryfer Samples, Jeff Learman and others: <a href={`${import.meta.env.BASE_URL}sounds/band/LICENSES.md`} target="_blank" rel="noreferrer">credits</a>.
       </p>
     </aside>
   );

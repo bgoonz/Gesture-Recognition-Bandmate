@@ -158,6 +158,11 @@ export const CONTROLS: readonly Control[] = [
     },
   }),
   soundComesFrom,
+  onOff("recorded", {
+    id: "recorded_instruments", label: "Recorded instruments", says: ["recorded instruments", "real instruments", "recorded sounds", "real sounds"], opposite: ["synth sounds", "synth instruments"], plural: true, section: "set up once", voice: "always", where: SETUP,
+    help: "This computer plays drums, bass and riffs from recordings of real instruments. When this is off, a synth makes them.",
+    hint: ({ recorded }) => (recorded ? "Drums, bass and riffs are recordings of real instruments. Untick to compare with the synth." : "A synth makes the drums, bass and riffs. Tick to compare with real instruments."),
+  }),
   onOff("localSpeech", {
     id: "local_speech", label: "Recognize speech on this computer", says: ["recognize speech on this computer", "speech on this computer", "local speech"], section: "set up once", voice: "train", where: SETUP,
     help: "Speech is recognized here, so no audio leaves this computer.",
