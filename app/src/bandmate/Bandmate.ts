@@ -1426,7 +1426,7 @@ export class Bandmate {
     return {
       music: {
         macros: [...this.macroVals],
-        chord: this.progression.current ? null : this.engine.chord, // a progression moves the chord by itself
+        chord: this.progression.current ? null : this.engine.nextChord, // a progression moves the chord by itself
         progression: this.progression.current,
         drone: this.droneOn,
         rhythms: this.player.list(),
@@ -1487,6 +1487,7 @@ export class Bandmate {
   private restoreMusic(m: Music): boolean {
     const changed = !sameMusic(m, this.snapshot().music);
     this.paused = null;
+    if (m.progression || !sameHeld(m.chord, this.engine.nextChord)) this.dropWaitingChord();
     m.macros.forEach((v, k) => v !== this.macroVals[k] && this.setMacro(k, v));
     Object.assign(this.player.levels, m.levels);
     if (m.progression) {
@@ -1500,6 +1501,16 @@ export class Bandmate {
       m.parts.forEach((p) => this.player.startPart(p));
     }
     return changed;
+  }
+
+  /** A chord that hasn't landed yet never sounds; the one that sounds is the chord again. */
+  private dropWaitingChord() {
+    const { engine } = this;
+    if (sameHeld(engine.nextChord, engine.chord)) return;
+    engine.dropWaitingChords();
+    this.chordIntent = engine.chord && chordIntent(engine.chord);
+    this.nextText = "";
+    this.renderNow();
   }
 
   /**
