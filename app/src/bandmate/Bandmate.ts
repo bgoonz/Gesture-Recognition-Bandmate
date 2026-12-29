@@ -934,7 +934,7 @@ export class Bandmate {
 
   /** Things to say that fit what is happening now. */
   suggestions(): string[] {
-    const sign = this.signs.find((s) => s.id !== REST_ID);
+    const sign = this.signs.find((s) => !isBuiltIn(s.id));
     const out: string[] = [];
     if (!this.player.parts().some((p) => p.kind === "drums")) out.push("give me a drum beat with kick, snare and hi-hats");
     else out.push("add a cowbell", "kill the drums");
