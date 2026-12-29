@@ -20,6 +20,7 @@ const IN_CONTEXT: [RegExp, string][] = [
   [/\bbrake for\b/g, "break for"],
   [/^paws$/g, "pause"],
   [/\bundue(?= (?:that|it|this)$)|^undue$/g, "undo"],
+  [/\bsex\b/g, "six"],
   [/^and do(?= (?:that|it)$)/g, "undo"],
   [/\b(?:mini|middy|middie|mid e) log\b/g, "midi log"],
   [/\b(?:modify (?:her|err|er|ear)|mod if (?:i|eye) (?:er|her)|(?:moda|modi|motor|mode) fire|more defier)\b/g, "modifier"],

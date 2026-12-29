@@ -205,3 +205,13 @@ describe("its name, as recognizers write it", () => {
   });
   it.each(["casino", "cuckoo", "the zoo", "bamboo", "cashew", "kung fu"])("not %s", (word) => expect(heard(`${word} bring in the congas`)).toBeNull());
 });
+
+describe("requests whose other half used to be dropped", () =>
+  check([
+    ["let everything drop out for eight and then come back", "drop_out 8"],
+    ["mute just the bass please", "rhythm bassGroove false"],
+    ["mute everything but the bass", "rhythms_only bassGroove"],
+    ["bring in the congas with a shaker on top", "AI"],
+    ["play a sad chord loop in a minor", "AI"],
+    ["loop one five sex four", "play_progression 1564"],
+  ]));
