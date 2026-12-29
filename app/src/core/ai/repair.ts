@@ -1,6 +1,6 @@
 // Second chances for a command that wasn't understood: fix likely mishearings, and failing
 // that, name the nearest command.
-const MISHEARD: Record<string, string> = { base: "bass", basses: "bass", conga: "congas", cord: "chord", chords: "chords", cards: "chords", temple: "tempo", shaken: "shaker", chaker: "shaker", drowned: "drone", drown: "drone", loader: "louder", writer: "brighter" };
+const MISHEARD: Record<string, string> = { base: "bass", basses: "bass", conga: "congas", condos: "congas", condors: "congas", cord: "chord", chords: "chords", cards: "chords", temple: "tempo", shaken: "shaker", chaker: "shaker", drowned: "drone", drown: "drone", loader: "louder", writer: "brighter" };
 /** Mishearings that are only believed next to certain words. */
 const IN_CONTEXT: [RegExp, string][] = [
   [/\b(turn|switch) of\b/g, "$1 off"],
@@ -20,6 +20,8 @@ const IN_CONTEXT: [RegExp, string][] = [
   [/\bbrake for\b/g, "break for"],
   [/^paws$/g, "pause"],
   [/\bundue(?= (?:that|it|this)$)|^undue$/g, "undo"],
+  [/\bsex\b/g, "six"],
+  [/^and do(?= (?:that|it)$)/g, "undo"],
   [/\b(?:mini|middy|middie|mid e) log\b/g, "midi log"],
   [/\b(?:modify (?:her|err|er|ear)|mod if (?:i|eye) (?:er|her)|(?:moda|modi|motor|mode) fire|more defier)\b/g, "modifier"],
   [/\bsign (?:to|too)$/g, "sign two"],

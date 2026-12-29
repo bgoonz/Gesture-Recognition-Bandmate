@@ -10,7 +10,7 @@ import type { Sign } from "../signs/types";
 import { findAppAction } from "./actionWords";
 import { findDrums } from "./drumWords";
 import { findModifierRequest } from "./modifierWords";
-import { patternIn } from "./patternWords";
+import { patternIn, patternsIn } from "./patternWords";
 import { DEGREE, findProgression } from "./progressionWords";
 import { mend, repair } from "./repair";
 import { findSignCommand } from "./signWords";
@@ -81,6 +81,9 @@ function routeParts(t: string, signs: readonly Sign[]): ToolCall[] | null {
     if (c) calls.push(...c);
     else if (!onlyFiller(p)) return null;
   }
+  // "Drop out for eight and then come back": it comes back by itself.
+  const back = calls.findIndex((c, i) => c.name === "come_back" && calls[i - 1]?.name === "drop_out" && calls[i - 1].args.bars);
+  if (back > 0) calls.splice(back, 1);
   return calls.length ? calls : null;
 }
 
@@ -140,6 +143,7 @@ const FLATS: Record<string, string> = { Db: "C#", "D#": "Eb", Gb: "F#", "G#": "A
 function routeKey(t: string): ToolCall[] | null {
   const step = t.match(/\b(up|down) (?:a |one )?(whole|half)[ -]?(?:step|tone)\b/);
   if (step) return one("transpose", { semitones: (step[1] === "up" ? 1 : -1) * (step[2] === "whole" ? 2 : 1) });
+  if (/\b(?:loop|progression)\b/.test(t)) return null; // "a sad loop in a minor" asks for more than the key
   const m = t.match(/\b(?:(key)(?: of| to)?|in|to|into) (?:the key of )?([a-g])(?: ?(#|sharp|flat))?(?: (major|minor))?\b/);
   if (!m || !(m[1] || m[4] || t.includes("the key of"))) return null;
   const spelled = m[2].toUpperCase() + (m[3] === "flat" ? "b" : m[3] ? "#" : "");
@@ -178,6 +182,8 @@ function routeWords(t: string): ToolCall[] | null {
 
   const pat = patternIn(t);
   if (pat) {
+    if (patternsIn(t).length > 1) return null; // "congas with a shaker on top": not just one of them
+    if (pat !== "all" && /\b(?:stop|kill|cut|lose|mute) (?:just|only)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
     if (pat !== "all" && /\b(?:everything|all)(?: \w+)? (?:but|except)\b|\b(?:just|only) the\b/.test(t)) return one("rhythms_only", { pattern: pat });
     if (/\b(?:stop|drop|kill|cut|lose|mute|no more|without|take out|get rid of|remove|off)\b/.test(t)) return one("rhythm", { pattern: pat, on: false });
     if (pat !== "all" && /\b(?:start|play|bring in|bring back|add|give me|go|on|(?:put|bring|throw) .*(?:in|back))\b/.test(t) && isPlain(t)) return one("rhythm", { pattern: pat, on: true });
