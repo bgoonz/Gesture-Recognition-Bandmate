@@ -30,7 +30,8 @@ import { HandsFree } from "../core/signs/handsFree";
 import { firstSignPhases, phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { ModifierRecordingSession, modifierSteps, movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
 import type { MotionFired } from "../core/signs/motion/spotter";
-import { canTakeBack, describeChange, isStop, modifiedIntent, newModifier, type Change } from "../core/signs/modifiers";
+import { canShare, canTakeBack, describeChange, isStop, modifiedIntent, newModifier, type Change } from "../core/signs/modifiers";
+import { existingFor, suggestedSign, SUGGESTIONS } from "../core/signs/suggested";
 import { SignRecordingSession } from "../core/signs/signRecording";
 import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, STOP_ID, type Modifier, type Sign, type Variant } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
@@ -41,7 +42,7 @@ import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
-import { renameSign } from "../core/signs/names";
+import { findSign, renameSign } from "../core/signs/names";
 import { partLights, type LightState } from "../core/music/partLights";
 import { silencedBy, spared, type Playing } from "../core/music/playing";
 import { findSaved, newName } from "../core/music/savedNames";
@@ -66,6 +67,7 @@ import { Layers } from "./layers";
 import { MotionSigns } from "./motionSigns";
 import { goTo, Sections } from "./sections";
 import { Training } from "./training";
+import { SignKeeper } from "./signKeeper";
 import { asTheyWere, sameMusic, signBack, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -77,7 +79,7 @@ const LOG_LINES = 150;
 const REST_MS = 4000;
 /** Every hand in view, with the chosen one as picked (it may carry both hands' shape). */
 const withBoth = (all: Hand[], picked: Hand[]) => all.map((h) => picked.find((p) => p.lm === h.lm) ?? h);
-const shapeName = (i: number) => (i === 0 ? "Main shape" : `Synonym ${i}`);
+const shapeName = (i: number) => (i === 0 ? "Main shape" : `Way ${i + 1}`);
 const blankVariant = (): Variant => ({ id: newId("v"), samples: [] });
 /** "This sign" is one shown at most this long before the words were understood. */
 const SHOWN_MS = 6000;
@@ -119,6 +121,7 @@ export class Bandmate {
   readonly layers = new Layers(this);
   readonly sections = new Sections(this);
   readonly training = new Training(this);
+  private readonly keeper = new SignKeeper(this);
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -236,7 +239,7 @@ export class Bandmate {
       bars: this.bars,
       ticker: new WorkerTicker(),
       onRebase: () => {
-        if (!this.clock.following && this.midiClock.running) this.info("The DAW's clock stopped arriving: on the app's own clock.");
+        if (!this.clock.following && this.midiClock.running) this.info("Logic's clock stopped arriving: on the app's own clock.");
         this.publishMidi();
         this.renderNow();
       },
@@ -282,7 +285,7 @@ export class Bandmate {
     this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
     this.midiClock.onTransport = (state) => {
-      this.info(state === "stop" ? "DAW transport stopped: back on the app's own clock." : "DAW transport playing: following its clock.");
+      this.info(state === "stop" ? "Logic stopped: back on the app's own clock." : "Logic is playing: following its clock.");
       this.publishMidi();
       this.renderNow();
     };
@@ -343,6 +346,7 @@ export class Bandmate {
     const main = V.mainVocabulary(lib);
     this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
     this.sections.load();
+    await this.keeper.load(lib);
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -351,7 +355,7 @@ export class Bandmate {
     this.set({ mode: this.trained().length ? "play" : "train" });
     this.training.offerFirstRun();
     this.renderNow();
-    this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
+    this.info('Every MIDI message the app sends, exactly as Logic gets it on the "Bandmate" port. Newest on top.');
     // Watchdog: a frozen camera (no new frames) counts as lost. A hidden window is not frozen.
     this.watchdog = setInterval(() => {
       if (cameraStalled({ cameraOk: this.cameraOk, hidden: document.hidden, now: performance.now(), lastFrameAt: this.lastFrameAt, lastDrawAt: this.lastDrawAt })) {
@@ -603,7 +607,7 @@ export class Bandmate {
     this.clockInput = input;
     input?.addEventListener("midimessage", this.onClockMessage);
     this.clock.external = input ? this.midiClock : null;
-    if (input) this.info(`Listening for the DAW's clock on "${input.name}". The app follows it while the DAW plays.`);
+    if (input) this.info(`Listening for Logic's clock on "${input.name}". The app follows it while Logic plays.`);
     this.publishMidi();
   }
 
@@ -716,7 +720,7 @@ export class Bandmate {
     if (intent.type === "NONE") return;
     this.training.musicChanged();
     if (isStop(intent)) this.comingBack = null;
-    if (intent.type !== "PAUSE") this.paused = null; // playing something new: the Stop sign starts afresh
+    if (intent.type !== "PAUSE" && intent.type !== "LOUDNESS") this.paused = null; // playing something new: the Stop sign starts afresh
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → ${describeIntent(intent)}` });
     const q = this.engine.quantize !== "none" && this.clock.running;
     switch (intent.type) {
@@ -780,6 +784,9 @@ export class Bandmate {
       case "PROGRESSION_TOGGLE":
         if (sameProgression(intent.progression, this.progression.current)) this.progression.stopAtBar();
         else this.progression.start(intent.progression);
+        break;
+      case "LOUDNESS":
+        this.setMacro(0, this.macroVals[0] + intent.by);
         break;
       case "RHYTHM_STOP":
         this.player.stopAllAtBar();
@@ -1165,7 +1172,7 @@ export class Bandmate {
     return this.signs.filter((s) => s.id !== REST_ID && sampleCount(s) > 0);
   }
 
-  private commitLibrary(library: V.Library, activeId = this.state.activeId) {
+  commitLibrary(library: V.Library, activeId = this.state.activeId) {
     const active = V.findVocabulary(library, activeId) ?? V.mainVocabulary(library);
     this.set({ library, activeId: active.id });
     this.classifier.setSigns(active.signs);
@@ -1200,10 +1207,24 @@ export class Bandmate {
     // The key's own chords first (I, ii, iii ...), then everything else.
     const order = [...INTENT_CHOICES.filter((c) => c.intent.type === "SET_CHORD"), ...INTENT_CHOICES.filter((c) => c.intent.type !== "SET_CHORD")];
     const free = order.find((c) => !used.has(JSON.stringify(c.intent))) ?? order[0];
-    const sign: Sign = { id: newId("s"), name: `Sign ${user.length + 1}`, intent: free.intent, variants: [blankVariant()] };
+    let n = user.length + 1;
+    while (findSign(this.signs, `Sign ${n}`)) n++; // one that was deleted may have left a gap
+    return this.addSign({ id: newId("s"), name: `Sign ${n}`, intent: free.intent, variants: [blankVariant()] });
+  }
+
+  private addSign(sign: Sign): string {
     this.commitSigns([...this.signs, sign]);
     this.set({ selectedSignId: sign.id });
     return sign.id;
+  }
+
+  /** A suggested sign, named and with its action filled in. It does nothing until it is recorded. */
+  addSuggested(id: string) {
+    const suggestion = SUGGESTIONS.find((s) => s.id === id);
+    if (!suggestion) return;
+    const there = existingFor(suggestion, this.signs);
+    if (there) return this.selectSign(there.id);
+    this.addSign(suggestedSign(suggestion, this.sections.all()));
   }
 
   updateSign(id: string, patch: Partial<Pick<Sign, "name" | "intent">>) {
@@ -1215,18 +1236,58 @@ export class Bandmate {
     this.commitSigns(renameSign(this.signs, id, name));
   }
 
-  /** Delete a sign; for the built-in ones ("just playing", "Stop"), clear their samples instead. */
+  /** Do something that removes signs or recordings, and offer to take it back. */
+  private removing(text: string, remove: () => void) {
+    const before = this.state.library;
+    remove();
+    this.keeper.removed(text, before, this.state.library);
+  }
+
+  /** The built-in ones ("just playing", "Stop") can't be deleted, only cleared. */
   deleteSign(id: string) {
-    if (isBuiltIn(id)) {
-      this.commitSigns(this.signs.map((s) => (s.id === id ? { ...s, variants: [{ id: "v1", samples: [] }] } : s)));
-      return;
-    }
-    this.commitSigns(this.signs.filter((s) => s.id !== id));
+    const sign = this.signs.find((s) => s.id === id);
+    if (!sign || isBuiltIn(id)) return;
+    if (this.recording?.sign.id === id) this.finishRecording(false);
+    const shared = sign.modifiers?.some((m) => m.takes.length && m.shared && canShare(m.change));
+    this.removing(`Deleted “${sign.name}”.${shared ? " Its modifiers no longer work on your other signs." : ""}`, () => this.commitSigns(this.signs.filter((s) => s.id !== id)));
     if (this.state.selectedSignId === id) this.set({ selectedSignId: null });
   }
 
   clearVariant(signId: string, variantId: string) {
-    this.replaceVariant(signId, variantId, (v) => ({ id: v.id, samples: [] }));
+    this.removing(`Cleared a recording of “${this.signName(signId)}”.`, () => this.replaceVariant(signId, variantId, (v) => ({ id: v.id, samples: [] })));
+  }
+
+  private signName(id: string): string {
+    return this.signs.find((s) => s.id === id)?.name ?? "a sign";
+  }
+
+  /** Put back what was removed by hand; everything done since stays. */
+  undoRemoval(id: number) {
+    this.keeper.undo(id);
+  }
+
+  dismissRemoval(id: number) {
+    this.keeper.dismiss(id);
+  }
+
+  /** Go back to an earlier version of all signs. The version until now is kept too. */
+  restoreSigns(versionId: string) {
+    if (this.recording) this.finishRecording(false);
+    if (!this.keeper.restore(versionId)) return;
+    this.set({ selectedSignId: null });
+    this.gate.reset();
+    this.moves.reset();
+  }
+
+  /** "Not now" to the reminder to save the signs to a file. */
+  skipFileReminder() {
+    this.keeper.inFile(this.signs);
+  }
+
+  /** The print window holds up the page, and with it the music: stop that first. */
+  printCheatSheet() {
+    this.panic();
+    window.print();
   }
 
   private replaceVariant(signId: string, variantId: string, fn: (v: Variant) => Variant) {
@@ -1241,10 +1302,10 @@ export class Bandmate {
   }
 
   removeVariant(signId: string, variantId: string) {
-    this.commitSigns(this.signs.map((s) => (s.id === signId && s.variants.length > 1 ? { ...s, variants: s.variants.filter((v) => v.id !== variantId) } : s)));
+    this.removing(`Removed one way to make “${this.signName(signId)}”.`, () => this.commitSigns(this.signs.map((s) => (s.id === signId && s.variants.length > 1 ? { ...s, variants: s.variants.filter((v) => v.id !== variantId) } : s))));
   }
 
-  /** A synonym: another way to make the same sign. Recording starts right away. */
+  /** A synonym ("another way to make this sign" on screen). Recording starts right away. */
   addSynonym(signId: string) {
     const sign = this.signs.find((s) => s.id === signId);
     if (!sign) return;
@@ -1279,6 +1340,15 @@ export class Bandmate {
     this.commitSigns(this.signs.map((s) => (s.id === signId ? { ...s, modifiers: s.modifiers?.filter((m) => m.id !== modifierId) } : s)));
   }
 
+  /** By hand, with Undo on screen. What Kazoo takes off, "Kazoo, undo" brings back. */
+  deleteModifier(signId: string, modifierId: string) {
+    this.removing(`Removed a modifier from “${this.signName(signId)}”.`, () => this.removeModifier(signId, modifierId));
+  }
+
+  clearModifier(signId: string, modifierId: string) {
+    this.removing(`Cleared the recording of a modifier on “${this.signName(signId)}”.`, () => this.updateModifier(signId, modifierId, { takes: [], leaving: [] }));
+  }
+
   checkModifier(signId: string, modifierId: string) {
     const sign = this.signs.find((s) => s.id === signId);
     return sign ? this.moves.checkModifier(sign, modifierId, this.classifier) : null;
@@ -1310,15 +1380,15 @@ export class Bandmate {
   deleteVocabulary(id: string) {
     const lib = V.deleteVocabulary(this.state.library, id);
     const wasActive = id === this.state.activeId;
-    this.commitLibrary(lib, wasActive ? lib.mainId : this.state.activeId);
+    if (wasActive && this.recording) this.finishRecording(false);
+    this.removing(`Deleted the sign set “${V.findVocabulary(this.state.library, id)?.name}”.`, () => this.commitLibrary(lib, wasActive ? lib.mainId : this.state.activeId));
     if (wasActive) this.set({ selectedSignId: null });
   }
 
   clearAllSigns() {
     if (this.recording) this.finishRecording(false);
-    this.commitLibrary(V.clearSigns(this.state.library, this.state.activeId));
+    this.removing(`Deleted every sign in “${this.vocabulary.name}”.`, () => this.commitLibrary(V.clearSigns(this.state.library, this.state.activeId)));
     this.set({ selectedSignId: null });
-    this.info(`Cleared every sign in "${this.vocabulary.name}".`);
   }
 
   exportVocabulary() {
@@ -1327,6 +1397,7 @@ export class Bandmate {
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bandmate-${v.name.replace(/[^\w-]+/g, "-").toLowerCase()}.json` });
     a.click();
     URL.revokeObjectURL(a.href);
+    this.keeper.inFile(v.signs);
   }
 
   /** Load a file as a new vocabulary, and switch to it. */
@@ -1413,6 +1484,7 @@ export class Bandmate {
     if (!got) this.training.recordingCancelled();
     if (got) {
       this.info(got.message);
+      this.keeper.recorded(r.sign.id);
       if ("modifier" in got) {
         const { id, takes, leaving } = got.modifier;
         this.updateModifier(r.sign.id, id, { takes, leaving });
@@ -1860,7 +1932,7 @@ export class Bandmate {
       this.training.cameraReady();
       if (wasLost) this.backInSight("Camera back");
       void this.screenAwake.hold();
-      this.setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
+      this.setStatus(`Camera on: ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
       if (!this.looping) {
         this.looping = true;
         this.frameRequest = requestAnimationFrame(this.loop);

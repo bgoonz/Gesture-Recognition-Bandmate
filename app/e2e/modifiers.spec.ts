@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("one way to add a sign, and modifiers next to synonyms", async ({ page }) => {
+test("one way to add a sign, and modifiers next to it", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText(/movement/i)).toHaveCount(0);
   await page.getByRole("button", { name: "+ New sign" }).click();
@@ -30,7 +30,8 @@ test("one way to add a sign, and modifiers next to synonyms", async ({ page }) =
 
   // Give the first sign another meaning: its modifier no longer fits, and the menu follows.
   await page.locator("#signList tr").filter({ hasText: "Sign 1" }).click();
-  await page.getByLabel("Rhythm", { exact: true }).selectOption({ label: "Congas" });
+  await page.getByRole("button", { name: "Rhythm", exact: true }).click();
+  await page.locator(".editor").getByRole("button", { name: "Congas" }).click();
   await expect(row.getByText("This doesn't fit what the sign does now. Pick another change.")).toBeVisible();
   await does.selectOption({ label: "only this one" });
   await expect(row.getByText("This doesn't fit")).toHaveCount(0);

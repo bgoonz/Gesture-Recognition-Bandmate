@@ -6,7 +6,7 @@ async function play(page: Page) {
   await page.getByRole("button", { name: "② Play" }).click();
   await page.getByRole("button", { name: "Start camera + sound" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("button", { name: "② Play" }).click();
 }
 const part = (page: Page, name: string) => page.locator(".part-lights li").filter({ hasText: name });

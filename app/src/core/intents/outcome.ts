@@ -46,6 +46,7 @@ export function outcomeOf(intent: Intent, c: OutcomeContext): string | null {
     case "STOP_ALL": return "All stopped";
     case "STOP_FOR": return outcomeOf(intent.what, c);
     case "PAUSE": return c.isPaused ? "Paused" : c.wasPaused ? "Carrying on" : null;
+    case "LOUDNESS": return intent.by > 0 ? "Louder" : "Quieter";
     case "SET_SCENE": return `Scene ${intent.scene}`;
     case "PLAY_ONLY": return `Only ${rhythmName(intent.what).toLowerCase()}`;
     case "PLAY_SECTION": return c.after ? capital(intent.name) : null;

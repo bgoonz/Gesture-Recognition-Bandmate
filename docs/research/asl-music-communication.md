@@ -1,6 +1,8 @@
 # Musical communication in sign: what Deaf musicians and signing ensembles do, and what Bandmate can borrow
 
-Dec 21, 2026. Research only: nothing here is built or decided.
+Dec 21, 2026. Research only.
+
+> **Dec 29:** ideas 1 and 2 of section 7 are built on the `sign-editor` branch, as "Suggested signs" in Train: numbers 1 to 5, fist, palm down, palm up and hand to head. 6 and 7 are left out, because they differ only by which fingertip the thumb touches. The app says "based on number signs and common band signals" and doesn't mention ASL, because no Deaf signer has checked the list. None of the shapes has been tried with a real hand at a camera yet.
 
 **Question (Bryan):** how is musical communication done for deaf people using ASL, is any of it standardized, and what could Bandmate take from it?
 

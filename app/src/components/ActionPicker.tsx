@@ -1,40 +1,52 @@
-// What a sign (or a modifier) plays, picked from menus.
+// What a sign plays, in two steps: the kind of thing first, then only that kind's choices.
 import { useState } from "react";
-import { CHOICE_MENUS, describeIntent, INTENT_CHOICES, intentIndex, menuOf, type ChoiceMenu, type Intent } from "../core/intents/intents";
+import { CHOICE_MENUS, describeIntent, sameIntent, type ChoiceGroup, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { diatonicChord, ROMAN, TONICS, type Mode } from "../core/music/theory";
+import { ACTION_KINDS, actionKind } from "../core/signs/kinds";
 import { useAppStore } from "../state/store";
 
-const MENU_LABELS: Record<ChoiceMenu, string> = { chord: "Chord", tone: "Tone", loop: "Chord loop", rhythm: "Rhythm", stop: "Stop", scene: "Scene" };
-
-/** What a sign plays, picked from one of six menus (Chord, Tone, Chord loop, Rhythm, Stop, Scene); one at a time. */
-export function ActionMenus({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
-  const current = menuOf(intent);
-  const index = intentIndex(intent);
+/** Looking at another kind changes nothing: the sign keeps what it plays until a choice is picked. */
+export function ActionPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
+  // The kind being looked at, until what the sign plays changes (here, or by Kazoo).
+  const [looking, setLooking] = useState<{ kind: ChoiceMenu; at: Intent } | null>(null);
+  const current = actionKind(intent);
+  const kind = looking?.at === intent ? looking.kind : current;
   return (
-    <div className="action-menus">
-      <label className="plays">Plays <span className="hint">pick one: choosing in one menu clears the others</span></label>
-      <div className="menu-grid">
-        <ChordPicker intent={intent} onPick={onPick} />
-        {(Object.keys(CHOICE_MENUS) as ChoiceMenu[]).filter((m) => m !== "chord").map((menu) => (
-          <label key={menu} className={current === menu ? "chosen" : ""}>
-            <span>{MENU_LABELS[menu]}</span>
-            <select
-              aria-label={MENU_LABELS[menu]}
-              value={current === menu ? index : -1}
-              onChange={(e) => Number(e.target.value) >= 0 && onPick(INTENT_CHOICES[Number(e.target.value)].intent)}
-            >
-              <option value={-1}>—</option>
-              {CHOICE_MENUS[menu].map((g) => (
-                <optgroup key={g.label} label={g.label}>
-                  {g.choices.map((c) => <option key={c.label} value={INTENT_CHOICES.indexOf(c)}>{c.label}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+    <div className="action-picker">
+      <div className="step-label"><b>1</b> What kind of thing does it do?</div>
+      <div className="choices" role="group" aria-label="Kind of action">
+        {ACTION_KINDS.map(({ id, label }) => (
+          <button key={id} aria-pressed={kind === id} onClick={() => setLooking({ kind: id, at: intent })}>{label}</button>
         ))}
       </div>
-      {current === null && intent.type !== "NONE" && <div className="hint">Now plays: {describeIntent(intent)}</div>}
+      {kind && (
+        <>
+          <div className="step-label"><b>2</b> Which one?</div>
+          {kind === "chord" ? <ChordPicker intent={intent} onPick={onPick} /> : <Choices kind={kind} intent={intent} onPick={onPick} />}
+        </>
+      )}
+      <div className="hint" role="status">
+        {intent.type === "NONE" ? "Plays nothing yet." : `${kind === current ? "Plays" : "Still plays"}: ${describeIntent(intent)}${kind === current ? "" : ". Pick one above to change it."}`}
+      </div>
     </div>
+  );
+}
+
+function Choices({ kind, intent, onPick }: { kind: Exclude<ChoiceMenu, "chord">; intent: Intent; onPick: (intent: Intent) => void }) {
+  const sections = useAppStore((s) => s.sections);
+  const saved: ChoiceGroup[] = kind === "scene" && sections.length ? [{ label: "Sections you saved with Kazoo", choices: sections.map(({ name }) => ({ label: name, intent: { type: "PLAY_SECTION", name } })) }] : [];
+  return (
+    <>
+      {[...saved, ...CHOICE_MENUS[kind]].map((g) => (
+        <div key={g.label}>
+          <div className="hint">{g.label}</div>
+          <div className="choices" role="group" aria-label={g.label}>
+            {g.choices.map((c) => <button key={c.label} aria-pressed={sameIntent(c.intent, intent)} onClick={() => onPick(c.intent)}>{c.label}</button>)}
+          </div>
+        </div>
+      ))}
+      {kind === "scene" && !sections.length && <div className="hint">To jump to a section you played here, say “Kazoo, save this as the verse” while it plays. It then shows up in this list.</div>}
+    </>
   );
 }
 

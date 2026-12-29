@@ -125,7 +125,7 @@ export const setMain = (lib: Library, id: string): Library => (findVocabulary(li
 
 /** The Main vocabulary can't be deleted (mark another one Main first). */
 export function deleteVocabulary(lib: Library, id: string): Library {
-  if (id === lib.mainId) throw new Error("The Main vocabulary can't be deleted. Mark another one as Main first.");
+  if (id === lib.mainId) throw new Error("The default sign set can't be deleted. Make another one the default first.");
   return { ...lib, vocabularies: lib.vocabularies.filter((v) => v.id !== id) };
 }
 

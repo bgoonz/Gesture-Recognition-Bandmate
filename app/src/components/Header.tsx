@@ -32,7 +32,7 @@ export function Header() {
         </div>
         {!playing && (
           <button className="primary" disabled={phase !== "idle"} onClick={() => void bandmate.start()}>
-            {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Running"}
+            {phase === "idle" ? "Start camera + sound" : phase === "starting" ? "Starting…" : "Camera on"}
           </button>
         )}
         {controls ? <SongControls /> : <SongValues />}

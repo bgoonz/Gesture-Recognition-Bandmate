@@ -26,7 +26,7 @@ async function start(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
   await page.getByRole("button", { name: "Yes, listen" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
 }
 
 test("layers a looping chord progression over congas in 6/8, and undoes it", async ({ page }) => {
@@ -146,7 +146,7 @@ test("the microphone is only used after a yes; typing and holding K work without
   const say = await fakeSpeech(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   expect(await page.evaluate(() => "say" in window)).toBe(false);
   await page.getByRole("button", { name: "Not now" }).click();
   expect(await page.evaluate(() => "say" in window)).toBe(false);

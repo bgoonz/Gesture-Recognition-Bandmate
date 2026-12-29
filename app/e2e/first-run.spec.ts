@@ -96,7 +96,7 @@ test("after a recording: show it back, hear it, and learn that it clashes", asyn
   await page.reload();
   await openWithHands(page);
   await page.getByRole("button", { name: "Start camera + sound" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   const card = page.locator(".sign-check");
   const chord = page.locator(".now .chord");
 

@@ -49,7 +49,7 @@ async function launch(fakeCam = true) {
 const shot = (target, name) => target.screenshot({ path: `${outDir}/${name}.png` }).then(() => console.log("shot", name));
 const startApp = async (page) => {
   await page.click("header button.primary");
-  await page.waitForFunction(() => document.querySelector("header button.primary")?.textContent === "Running", null, { timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector("header button.primary")?.textContent === "Camera on", null, { timeout: 90000 });
   await wait(1500);
 };
 

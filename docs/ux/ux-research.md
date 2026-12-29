@@ -11,6 +11,8 @@ Dec 21, 2026. Research only: nothing here is built or decided yet.
 - A sign with only its first step recorded counts as Weak.
 - Not built: a check after recording a modifier (it keeps its written advice), and the warning about having more than nine signs.
 
+> **Dec 29:** items 9 (undo and backups), 12 (plainer words) and 13 (cheat sheet) are built on the `sign-editor` branch. From the word list, "Just playing" and the hold time in ms stay as they are: the first can be renamed by clicking it, and Kazoo uses the second.
+
 **Rule used to judge everything:** in Play, the drummer should have to look, think and remember as little as possible. Train and Settings may ask for more if that makes Play simpler.
 
 **What was reviewed:** the manual's screenshots, the manual's text, and the code in `app/src`, including the always-listening Kazoo work that was still uncommitted on Dec 21. The screenshots are older than that Kazoo work. No one was watched using the app, so the problems below come from inspection. The last section describes a short test with the drummer to check them.

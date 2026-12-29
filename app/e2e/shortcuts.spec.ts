@@ -4,7 +4,7 @@ test("Esc stops the music right after a menu was used, and closes Settings witho
   await page.goto("/");
   await page.getByRole("button", { name: "Start camera + sound" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  await expect(page.getByRole("button", { name: "Running" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Camera on" })).toBeVisible({ timeout: 90_000 });
   const chord = page.locator(".chord");
   const key = page.locator("header select").first();
 

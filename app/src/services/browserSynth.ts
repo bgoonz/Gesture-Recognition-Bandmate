@@ -225,8 +225,8 @@ export class BrowserSynth implements MidiSink {
 
   private control(type: number, d1: number, d2: number) {
     if (type === 0x90 && d2 > 0) {
-      if (d1 >= 36 && d1 <= 43) this.onEvent(`scene ${d1 - 35} (only does something in the DAW)`);
-      if (d1 === 48) this.onEvent("stop all (in the DAW, this stops Live Loops)");
+      if (d1 >= 36 && d1 <= 43) this.onEvent(`scene ${d1 - 35} (only does something in Logic)`);
+      if (d1 === 48) this.onEvent("stop all (in Logic, this stops Live Loops)");
       return;
     }
     if (type !== 0xb0 || d1 < 20 || d1 > 23) return;
