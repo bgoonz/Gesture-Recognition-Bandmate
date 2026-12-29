@@ -1,6 +1,7 @@
 // What the UI shows. The Bandmate controller (src/bandmate) is the only writer; components
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import type { KazooLogEntry } from "../core/ai/kazooLog";
+import { NO_LESSONS, type Lessons } from "../core/ai/learned";
 import { create } from "zustand";
 import type { LogicPort } from "../core/midi/soundSource";
 import type { Section } from "../core/music/playing";
@@ -69,6 +70,8 @@ export interface AppState {
   keptParts: Part[];
   /** Sections of the song that were saved. */
   sections: Section[];
+  /** Wordings Kazoo learned from the AI, and the ones it offers to learn. */
+  lessons: Lessons;
   settingsOpen: boolean;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
@@ -106,6 +109,7 @@ export const useAppStore = create<AppState>()(() => ({
   hearingToCome: null,
   keptParts: [],
   sections: [],
+  lessons: NO_LESSONS,
   settingsOpen: false,
   signFix: null,
   soundProblem: null,

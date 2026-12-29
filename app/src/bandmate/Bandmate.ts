@@ -60,6 +60,7 @@ import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
 import { Layers } from "./layers";
 import { MotionSigns } from "./motionSigns";
+import { Lessons } from "./lessons";
 import { goTo, Sections } from "./sections";
 import { asTheyWere, sameMusic, signBack, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
@@ -90,7 +91,7 @@ export class Bandmate {
   /** After Kazoo changes a rhythm or the meter: say so once it's actually playing. */
   private confirmPending = false;
   /** What things were like before each Kazoo command, newest last, for "Kazoo, undo". */
-  private undoStack: UndoEntry[] = [];
+  private undoStack: (UndoEntry & { request: string })[] = [];
   /** The app just before the current request to Kazoo did its first thing; null when it did nothing yet. */
   private beforeRequest: Snapshot | null = null;
   private quantizeOnce: Quantize | undefined;
@@ -109,6 +110,7 @@ export class Bandmate {
   readonly arranger: Arranger;
   readonly layers = new Layers(this);
   readonly sections = new Sections(this);
+  private readonly lessons = new Lessons();
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -131,6 +133,7 @@ export class Bandmate {
       const part = findKept(this.keptParts(), text);
       return part ? [{ name: "play_kept_part", args: { id: part.id, name: part.name } }] : null;
     },
+    learned: this.lessons.recall,
     now: () => performance.now(),
   });
 
@@ -277,6 +280,7 @@ export class Bandmate {
       conversation: this.conversation,
       onEvent: (e) => {
         const { kind, text } = e;
+        if (kind === "understood") return this.lessons.offer(e.request, e.calls, text);
         if (kind === "writing") return this.showCaption(this.lastHeard, text, this.assistant.writeLimitMs);
         if (kind === "error" && e.code) this.kazooLog("code", e.code, "not played, because of the error");
         if (kind !== "user") this.kazooLog(kind === "assistant" ? "reply" : kind, text);
@@ -322,6 +326,7 @@ export class Bandmate {
     const main = V.mainVocabulary(lib);
     this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
     this.sections.load();
+    this.lessons.load();
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -887,6 +892,16 @@ export class Bandmate {
     if (section) this.sections.rename(section, name);
   }
 
+  rememberPhrase(key: string) {
+    this.lessons.remember(key);
+  }
+  declinePhrase(key: string) {
+    this.lessons.decline(key);
+  }
+  forgetPhrase(key: string) {
+    this.lessons.forget(key);
+  }
+
   forgetSection(id: string) {
     this.sections.forget(id);
   }
@@ -1410,7 +1425,7 @@ export class Bandmate {
       const before = this.beforeRequest;
       if (!run.did.length || !before || run.did.includes("undo")) return; // an undo is not itself undoable
       const change = undoFor(before, this.snapshot(), run);
-      if (change) this.undoStack = [...this.undoStack, change].slice(-20);
+      if (change) this.undoStack = [...this.undoStack, { ...change, request: text }].slice(-20);
     });
   }
 
@@ -1444,6 +1459,7 @@ export class Bandmate {
   undoKazoo(): string {
     const u = this.undoStack.pop();
     if (!u) return "nothing to undo";
+    this.lessons.undone(u.request);
     const said: string[] = [];
     if (u.settings.length) {
       const { patch, reply } = putBack(u.settings, this.settings);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
+import { LearnedPhrases } from "./LearnedPhrases";
 import { SavedMusic } from "./SavedMusic";
 import { PieceLayers } from "./PieceLayers";
 
@@ -32,6 +33,7 @@ export function KazooPanel() {
       <PieceLayers />
       {answer && <p className="status" role="status">{answer}</p>}
       <p className="hint">Music, settings and signs all work the same way: “seventh chords on”, “sign one is called position one”. In a loud room, hold <b>K</b> while you talk and skip the name.</p>
+      <LearnedPhrases />
       <SavedMusic />
     </div>
   );

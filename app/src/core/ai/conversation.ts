@@ -53,6 +53,8 @@ interface Deps {
   signs: () => readonly Sign[];
   /** A last look before the AI is asked, e.g. for a part that was kept. */
   recall?: (text: string) => ToolCall[] | null;
+  /** What the player taught Kazoo these words mean. Only asked for what no rule understands. */
+  learned?: (text: string) => ToolCall[] | null;
   now: () => number;
 }
 
@@ -82,7 +84,9 @@ export class Conversation {
     const t = mend(tidy(raw));
     const chosen = this.chosen(t);
     this.which = null; // answered, or something else was asked
-    const meaning = chosen ?? this.meaning(t);
+    const byRule = chosen ?? this.meaning(t);
+    const learned = byRule.kind === "ai" && this.d.learned?.(raw);
+    const meaning: Meaning = learned ? { kind: "calls", calls: learned } : byRule;
     if (meaning.kind !== "calls") return meaning;
     // Half a command can be another command: "drop out for…" would drop out for good.
     if (unfinished(repair(t)) && !onlyTells(meaning.calls)) return say(`I only heard "${raw}". What should I do?`);
