@@ -5,7 +5,8 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+header { display: flex; gap: 14px; align-items: flex-start; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+header .bar-items { flex: 1; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; min-height: 40px; }
 header h1 { font-size: 15px; margin: 0 4px 0 0; font-weight: 600; }
 header .grow { flex: 1; }
 label { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
@@ -57,6 +58,7 @@ main > section { min-width: 0; }
 .beats { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; }
 .beats span { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.15); }
 .beats span.on { background: var(--accent); }
+.beats span.one { border-radius: 3px; }
 .beats span.on.one { background: var(--warn); }
 .alert { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(60,12,12,.92); border: 1px solid var(--bad); border-radius: 12px; padding: 14px 18px; font-size: 17px; text-align: center; max-width: 80%; display: none; }
 .alert.show { display: block; }
@@ -257,3 +259,98 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 .menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
+
+/* ---- Play: the performance view ---- */
+#root:has(main.perform) { display: flex; flex-direction: column; height: 100dvh; }
+main.perform {
+  --strong: #c3cad8; /* quieter than --text, and still 11:1 on the background */
+  display: grid; gap: 12px 16px; padding: 12px 16px 16px;
+  flex: 1; min-height: 420px;
+  grid-template: "problems problems" auto "now now" minmax(0, 1fr) "camera parts" auto / clamp(180px, 20vw, 300px) minmax(0, 1fr);
+  position: relative;
+}
+main.perform.with-details {
+  grid-template: "problems problems details" auto "now now details" minmax(0, 1fr) "camera parts details" auto / 200px minmax(0, 1fr) minmax(360px, 32vw);
+}
+.perform .camera { grid-area: camera; align-self: end; }
+.perform .side { grid-area: details; overflow-y: auto; min-height: 0; }
+.stage.small { aspect-ratio: 16 / 9; }
+.stage.small .bar { position: absolute; inset: auto 0 0; height: 8px; margin: 0; border-radius: 0; background: rgba(0,0,0,.5); }
+
+.problems { grid-area: problems; display: grid; gap: 8px; }
+.problems:empty { display: none; }
+.problems p { margin: 0; padding: 10px 18px; border-radius: 12px; background: #5c1212; border: 3px solid var(--bad); color: #fff; font-size: 18px; }
+.problems b { display: block; font-size: clamp(28px, 4vw, 48px); line-height: 1.15; }
+
+.now-playing { grid-area: now; container-type: size; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+/* As large as the space allows: by its height, or by its width divided over the letters. */
+.now-playing .chord { font-size: max(96px, min(46cqh, 92cqw / (var(--letters) * .68))); font-weight: 800; line-height: 1; white-space: nowrap; }
+.now-playing .chord.silent { color: #5a6275; font-weight: 200; }
+.now-playing .up-next { color: var(--warn); font-weight: 700; font-size: clamp(34px, min(13cqh, 8cqw), 90px); line-height: 1.2; min-height: 1.2em; }
+.now-playing .up-next span { font-size: .5em; font-weight: 500; color: var(--strong); }
+/* One place, of one height, for what happened: nothing above it moves when words come and go. */
+.now-playing .message { height: clamp(64px, 17cqh, 120px); width: 100%; }
+.now-playing .outcome { font-weight: 700; font-size: clamp(28px, min(9cqh, 7cqw), 64px); line-height: 1.15; }
+.now-playing .outcome .tick { color: var(--good); }
+.now-playing .outcome small { display: block; font-size: max(18px, .5em); font-weight: 500; color: var(--strong); }
+.now-playing .caption { position: relative; z-index: 1; inset: auto; transform: none; display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 4px 14px; font-size: clamp(18px, min(5.5cqh, 4cqw), 30px); line-height: 1.2; background: #0a0c10; }
+.now-playing .caption .you { font-size: 15px; }
+.now-playing .beats { position: static; margin-top: 2cqh; gap: 18px; align-items: center; height: 40px; }
+.now-playing .beats span { width: 24px; height: 24px; background: #39404e; }
+.now-playing .beats span.one { border-radius: 6px; }
+.now-playing .beats span.on { width: 38px; height: 38px; background: var(--accent); }
+.now-playing .beats span.on.one { background: var(--warn); }
+.now-playing .knobs { position: absolute; right: 0; bottom: 0; width: min(280px, 34cqw); display: grid; gap: 8px; font-size: 20px; text-align: left; }
+.now-playing .knobs .meter { height: 14px; background: var(--line); border-radius: 7px; overflow: hidden; }
+.now-playing .knobs .meter > div { height: 100%; background: var(--good); }
+.now-playing .start button { font-size: clamp(22px, 4vw, 40px); padding: 20px 36px; border-radius: 16px; }
+.now-playing .start p, .now-playing .starting { font-size: 22px; color: var(--strong); }
+
+.part-lights { grid-area: parts; align-self: end; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.with-details .part-lights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.part-lights li { container-type: inline-size; display: grid; align-content: center; justify-items: center; min-height: 84px; padding: 8px 4px; border-radius: 12px; border: 3px solid var(--line); color: var(--muted); }
+.part-lights b { font-size: clamp(14px, 15cqw, 28px); line-height: 1.15; white-space: nowrap; }
+.part-lights span { font-size: 15px; }
+.part-lights .on { background: var(--good); border-color: var(--good); color: #06210e; }
+.part-lights .on b::before { content: "● "; font-size: .7em; vertical-align: .15em; }
+.part-lights .coming { border: 3px dashed var(--warn); color: var(--warn); }
+.part-lights .leaving { border: 3px dashed var(--good); color: var(--good); }
+.part-lights[data-flash=a] :is(.coming, .leaving) { animation: beat-flash-a .4s ease-out; }
+.part-lights[data-flash=b] :is(.coming, .leaving) { animation: beat-flash-b .4s ease-out; }
+@keyframes beat-flash-a { from { background: rgba(255,204,102,.55); } }
+@keyframes beat-flash-b { from { background: rgba(255,204,102,.55); } }
+
+/* Over the camera picture: the chord and what is next stay readable while Kazoo listens. */
+.perform > .kazoo-badge { grid-area: camera; position: relative; inset: auto; transform: none; align-self: end; justify-self: start; z-index: 2; width: max-content; max-width: 300px; }
+.perform .later-problems { border-color: var(--warn); }
+.perform .later-problems p { margin: 4px 0; }
+.later-mark { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--warn); color: #1c1503; font-weight: 700; font-size: 13px; }
+.song-values { font-size: 18px; font-variant-numeric: tabular-nums; }
+header:has(.song-values) button { min-height: 40px; white-space: nowrap; }
+.corners { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+button.panic { font-weight: 700; color: #ffd7d7; min-height: 40px; padding-inline: 18px; }
+
+/* Half a window beside Logic: tall and narrow, or wide and low */
+@media (max-width: 1000px) {
+  #root:has(main.with-details) { height: auto; }
+  main.perform.with-details { grid-template: "problems problems" auto "now now" 440px "camera parts" auto "details details" auto / 200px minmax(0, 1fr); }
+  .perform .side { overflow: visible; }
+}
+@media (max-width: 760px) {
+  main.perform, main.perform.with-details { grid-template-columns: 150px minmax(0, 1fr); }
+  .part-lights { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .part-lights li { min-height: 62px; }
+  header .bar-items { gap: 8px; }
+  .song-values { font-size: 16px; }
+}
+@media (max-height: 600px) and (min-width: 761px) {
+  main.perform:not(.with-details) { min-height: 280px; grid-template: "problems problems" auto "now camera" auto "now parts" minmax(0, 1fr) / minmax(0, 1.4fr) minmax(300px, 1fr); }
+  main.perform:not(.with-details) .camera { width: 200px; justify-self: end; }
+  .part-lights { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .part-lights li { min-height: 56px; }
+}
+
+/* ---- accessibility basics ---- */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { button, select, input:not([type=checkbox], [type=range]) { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

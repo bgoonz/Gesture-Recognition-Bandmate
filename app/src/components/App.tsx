@@ -6,7 +6,7 @@ import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
-import { PlayPanel } from "./PlayPanel";
+import { PerformanceView } from "./performance/PerformanceView";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { Stage } from "./Stage";
 import { TrainPanel } from "./TrainPanel";
@@ -14,7 +14,7 @@ import { TrainPanel } from "./TrainPanel";
 export function App() {
   const bandmate = useBandmate();
   const mode = useAppStore((s) => s.mode);
-  const status = useAppStore((s) => s.status);
+  const details = useAppStore((s) => s.detailsOpen);
   const hidden = useAppStore((s) => s.hidden);
 
   useEffect(() => {
@@ -31,10 +31,13 @@ export function App() {
       const el = e.target;
       if (byPointer && (el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && ["checkbox", "range"].includes(el.type)))) el.blur();
     };
+    // A clicked button would keep the keyboard too: Space would press it again, and its focus ring would sit on the stage.
+    const onClick = () => byPointer && document.activeElement instanceof HTMLButtonElement && document.activeElement.blur();
     const onKeyCapture = () => (byPointer = false);
     document.addEventListener("pointerdown", onPointer, true);
     document.addEventListener("keydown", onKeyCapture, true);
     document.addEventListener("change", onChange);
+    document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -42,30 +45,43 @@ export function App() {
       document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("keydown", onKeyCapture, true);
       document.removeEventListener("change", onChange);
+      document.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
   }, [bandmate]);
 
+  const performing = mode === "play";
   return (
     <>
       <Header />
       {hidden && <p className="hidden-note" role="status">This window is hidden or covered: hand signs are paused, the music keeps playing. Keep it visible next to Logic.</p>}
-      <main>
-        <section>
-          <Stage />
-          <CheatSheet />
-          <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
+      <main className={performing ? `perform${details ? " with-details" : ""}` : undefined}>
+        <section className="camera">
+          <Stage small={performing} />
+          {!performing && <UnderVideo />}
         </section>
-        <section className="side">
-          {mode === "train" ? <TrainPanel /> : <PlayPanel />}
-          {mode === "train" && <KazooPanel />}
-          <KazooLog />
-          <MidiLog />
-        </section>
+        {performing ? <PerformanceView /> : (
+          <section className="side">
+            <TrainPanel />
+            <KazooPanel />
+            <KazooLog />
+            <MidiLog />
+          </section>
+        )}
       </main>
       <SettingsDrawer />
+    </>
+  );
+}
+
+function UnderVideo() {
+  const status = useAppStore((s) => s.status);
+  return (
+    <>
+      <CheatSheet />
+      <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
     </>
   );
 }

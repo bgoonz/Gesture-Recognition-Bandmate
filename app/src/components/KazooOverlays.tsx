@@ -1,0 +1,55 @@
+import { useBandmate } from "../bandmate/context";
+import { speechSupported } from "../services/speech";
+import { useAppStore } from "../state/store";
+
+/** Asked once, the first time the camera runs: the microphone is a separate choice. */
+export function MicQuestion() {
+  const bandmate = useBandmate();
+  const ask = useAppStore((s) => s.phase !== "idle" && !s.settings.micAsked);
+  if (!ask || !speechSupported()) return null;
+  return (
+    <div className="mic-question" role="dialog" aria-label="Talk to Kazoo?">
+      <b>Want to talk to Kazoo?</b>
+      <span>While it listens, your browser sends what the microphone hears to Google (Chrome) or Microsoft (Edge) to turn it into text.</span>
+      <span>
+        <button className="primary" onClick={() => bandmate.answerMic(true)}>Yes, listen</button>{" "}
+        <button onClick={() => bandmate.answerMic(false)}>Not now</button>
+      </span>
+    </div>
+  );
+}
+
+/** Kazoo's ears, on the video: waiting for its name, heard it, working on it, or can't hear. */
+export function KazooBadge() {
+  const voice = useAppStore((s) => s.voice);
+  const words = useAppStore((s) => s.voiceText);
+  const kazooOn = useAppStore((s) => s.settings.kazoo && s.settings.micAsked);
+  if (voice === "off") {
+    if (!kazooOn) return null;
+    return <div className="kazoo-badge off" role="status">Kazoo starts listening when you press Start</div>;
+  }
+  const title = {
+    listening: "Say “Kazoo”",
+    awake: "Kazoo is listening…",
+    thinking: "Kazoo heard you",
+    error: "Kazoo can't hear",
+  }[voice];
+  return (
+    <div className={`kazoo-badge ${voice}`} role="status" aria-live="polite">
+      <span className="mic" aria-hidden>🎤</span>
+      <span className="title">{title}</span>
+      {words && <span className="words">{voice === "error" ? words : `“${words}”`}</span>}
+    </div>
+  );
+}
+
+export function Caption() {
+  const caption = useAppStore((s) => s.caption);
+  if (!caption) return null;
+  return (
+    <div className="caption show">
+      {caption.you && <span className="you">{caption.you}</span>}
+      {caption.text}
+    </div>
+  );
+}

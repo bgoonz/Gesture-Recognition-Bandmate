@@ -2,7 +2,10 @@
 // read with selectors and call controller methods to act. Per-frame values live in live.ts.
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
+import type { Problem } from "../core/health/problems";
 import type { LogicPort } from "../core/midi/soundSource";
+import type { Meter } from "../core/music/meter";
+import { partLights, type PartLight } from "../core/music/partLights";
 import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
@@ -31,6 +34,19 @@ export interface Hud {
   fired: string | null;
 }
 
+/** What is sounding and what comes next. */
+export interface Now {
+  chord: string;
+  /** Everything that is sounding, and everything that is waiting, in words. */
+  sub: string;
+  next: string;
+  /** The next chord (or bar change) alone: the parts show their own waiting. */
+  upNext: string;
+  /** The time signature being played: the one in Settings may still be waiting for the bar. */
+  meter: Meter;
+  lights: PartLight[];
+}
+
 export interface AppState {
   settings: Settings;
   mode: Mode;
@@ -41,14 +57,17 @@ export interface AppState {
   shownModifier: { id: string } | null;
   phase: "idle" | "starting" | "running";
   status: { text: string; error: boolean };
-  alert: { text: string; sub: string } | null;
+  problems: readonly Problem[];
   /** The window is hidden or covered (by the DAW): hand signs pause, the music carries on. */
   hidden: boolean;
-  caption: { you: string; text: string } | null;
+  /** What Kazoo said, or a sign that needs more than a few words. */
+  caption: { id: number; you: string; text: string } | null;
   hud: Hud;
   /** Increments on every fired sign, to flash the check mark. */
   fireCount: number;
-  now: { chord: string; sub: string; next: string };
+  /** What the last sign, key or button did ("Congas in"), for a moment. Its id is higher than an older caption's. */
+  outcome: { id: number; text: string; detail: string } | null;
+  now: Now;
   knobLive: boolean;
   recording: RecordingStep | null;
   midi: { supported: boolean; ready: boolean; connected: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
@@ -65,11 +84,16 @@ export interface AppState {
   /** Sections of the song that were saved. */
   sections: Section[];
   settingsOpen: boolean;
+  /** Play shows the workshop too: sign table, buttons, song controls and logs. */
+  detailsOpen: boolean;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
   /** Why "Sound comes from: Logic" couldn't be set yet: several ports, none, or no MIDI at all. */
   soundProblem: Exclude<LogicPort, { kind: "found" }> | { kind: "blocked" } | null;
 }
+
+/** Shown in place of a chord when none is held. */
+export const NO_CHORD = "—";
 
 const lib = createLibrary();
 
@@ -82,12 +106,13 @@ export const useAppStore = create<AppState>()(() => ({
   shownModifier: null,
   phase: "idle",
   status: { text: "Needs Chrome or Edge. The camera image never leaves this computer. Talking to Kazoo is optional, and asks first.", error: false },
-  alert: null,
+  problems: [],
   hidden: false,
   caption: null,
   hud: { sign: "no hand", candidate: null, fired: null },
   fireCount: 0,
-  now: { chord: "—", sub: "silent", next: "" },
+  outcome: null,
+  now: { chord: NO_CHORD, sub: "silent", next: "", upNext: "", meter: DEFAULT_SETTINGS.meter, lights: partLights({ drone: "off", loop: "off", layers: [] }) },
   knobLive: false,
   recording: null,
   midi: { supported: true, ready: false, connected: false, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
@@ -100,6 +125,7 @@ export const useAppStore = create<AppState>()(() => ({
   keptParts: [],
   sections: [],
   settingsOpen: false,
+  detailsOpen: false,
   signFix: null,
   soundProblem: null,
 }));

@@ -62,17 +62,17 @@ export function PlayPanel() {
       </table>
       <div className="pads" style={{ marginTop: 10 }}>
         {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-          <button key={d} onClick={() => bandmate.runIntent({ type: "SET_CHORD", degree: d }, `button ${chord(d).numeral}`)}>
+          <button key={d} onClick={() => bandmate.perform({ type: "SET_CHORD", degree: d }, `button ${chord(d).numeral}`)}>
             {chord(d).numeral}<br /><span className="kbd">{chord(d).name}</span>
           </button>
         ))}
-        <button onClick={() => bandmate.runIntent({ type: "CHORD_OFF" }, "button")}>chord off</button>
-        <button onClick={() => bandmate.runIntent({ type: "DRONE_TOGGLE" }, "button")}>drone</button>
-        <button onClick={() => bandmate.runIntent({ type: "STOP_ALL" }, "button")}>stop all</button>
+        <button onClick={() => bandmate.perform({ type: "CHORD_OFF" }, "button")}>chord off</button>
+        <button onClick={() => bandmate.perform({ type: "DRONE_TOGGLE" }, "button")}>drone</button>
+        <button onClick={() => bandmate.perform({ type: "STOP_ALL" }, "button")}>stop all</button>
       </div>
       <div className="pads" style={{ marginTop: 6 }}>
         {PATTERN_IDS.map((id) => (
-          <button key={id} onClick={() => bandmate.runIntent({ type: "RHYTHM_TOGGLE", pattern: id }, "button")}>{PATTERN_LABELS[id]}</button>
+          <button key={id} onClick={() => bandmate.perform({ type: "RHYTHM_TOGGLE", pattern: id }, "button")}>{PATTERN_LABELS[id]}</button>
         ))}
       </div>
       <p className="kbd" style={{ margin: "8px 0 0" }}>No camera? Keys 1–7 chords · 0 chord off · D drone · T tap tempo · V talk · Esc panic</p>

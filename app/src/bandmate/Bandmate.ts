@@ -7,9 +7,11 @@ import { InternalClock, TapTempo } from "../core/clock/internalClock";
 import { ClockRouter, MidiClock } from "../core/clock/midiClock";
 import { barCount, describeIntent, HAND_KNOBS, INTENT_CHOICES, isContinuous, NEWEST_LAYER, PATTERN_IDS, PATTERN_LABELS, romanProgression, type Intent, type RhythmIntent, type StopIntent } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
+import { outcomeOf } from "../core/intents/outcome";
 import { decode } from "../core/midi/decode";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
 import { BandmateMidiEngine, type HeldChord } from "../core/midi/engine";
+import { withoutProblem, withProblem, type Problem, type ProblemId } from "../core/health/problems";
 import { cameraStalled, PAGE_STALL_MS } from "../core/health/stall";
 import { RingLog } from "../core/log/ringLog";
 import { PatternPlayer } from "../core/rhythm/player";
@@ -39,6 +41,7 @@ import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
+import { partLights, type LightState } from "../core/music/partLights";
 import { silencedBy, spared, type Playing } from "../core/music/playing";
 import { findSaved, newName } from "../core/music/savedNames";
 import { chordScale } from "../core/music/theory";
@@ -51,9 +54,10 @@ import { STOP_WAIT_MS, WakeParser } from "../core/ai/wake";
 import { BarGrid } from "../core/music/meter";
 import { kvGet, kvSet, loadJson, saveJson } from "../services/storage";
 import { WorkerTicker } from "../services/ticker";
+import { ScreenAwake } from "../services/wakeLock";
 import { useLiveStore, type LiveState } from "../state/live";
 import type { KazooLogEntry, KazooLogKind } from "../core/ai/kazooLog";
-import { useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
+import { NO_CHORD, useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
 import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
@@ -77,6 +81,10 @@ const blankVariant = (): Variant => ({ id: newId("v"), samples: [] });
 const SHOWN_MS = 6000;
 /** How far back knob positions are remembered, to undo what a modifier's move did to them. */
 const KNOB_MEMORY_MS = 3000;
+/** How long the words for what a sign did stay up. */
+const OUTCOME_MS = 2500;
+/** Longer, for something to act on. */
+const NOTICE_MS = 6000;
 
 export class Bandmate {
   settings: Settings = sanitizeSettings(loadJson<Settings>(SETTINGS_KEY));
@@ -146,7 +154,8 @@ export class Bandmate {
   private droneNote: number | null = null;
   private midiOut: MIDIOutput | null = null;
   private clockInput: MIDIInput | null = null;
-  private nextText = "";
+  /** The change by the engine that waits for the bar. */
+  private next: { what: "chord" | "drone"; text: string } | null = null;
   private knobAnchor: { sign: string; pose: Pose; vals: number[]; layer: PartKind | null } | null = null;
   private lastKnobSent = HAND_KNOBS.map(() => 0);
   /** Knob positions just before each recent change by a held sign, oldest first. */
@@ -180,6 +189,14 @@ export class Bandmate {
   private readonly t0 = performance.now();
   private readonly title = document.title;
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
+  private outcomeTimer: ReturnType<typeof setTimeout> | undefined;
+  private messageId = 0;
+  /** Losing sight of the player ended a chord or drone: they have to show it again. */
+  private letGo = false;
+  private readonly screenAwake = new ScreenAwake((kept) => {
+    if (kept) this.solved("screen");
+    else this.problem({ id: "screen", level: "later", text: "The screen may turn itself off", fix: "This computer won't let the app keep the screen on. Plug it in, or turn off the battery saver." });
+  });
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
   private readonly wake = new WakeParser({ isAnswer: (text) => this.conversation.answers(text) });
@@ -198,8 +215,10 @@ export class Bandmate {
       if (this.midiOut) {
         try {
           this.midiOut.send(bytes, ts);
+          this.solved("logic");
         } catch (e) {
           this.setStatus(`MIDI send failed: ${(e as Error).message}`, true);
+          this.problem({ id: "logic", level: "serious", text: "Logic isn't getting the notes", fix: "Check the MIDI port in Settings, or unplug it and plug it in again." });
         }
       }
       if ((bytes[0] & 0xf0) === CC && bytes[1] === 123) return; // panic sends All Notes Off on every channel: don't flood the log
@@ -221,7 +240,7 @@ export class Bandmate {
     });
     // Every quantized change goes through the scheduler: clear the "next" display when it lands.
     const schedule: Schedule = {
-      schedule: (q, fn) => this.scheduler.schedule(q, (at) => { fn(at); this.nextText = ""; this.renderNow(); }),
+      schedule: (q, fn) => this.scheduler.schedule(q, (at) => { fn(at); this.next = null; this.renderNow(); }),
       after: (ms, fn) => this.scheduler.after(ms, fn),
     };
     this.engine = new BandmateMidiEngine({ output: this.out, scheduler: schedule });
@@ -366,6 +385,8 @@ export class Bandmate {
     clearTimeout(this.retryTimer);
     clearTimeout(this.logTimer);
     clearTimeout(this.captionTimer);
+    clearTimeout(this.outcomeTimer);
+    this.screenAwake.release();
     cancelAnimationFrame(this.frameRequest);
     this.saveLibrary();
     this.vision.reset();
@@ -382,6 +403,7 @@ export class Bandmate {
     this.set({ hidden });
     document.title = hidden ? `Hidden: ${this.title}` : this.title;
     if (hidden) return;
+    if (this.state.phase === "running") void this.screenAwake.hold();
     this.publishLog(); // catch up on what was held back while hidden
     this.lastFrameAt = performance.now(); // no frames came while hidden: don't mistake that for a frozen camera
     this.gate.reset(); // a sign "held" across the gap must not fire from stale state
@@ -516,6 +538,7 @@ export class Bandmate {
   private async setupMidi() {
     if (!(await this.midi.init())) {
       this.set({ midi: { ...this.state.midi, supported: false } });
+      this.checkLogic();
       return;
     }
     this.midi.onChange = () => {
@@ -545,8 +568,15 @@ export class Bandmate {
       this.engine.resync(); // the port knows nothing of the notes we think are sounding
     }
     this.syncSynth();
+    this.checkLogic();
     this.publishMidi();
     this.renderNow();
+  }
+
+  /** The sound is meant for Logic, but there is no way to it. */
+  private checkLogic() {
+    if (!this.settings.midiOut || this.midiOut) return this.solved("logic");
+    this.problem({ id: "logic", level: "serious", text: "Logic isn't connected", fix: "Playing from this computer until it is back." });
   }
 
   /** "Mute browser sound" with the DAW port open switches the synth off completely; with no port chosen it just mutes. */
@@ -663,7 +693,7 @@ export class Bandmate {
     this.scheduler.clearPending();
     this.engine.stopNow();
     this.droneOn = false;
-    this.nextText = "";
+    this.next = null;
     this.showCaption(stop, `Paused. Make the ${stop} sign again to carry on.`, 4000);
   }
 
@@ -689,7 +719,7 @@ export class Bandmate {
         if (!intent.change && source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ degree: intent.degree })) break;
         if (!(intent.change && this.loopTakesChords())) this.progression.release(); // a chord asked for by hand or by name takes over
         const chord = this.engine.setChord(intent.degree, intent.change);
-        if (q) this.nextText = `next: ${chord.name}`;
+        if (q) this.next = { what: "chord", text: chord.name };
         break;
       }
       case "PLAY_CHORD": {
@@ -697,12 +727,12 @@ export class Bandmate {
         if (!intent.change && source !== "Kazoo" && source !== "Kazoo undo" && this.chordJoinsLoop({ root: intent.root, quality: intent.quality })) break;
         if (!(intent.change && this.loopTakesChords())) this.progression.release();
         const chord = this.engine.setNamedChord(intent.root, intent.quality, intent.change);
-        if (q) this.nextText = `next: ${chord.name}`;
+        if (q) this.next = { what: "chord", text: chord.name };
         break;
       }
       case "DRONE_NOTE": {
         const same = this.droneOn && this.droneNote === intent.note;
-        if (q) this.nextText = `next: drone ${same ? "off" : `on ${describeIntent(intent).slice(9)}`}`;
+        if (q) this.next = { what: "drone", text: `drone ${same ? "off" : `on ${describeIntent(intent).slice(9)}`}` };
         if (same) this.engine.droneOff();
         else this.engine.droneNote(intent.note);
         this.droneOn = !same;
@@ -711,11 +741,11 @@ export class Bandmate {
       }
       case "CHORD_OFF":
         this.progression.release();
-        if (q) this.nextText = "next: chord off";
+        if (q) this.next = { what: "chord", text: "chord off" };
         this.engine.chordOff();
         break;
       case "DRONE_TOGGLE":
-        if (q) this.nextText = `next: drone ${this.droneOn ? "off" : "on"}`;
+        if (q) this.next = { what: "drone", text: `drone ${this.droneOn ? "off" : "on"}` };
         if (this.droneOn) this.engine.droneOff();
         else this.engine.droneOn();
         this.droneOn = !this.droneOn;
@@ -770,11 +800,37 @@ export class Bandmate {
         this.player.stopAll();
         this.engine.stopAll();
         this.droneOn = false;
-        this.nextText = "";
+        this.next = null;
         this.scheduler.clearPending();
         break;
     }
     this.renderNow();
+  }
+
+  /** Do what the player asked with a sign, a key or a button, and say what that did. */
+  perform(intent: Intent, source: string) {
+    const before = this.playing();
+    const wasPaused = !!this.paused;
+    const { caption } = this.state;
+    this.runIntent(intent, source);
+    const chord = intent.type === "SET_CHORD" || intent.type === "PLAY_CHORD" ? this.chordName(intent) : null;
+    const text = outcomeOf(intent, { before, after: this.playing(), chord, wasPaused, isPaused: !!this.paused });
+    if (!text) return; // it did nothing, or a caption says why not
+    const said = this.state.caption !== caption ? (this.state.caption?.text ?? "") : "";
+    const detail = said.startsWith(text) ? said.slice(text.length).replace(/^\.? /, "") : said;
+    this.announce(text, detail, detail ? NOTICE_MS : OUTCOME_MS);
+  }
+
+  /** The name of a chord that was just asked for. One changed by a modifier is only known to the engine. */
+  private chordName(intent: Extract<Intent, { type: "SET_CHORD" | "PLAY_CHORD" }>): string {
+    if (!intent.change) return this.engine.loopChord(intent).name;
+    return (this.next?.what === "chord" ? this.next.text : this.engine.currentChord?.name) ?? "";
+  }
+
+  private announce(text: string, detail: string, ms: number) {
+    this.set({ outcome: { id: ++this.messageId, text, detail } });
+    clearTimeout(this.outcomeTimer);
+    this.outcomeTimer = setTimeout(() => this.set({ outcome: null }), ms);
   }
 
   /** One rhythm or part, and no other. */
@@ -799,7 +855,7 @@ export class Bandmate {
     const before = acted && isStop(sign.intent) ? this.lastActed!.before : null;
     this.lastActed = null;
     if (before) this.changeStop(sign, intent, before);
-    else this.runIntent(intent, `${sign.name} + modifier`);
+    else this.perform(intent, `${sign.name} + modifier`);
   }
 
   /** A modifier on a stop that has already happened: bring back what the changed stop leaves alone. */
@@ -922,7 +978,7 @@ export class Bandmate {
   /** One line on what is sounding. */
   nowPlaying(): string {
     const { chord, sub } = this.state.now;
-    return sub === "silent" ? "nothing is playing" : `${chord === "—" ? "" : `${chord}, `}${sub}`;
+    return sub === "silent" ? "nothing is playing" : `${chord === NO_CHORD ? "" : `${chord}, `}${sub}`;
   }
 
   vocabularies() {
@@ -965,18 +1021,32 @@ export class Bandmate {
   }
 
   panic() {
-    this.runIntent({ type: "STOP_ALL" }, "Panic");
+    this.perform({ type: "STOP_ALL" }, "Panic");
   }
 
   /** Don't leave a chord or drone ringing while we can't see the performer. Beats and loops need no hands: they carry on. */
   private releaseHeld() {
     if (this.comingBack) Object.assign(this.comingBack, { chord: null, drone: false }); // nor bring one back in
-    if (this.engine.currentChord && !this.progression.current) this.engine.chordOff();
+    const chord = !!this.engine.currentChord && !this.progression.current;
+    if (chord || this.droneOn) this.letGo = true;
+    if (chord) this.engine.chordOff();
     if (this.droneOn) {
       this.engine.droneOff();
       this.droneOn = false;
     }
     this.renderNow();
+  }
+
+  /** The player can be seen again after a loss. */
+  private backInSight(text: string) {
+    this.announce(text, this.letGo ? "Show your chord again" : "", NOTICE_MS);
+    this.letGo = false;
+  }
+
+  /** Whether a part that is (or isn't) wanted is sounding yet. */
+  private light(wanted: boolean, sounding: boolean): LightState {
+    if (wanted) return sounding ? "on" : "coming";
+    return sounding ? "leaving" : "off";
   }
 
   renderNow() {
@@ -995,7 +1065,22 @@ export class Bandmate {
     if (meterNext) pending.push(`${meterNext} next bar`);
     else if (this.player.currentMeter !== "4/4") parts.push(this.player.currentMeter);
     const upcoming = this.progression.upcoming;
-    this.set({ now: { chord: c ? c.name : "—", sub: parts.join(" · ") || "silent", next: [this.nextText, upcoming === null ? "" : `next: ${this.engine.loopChord(upcoming).name}`, ...pending].filter(Boolean).join(" · ") } });
+    const upcomingChord = upcoming === null ? "" : this.engine.loopChord(upcoming).name;
+    const lights = partLights({
+      drone: this.light(this.droneOn, this.engine.held.drone.length > 0),
+      loop: this.progression.pending === "starts" ? "coming" : this.progression.pending === "stops" ? "leaving" : progression ? "on" : "off",
+      layers: this.player.layers(),
+    });
+    this.set({
+      now: {
+        chord: c ? c.name : NO_CHORD,
+        sub: parts.join(" · ") || "silent",
+        next: [this.next && `next: ${this.next.text}`, upcomingChord && `next: ${upcomingChord}`, ...pending].filter(Boolean).join(" · "),
+        upNext: [this.next?.what === "chord" && this.next.text, upcomingChord, meterNext, this.arranger.pending].filter(Boolean).join(" · "),
+        meter: this.player.currentMeter,
+        lights,
+      },
+    });
     this.confirmIfLive(pending.length === 0);
   }
 
@@ -1088,7 +1173,10 @@ export class Bandmate {
     clearTimeout(this.saveTimer);
     const library = this.unsaved;
     this.unsaved = null;
-    if (library) kvSet(LIBRARY_KEY, library).catch((e) => this.setStatus(`Could not save signs: ${e.message}`, true));
+    if (library) kvSet(LIBRARY_KEY, library).then(() => this.solved("save"), (e) => {
+      this.setStatus(`Could not save signs: ${e.message}`, true);
+      this.problem({ id: "save", level: "later", text: "Your signs couldn't be saved", fix: "Use Save file in Train before closing this page, or the latest changes are lost." });
+    });
   }
 
   /** Save the active vocabulary's signs after a change. */
@@ -1335,6 +1423,10 @@ export class Bandmate {
     this.set({ showIntents });
   }
 
+  showDetails(detailsOpen: boolean) {
+    this.set({ detailsOpen });
+  }
+
   handleKey(e: KeyboardEvent): boolean {
     // Esc works wherever the keyboard focus is: it is the emergency stop.
     if (e.key === "Escape") {
@@ -1351,9 +1443,9 @@ export class Bandmate {
       this.skipRecordingStep();
       return true;
     }
-    if (e.key >= "1" && e.key <= "7") this.runIntent({ type: "SET_CHORD", degree: Number(e.key) - 1 }, `key ${e.key}`);
-    else if (e.key === "0") this.runIntent({ type: "CHORD_OFF" }, "key 0");
-    else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
+    if (e.key >= "1" && e.key <= "7") this.perform({ type: "SET_CHORD", degree: Number(e.key) - 1 }, `key ${e.key}`);
+    else if (e.key === "0") this.perform({ type: "CHORD_OFF" }, "key 0");
+    else if (k === "d") this.perform({ type: "DRONE_TOGGLE" }, "key D");
     else if (k === "v" && !e.repeat) this.toggleListening();
     else if (k === "k") {
       if (!e.repeat) this.pressToTalk();
@@ -1388,7 +1480,7 @@ export class Bandmate {
   }
 
   private showCaption(you: string, text: string, ms = 3500) {
-    this.set({ caption: { you, text } });
+    this.set({ caption: { id: ++this.messageId, you, text } });
     clearTimeout(this.captionTimer);
     if (ms) this.captionTimer = setTimeout(() => this.set({ caption: null }), ms);
   }
@@ -1627,6 +1719,8 @@ export class Bandmate {
   private setVoice(voice: AppState["voice"], voiceText = "") {
     clearTimeout(this.voiceTextTimer);
     this.set({ voice, voiceText });
+    if (voice === "error") this.problem({ id: "mic", level: "later", text: "Kazoo can't hear you", fix: voiceText });
+    else this.solved("mic");
   }
 
   private onSpeech(text: string, isFinal: boolean) {
@@ -1695,8 +1789,14 @@ export class Bandmate {
 
   // ================= camera + hand tracking, with recovery =================
 
-  private showAlert(text: string, sub = "") {
-    this.set({ alert: { text, sub } });
+  private problem(p: Problem) {
+    const problems = withProblem(this.state.problems, p);
+    if (problems !== this.state.problems) this.set({ problems });
+  }
+
+  private solved(id: ProblemId) {
+    const problems = withoutProblem(this.state.problems, id);
+    if (problems !== this.state.problems) this.set({ problems });
   }
 
   private async loadModel() {
@@ -1704,10 +1804,10 @@ export class Bandmate {
       try {
         this.setStatus("Loading the hand model…");
         await this.vision.load();
-        this.set({ alert: null });
+        this.solved("tracking");
       } catch (e) {
         console.error(e);
-        this.showAlert("Couldn't load the hand-tracking model.", "Retrying every 5 seconds… The test buttons still make sound.");
+        this.problem({ id: "tracking", level: "serious", text: "Hand tracking didn't load. Retrying.", fix: "It needs the internet the first time. The keys and test buttons still make sound." });
         await new Promise((r) => setTimeout(r, 5000));
       }
     }
@@ -1729,7 +1829,11 @@ export class Bandmate {
       }
       this.cameraOk = true;
       this.lastFrameAt = performance.now();
-      this.set({ alert: null, phase: "running" });
+      const wasLost = this.state.phase === "running";
+      this.solved("camera");
+      this.set({ phase: "running" });
+      if (wasLost) this.backInSight("Camera back");
+      void this.screenAwake.hold();
       this.setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
       if (!this.looping) {
         this.looping = true;
@@ -1739,7 +1843,7 @@ export class Bandmate {
     } catch (e) {
       console.warn(e);
       const [text, sub] = describeCameraError(e);
-      this.showAlert(text, sub);
+      this.problem({ id: "camera", level: "serious", text, fix: sub });
       this.retryTimer = setTimeout(() => void this.startCamera(), 3000);
       return false;
     }
@@ -1749,7 +1853,7 @@ export class Bandmate {
     if (!this.cameraOk) return;
     this.cameraOk = false;
     this.info(reason);
-    this.showAlert(reason, "Trying to reconnect… Beats and loops carry on.");
+    this.problem({ id: "camera", level: "serious", text: "Camera lost. Reconnecting.", fix: `${reason} Beats and loops carry on.` });
     this.releaseHeld();
     this.releaseKnobs();
     if (this.recording) this.finishRecording(false);
@@ -1770,10 +1874,10 @@ export class Bandmate {
 
   private visionFailed(e: unknown) {
     console.error(e);
-    this.showAlert("Hand tracking hit an error.", `${(e as Error).message}. Restarting it…`);
+    this.problem({ id: "tracking", level: "serious", text: "Hand tracking stopped. Restarting.", fix: (e as Error).message });
     this.releaseHeld();
     this.vision.reset();
-    void this.loadModel().then(() => this.set({ alert: null }));
+    void this.loadModel().then(() => this.backInSight("Hand signs are back"));
   }
 
   /** Which sign (if any) is shown this frame. */
@@ -1872,7 +1976,7 @@ export class Bandmate {
       this.moves.heldFired(now);
       if (mode === "play" && sign) {
         this.lastActed = { sign: sign.id, at: now, before: this.playing() };
-        this.runIntent(sign.intent, sign.name);
+        this.perform(sign.intent, sign.name);
       }
     }
     if (moved.fired) {
@@ -1881,7 +1985,7 @@ export class Bandmate {
         if (moved.fired.kind === "modifier") this.runModifier(moved.fired);
         else {
           this.lastActed = { sign: moved.fired.sign.id, at: now, before: this.playing() };
-          this.runIntent(moved.fired.sign.intent, moved.fired.sign.name);
+          this.perform(moved.fired.sign.intent, moved.fired.sign.name);
         }
       }
     }

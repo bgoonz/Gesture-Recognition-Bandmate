@@ -15,7 +15,7 @@ describe("everything on screen is in the control list, or left out for a reason"
   it("the app's methods", () => {
     const used = found(/\bbandmate\.(\w+)\b(?!\.)/g);
     expect(used.length).toBeGreaterThan(30);
-    expect(used.filter((m) => !(m in METHODS) && !NOT_INTERACTIVE.includes(m) && m !== "runIntent")).toEqual([]);
+    expect(used.filter((m) => !(m in METHODS) && !NOT_INTERACTIVE.includes(m) && m !== "perform")).toEqual([]);
     expect(Object.keys(METHODS).filter((m) => !used.includes(m))).toEqual([]); // nothing that is gone
   });
 
@@ -24,7 +24,7 @@ describe("everything on screen is in the control list, or left out for a reason"
   it("what the screen sets directly", () => expect(found(/setState\(\{\s*(\w+)/g)).toEqual(Object.keys(SCREEN_STATE).sort()));
 
   it("the buttons in Play", () => {
-    const used = found(/runIntent\([^;]*?type: "(\w+)"/g);
+    const used = found(/perform\([^;]*?type: "(\w+)"/g);
     expect(used.length).toBeGreaterThan(3);
     expect(used.filter((t) => !(t in INTENTS))).toEqual([]);
   });

@@ -6,6 +6,7 @@ import type { Clock } from "../clock/clock";
 import { channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "../midi/contract";
 import { PATTERN_IDS, PATTERN_LABELS, PATTERN_LAYER, type PatternId } from "../intents/intents";
 import { BarGrid, METER_BEATS, swingDelay, type Meter } from "../music/meter";
+import type { PlayingLayer } from "../music/partLights";
 import type { Levels } from "../music/playing";
 import { bassNote } from "../music/theory";
 import { DRUM_SOUNDS } from "../strudel/drums";
@@ -14,6 +15,8 @@ import { LOOKAHEAD_MS } from "../scheduler/scheduler";
 
 /** A note the page was too busy to send in time still plays if it is no later than this; after that it is left out. */
 const LATE_MS = 40;
+/** A change this few 16ths away is as good as made: "right away" lands on the next 16th, which is nothing to wait for. */
+const SOON_STEPS = 2;
 
 export interface Step {
   s: number; // 16th step in the bar (0..15 in 4/4, 0..11 in 3/4 and 6/8, 0..9 in 5/8)
@@ -208,6 +211,16 @@ export class PatternPlayer {
   pendingChanges(): { name: string; starting: boolean }[] {
     const step = this.step;
     return [...this.active].filter(([, a]) => a.startStep > step || a.stopStep !== null).map(([, a]) => ({ name: a.name.toLowerCase(), starting: a.stopStep === null }));
+  }
+
+  /** Every rhythm and part, with whether it is waiting for the bar to come in or go out. */
+  layers(): PlayingLayer[] {
+    const soon = this.step + SOON_STEPS;
+    return [...this.active.values()].flatMap((a): PlayingLayer[] => {
+      const layer = { kind: a.kind, pattern: PATTERN_IDS.find((id) => PATTERNS[id] === a.pattern) ?? null };
+      if (a.stopStep !== null) return a.stopStep > soon && a.startStep <= soon ? [{ ...layer, state: "leaving" }] : [];
+      return [{ ...layer, state: a.startStep > soon ? "coming" : "on" }];
+    });
   }
 
   private get step() {

@@ -56,6 +56,7 @@ The original stack comparison and MVP design is [research 07](research/07-archit
 
 | Doc | What it covers |
 |---|---|
+| [Performance view](ux/performance-view.md) | What Play shows and why, how problems are sorted, and how to try it |
 | [Usability review](ux/usability-review.md) | Dec 23 review of the controls and settings: what misbehaves, what to simplify, in what order |
 | [Usability research](ux/ux-research.md) | Dec 21 review of the screens, with prioritized recommendations for first run, training, the performance view and error handling |
 

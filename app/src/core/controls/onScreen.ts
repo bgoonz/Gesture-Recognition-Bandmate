@@ -14,6 +14,8 @@ const SIGN_SETS = not("making and naming sign sets is done by hand");
 export const METHODS: Record<string, Counterpart> = {
   setMode: does("set_mode"),
   start: does("start"),
+  showSettings: does("settings_panel"),
+  showDetails: not("only shows or hides the test buttons and logs in Play"),
   toggleListening: does("kazoo_listening"),
   panic: does("stop_all"),
   tap: does("tap_tempo"),

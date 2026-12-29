@@ -16,7 +16,7 @@ export function SavedMusic() {
           name={s.name}
           label="Name of the section"
           about={s.meter}
-          onPlay={() => bandmate.runIntent({ type: "PLAY_SECTION", name: s.name }, "saved section")}
+          onPlay={() => bandmate.perform({ type: "PLAY_SECTION", name: s.name }, "saved section")}
           onRename={(name) => bandmate.renameSection(s.id, name)}
           onDelete={() => bandmate.forgetSection(s.id)}
         />
