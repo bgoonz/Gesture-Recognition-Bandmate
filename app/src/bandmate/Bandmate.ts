@@ -8,6 +8,7 @@ import { ClockRouter, MidiClock } from "../core/clock/midiClock";
 import { barCount, describeIntent, HAND_KNOBS, INTENT_CHOICES, isContinuous, NEWEST_LAYER, PATTERN_IDS, PATTERN_LABELS, romanProgression, type Intent, type RhythmIntent, type StopIntent } from "../core/intents/intents";
 import { CC, type MidiSink } from "../core/midi/contract";
 import { decode } from "../core/midi/decode";
+import { NoteOrder } from "../core/midi/noteOrder";
 import { fromComputer, fromLogic, logicPort } from "../core/midi/soundSource";
 import { BandmateMidiEngine, type HeldChord } from "../core/midi/engine";
 import { cameraStalled, PAGE_STALL_MS } from "../core/health/stall";
@@ -191,9 +192,11 @@ export class Bandmate {
   private awakeTimer: ReturnType<typeof setTimeout> | undefined;
   private voiceTextTimer: ReturnType<typeof setTimeout> | undefined;
 
+  private readonly noteOrder = new NoteOrder(() => performance.now());
   /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
   private readonly out: MidiSink = {
-    send: (bytes, ts) => {
+    send: (bytes, at) => {
+      const ts = this.noteOrder.time(bytes, at);
       this.synth.send(bytes, ts);
       if (this.midiOut) {
         try {
