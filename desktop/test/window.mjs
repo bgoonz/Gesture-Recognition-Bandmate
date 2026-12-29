@@ -95,10 +95,9 @@ async function start() {
 async function close() {
   if (session) await ask("DELETE", `/session/${session}`).catch(() => {});
   session = undefined;
-  if (driver?.exitCode === null) {
-    driver.kill();
-    await new Promise((r) => driver.once("exit", r));
-  }
+  // A crashed page leaves the app and the driver's helper running, and the next app would hand over to that one.
+  for (const pid of ["bandmate", "WebKitWebDriver", "tauri-driver"].flatMap(processes)) process.kill(pid, "SIGKILL");
+  if (driver && driver.exitCode === null && driver.signalCode === null) await new Promise((r) => driver.once("exit", r));
   driver = undefined;
 }
 
