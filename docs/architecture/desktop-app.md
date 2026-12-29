@@ -13,8 +13,9 @@ Bandmate as an app for Mac and Windows, made with Tauri. It is the same React ap
 |---|---|---|---|
 | Note timing, silencing | Tested | Tested | Tested |
 | The app in its window, with pretend MIDI ports | Tested | Not run | Not run |
-| Installer | Built (15 MB), not installed | Built (31 MB) | Built (14 MB), installs, and the app starts |
-| Real MIDI ports, camera, Logic | Not run | Not run | Not run |
+| Installer | Built (15 MB), not installed | Built (31 MB), installs, and the app starts (macOS 15, Intel) | Built (14 MB), installs, and the app starts |
+| Real MIDI ports | Not run | "Bandmate" and "Bandmate Clock" show up for other apps | Not run |
+| Camera, sound, Logic, Kazoo | Not run | Not run | Not run |
 
 The workflow `.github/workflows/desktop.yml` does all of this on GitHub's machines. The installers are
 at the bottom of a run's page.
