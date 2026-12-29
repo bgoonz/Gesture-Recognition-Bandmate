@@ -3,11 +3,15 @@
 import type { Quantize } from "../clock/clock";
 import { PANIC_REPEAT_MS, type Schedule } from "../scheduler/scheduler";
 import type { LoopChord } from "../music/progression";
+import { changeNotes, exactChord, exactScale } from "../music/exactChord";
 import { bassNote, changeChord, chordScale, diatonicChord, fitScale, namedChord, namedSeventh, voiceLead, type Chord, type ChordChange, type Mode } from "../music/theory";
 import { ALL_NOTES_OFF, CC, CONTRACT, channelOf, NOTE_OFF, NOTE_ON, type MidiSink, type Role } from "./contract";
 
 /** A chord as it was asked for, with how a modifier changed it, if one did. */
 export type HeldChord = LoopChord & { change?: ChordChange };
+
+/** The notes a chord is played with, on each of its instruments. */
+export type ChordNotes = Record<"pad" | "keys" | "bass", number[]>;
 
 type HeldRole = "pad" | "keys" | "bass" | "drone";
 
@@ -23,7 +27,10 @@ export class BandmateMidiEngine {
   lastVoicing: number[] | null = null;
   currentChord: Chord | null = null;
   private sounding: HeldChord | null = null;
-  private quality: Mode = "major"; // of the held chord, when it was asked for by name
+  /** A chord that was asked for by hand and still waits for its beat or bar. */
+  waiting: HeldChord | null = null;
+  /** Told about every chord as it sounds, and when it ends (null). byHand: it wasn't played by a progression. */
+  onChord: ((c: HeldChord | null, voicing: number[], at: number | undefined, byHand: boolean) => void) | null = null;
 
   /** The held chord the way it was asked for, by scale degree or by name, or null. */
   get chord(): HeldChord | null {
@@ -35,11 +42,16 @@ export class BandmateMidiEngine {
     return this.sounding && "degree" in this.sounding ? this.sounding.degree : null;
   }
 
-  /** Semitones from the held chord's root to the nth scale note above it: in the key, or in the named chord's own scale, fitted to a chord a modifier changed. */
+  /** Semitones from the held chord's root to the nth scale note above it. */
   scaleAbove(n: number): number {
-    const degree = this.chordDegree;
-    const plain = degree === null ? chordScale(this.quality, 0, n) : chordScale(this.key.mode, degree, n);
-    return this.sounding?.change && this.currentChord ? fitScale(this.currentChord, n, plain) : plain;
+    return this.sounding && this.currentChord ? this.scaleOf(this.sounding, this.currentChord, n) : chordScale("major", 0, n);
+  }
+
+  /** The same for any chord: in the key, or in the named chord's own scale, fitted to a chord a modifier changed. */
+  scaleOf(asked: HeldChord, chord: Chord, n: number): number {
+    if ("notes" in asked) return exactScale(chord, n);
+    const plain = "degree" in asked ? chordScale(this.key.mode, asked.degree, n) : chordScale(asked.quality, 0, n);
+    return asked.change ? fitScale(chord, n, plain) : plain;
   }
 
   constructor({ output = null, scheduler = null }: { output?: MidiSink | null; scheduler?: Schedule | null } = {}) {
@@ -53,11 +65,13 @@ export class BandmateMidiEngine {
 
   /** The chord a step of a loop stands for. */
   loopChord(c: LoopChord): Chord {
+    if ("notes" in c) return exactChord(c);
     return "degree" in c ? this.chordFor(c.degree) : namedChord(c.root, c.quality, { sevenths: this.sevenths });
   }
 
   /** The chord as it was asked for, with a modifier's change. */
-  private heldChord(c: HeldChord): Chord {
+  heldChord(c: HeldChord): Chord {
+    if ("notes" in c) return exactChord(c.change ? changeNotes(c, c.change) : c);
     const plain = this.loopChord(c);
     if (!c.change) return plain;
     const seventh = "degree" in c ? diatonicChord(this.key.tonic, this.key.mode, c.degree, { sevenths: true }) : namedSeventh(c.root, c.quality);
@@ -113,27 +127,45 @@ export class BandmateMidiEngine {
     return this.ask({ root, quality, ...(change && { change }) });
   }
 
-  private ask(c: HeldChord): Chord {
+  /** A chord however it was asked for, on the next beat or bar. */
+  ask(c: HeldChord): Chord {
     const chord = this.heldChord(c);
-    this.later((at) => this.soundChord(c, chord, at));
+    this.waiting = c;
+    this.later((at) => this.soundChord(c, chord, at, true));
     return chord;
+  }
+
+  /** The notes for a chord: its own when they were chosen one by one, or else a voicing near `near`. */
+  notesFor(asked: HeldChord, chord: Chord, near: number[] | null): ChordNotes {
+    if ("notes" in asked) {
+      const notes = [...(asked.change ? changeNotes(asked, asked.change) : asked).notes].sort((a, b) => a - b);
+      return { pad: notes, keys: notes, bass: asked.bass === null ? [] : [bassNote(asked.bass ?? chord.rootPc)] };
+    }
+    const pad = voiceLead(chord.pitchClasses, near);
+    return { pad, keys: pad.map((n) => n + 12), bass: [bassNote(chord.rootPc)] };
+  }
+
+  /** The notes of a chord that was heard before: the same ones, unless the key has changed since. */
+  notesAgain(asked: HeldChord, heard: number[]): ChordNotes {
+    const chord = this.heldChord(asked);
+    const same = !("notes" in asked) && heard.length === chord.pitchClasses.length && heard.every((n) => chord.pitchClasses.includes(n % 12));
+    return same ? { pad: heard, keys: heard.map((n) => n + 12), bass: [bassNote(chord.rootPc)] } : this.notesFor(asked, chord, heard);
   }
 
   /** A chord (or null: chords off) that is already timed, from a progression. */
   playChordAt(c: HeldChord | null, at: number) {
     if (c === null) return this.releaseChord(at);
-    this.soundChord(c, this.heldChord(c), at);
+    this.soundChord(c, this.heldChord(c), at, false);
   }
 
-  private soundChord(asked: HeldChord, chord: Chord, at?: number) {
-    if ("quality" in asked) this.quality = asked.quality;
-    const voicing = voiceLead(chord.pitchClasses, this.lastVoicing);
-    this.lastVoicing = voicing;
+  private soundChord(asked: HeldChord, chord: Chord, at: number | undefined, byHand: boolean) {
+    const notes = this.notesFor(asked, chord, this.lastVoicing);
+    this.lastVoicing = notes.pad;
     this.currentChord = chord;
     this.sounding = asked;
-    this.swap("pad", voicing, this.velocity, at);
-    this.swap("keys", voicing.map((n) => n + 12), this.velocity, at);
-    this.swap("bass", [bassNote(chord.rootPc)], this.velocity, at);
+    this.waiting = null;
+    (["pad", "keys", "bass"] as const).forEach((r) => this.swap(r, notes[r], this.velocity, at));
+    this.onChord?.(asked, notes.pad, at, byHand);
   }
 
   /** Release pad, keys and bass; the drone keeps going. */
@@ -143,8 +175,15 @@ export class BandmateMidiEngine {
 
   private releaseChord(at?: number) {
     (["pad", "keys", "bass"] as const).forEach((r) => this.notesOff(r, at));
+    this.ended(at);
+  }
+
+  private ended(at?: number) {
+    const was = this.sounding;
     this.currentChord = null;
     this.sounding = null;
+    this.waiting = null;
+    if (was) this.onChord?.(null, [], at, true);
   }
 
   /** Root + fifth + octave of the key. */
@@ -202,8 +241,7 @@ export class BandmateMidiEngine {
     const offs = (Object.keys(this.held) as HeldRole[]).flatMap((r) => this.notesOff(r));
     this.allNotesOff();
     this.lastVoicing = null;
-    this.currentChord = null;
-    this.sounding = null;
+    this.ended();
     this.scheduler?.after(PANIC_REPEAT_MS, () => {
       offs.forEach((m) => this.send(m));
       this.allNotesOff();

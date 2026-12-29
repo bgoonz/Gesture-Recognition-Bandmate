@@ -30,6 +30,7 @@ function onlyIn(a: Playing | null, b: Playing | null): string[] {
     ...a.rhythms.filter((id) => !b?.rhythms.includes(id)).map((id) => PATTERN_LABELS[id]),
     ...a.parts.filter((p) => !b?.parts.some((x) => x.id === p.id)).map(partName),
     ...(a.progression && !b?.progression ? ["Chord loop"] : []),
+    ...(a.loop.length && !b?.loop.length ? ["Your loop"] : []),
   ];
 }
 
@@ -40,7 +41,11 @@ export function outcomeOf(intent: Intent, c: OutcomeContext): string | null {
   switch (intent.type) {
     case "NONE": return null;
     case "SET_CHORD":
-    case "PLAY_CHORD": return c.chord;
+    case "PLAY_CHORD":
+    case "PLAY_NOTES": return c.chord;
+    // Says it in a caption: how much is looping, or why nothing is.
+    case "LOOP_THAT":
+    case "LOOP_LESS": return null;
     case "CHORD_OFF": return "Chord off";
     case "RHYTHM_STOP": return "Rhythms out";
     case "STOP_ALL": return "All stopped";

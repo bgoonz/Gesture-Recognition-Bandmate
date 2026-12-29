@@ -1,7 +1,9 @@
 // What a sign (or a pad, a key, or Kazoo) can do. One list feeds the Train menu, the cheat
 // sheet, the Play table and the AI tools.
 import { NAMED_PROGRESSIONS, type Progression, type ProgressionStep } from "../music/progression";
+import { exactChord, type ExactNotes } from "../music/exactChord";
 import type { Part } from "../rhythm/part";
+import type { HeldChord } from "../midi/engine";
 import { ROMAN, TONICS, type ChordChange, type Mode } from "../music/theory";
 
 export const PATTERN_IDS = ["shaker", "congas", "bassGroove", "arp"] as const;
@@ -10,7 +12,7 @@ export type PatternId = (typeof PATTERN_IDS)[number];
 export type RhythmIntent = { type: "RHYTHM_TOGGLE"; pattern: PatternId } | { type: "PART_TOGGLE"; part: Part };
 
 /** The layers of the music, as a player names them. */
-export const LAYERS = ["drums", "percussion", "bass", "riff", "chords"] as const;
+export const LAYERS = ["drums", "percussion", "bass", "riff", "chords", "loop"] as const;
 export type Layer = (typeof LAYERS)[number];
 /** The layer each built-in rhythm belongs to. */
 export const PATTERN_LAYER = { shaker: "percussion", congas: "percussion", bassGroove: "bass", arp: "riff" } as const satisfies Record<PatternId, Layer>;
@@ -23,6 +25,8 @@ export type Intent =
   | { type: "SET_CHORD"; degree: number; change?: ChordChange }
   /** A chord by name (D, Bm…): stays the same whatever the key. root is a pitch class 0..11. */
   | { type: "PLAY_CHORD"; root: number; quality: Mode; change?: ChordChange }
+  /** A chord by its exact notes, picked on a keyboard in Train. */
+  | ({ type: "PLAY_NOTES"; change?: ChordChange } & ExactNotes)
   /** Drone on one note (a pitch class 0..11); the same sign again stops it. */
   | { type: "DRONE_NOTE"; note: number }
   | { type: "DRONE_TOGGLE" }
@@ -41,11 +45,15 @@ export type Intent =
   | { type: "PROGRESSION_TOGGLE"; progression: Progression }
   /** Everything louder or quieter by one step, as "louder" does by voice. */
   | { type: "LOUDNESS"; by: number }
+  /** Repeat the chords that were just played, or add them to the loop. bars: how much of it; left out, the app works it out. */
+  | { type: "LOOP_THAT"; bars?: number }
+  /** Take the newest layer off the loop. */
+  | { type: "LOOP_LESS" }
   | { type: "NONE" };
 
 export const PATTERN_LABELS: Record<PatternId, string> = { shaker: "Shaker", congas: "Congas", bassGroove: "Bass groove", arp: "Arpeggio" };
 
-const loopChordName = (s: ProgressionStep) => ("degree" in s ? ROMAN[s.degree] : s.quality === "major" ? TONICS[s.root] : minorName(s.root));
+const loopChordName = (s: ProgressionStep) => ("notes" in s ? exactChord(s).name : "degree" in s ? ROMAN[s.degree] : s.quality === "major" ? TONICS[s.root] : minorName(s.root));
 
 /** "I V VI IV", with chords by name as "G" or "Bm"; a chord held for several bars shows as "I×4". */
 export function romanProgression(p: Progression, name: (s: ProgressionStep) => string = loopChordName): string {
@@ -81,7 +89,17 @@ export const CHOICE_MENUS = {
     { label: "Drone on one note", choices: TONICS.map((t, pc) => ({ label: `${t} drone`, intent: { type: "DRONE_NOTE", note: pc } as Intent })) },
     { label: "Follows the key", choices: [{ label: "Key drone (note + fifth) on/off", intent: { type: "DRONE_TOGGLE" } as Intent }] },
   ],
-  loop: [{ label: "Chord loops (on/off)", choices: Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Loop ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })) }],
+  loop: [
+    { label: "Chord loops (on/off)", choices: Object.values(NAMED_PROGRESSIONS).map((p) => ({ label: `Loop ${romanProgression(p.major)}`, intent: { type: "PROGRESSION_TOGGLE", progression: p.major } as Intent })) },
+    {
+      label: "Loop what you play",
+      choices: [
+        { label: "Loop what I just played", intent: { type: "LOOP_THAT" } as Intent },
+        ...[2, 4, 8].map((bars) => ({ label: `Loop the last ${bars} bars`, intent: { type: "LOOP_THAT", bars } as Intent })),
+        { label: "Take off the last loop layer", intent: { type: "LOOP_LESS" } as Intent },
+      ],
+    },
+  ],
   rhythm: [
     { label: "Rhythms (on/off)", choices: PATTERN_IDS.map((p) => ({ label: PATTERN_LABELS[p], intent: { type: "RHYTHM_TOGGLE", pattern: p } as Intent })) },
     { label: "Mute a layer / bring it back", choices: LAYERS.map((layer) => ({ label: `Mute the ${layer}`, intent: { type: "LAYER_TOGGLE", layer } as Intent })) },
@@ -131,8 +149,20 @@ export const NEWEST_LAYER = KNOBS.length;
 export const sameIntent = (a: Intent, b: Intent) => JSON.stringify(a) === JSON.stringify(b);
 export const intentIndex = (intent: Intent) => INTENT_CHOICES.findIndex((c) => sameIntent(c.intent, intent));
 
+type ChordIntent = Extract<Intent, { type: "SET_CHORD" | "PLAY_CHORD" | "PLAY_NOTES" }>;
+export const isChord = (intent: Intent | null | undefined): intent is ChordIntent => intent?.type === "SET_CHORD" || intent?.type === "PLAY_CHORD" || intent?.type === "PLAY_NOTES";
+
+/** The chord of such an action, as the engine is asked for it; and the action for a chord (null: chord off). */
+export function chordOf(intent: ChordIntent): HeldChord {
+  const { change } = intent;
+  const chord = intent.type === "SET_CHORD" ? { degree: intent.degree } : intent.type === "PLAY_CHORD" ? { root: intent.root, quality: intent.quality } : { notes: intent.notes, ...(intent.bass !== undefined && { bass: intent.bass }) };
+  return { ...chord, ...(change && { change }) };
+}
+export const chordIntent = (c: HeldChord | null): Intent =>
+  c === null ? { type: "CHORD_OFF" } : "notes" in c ? { type: "PLAY_NOTES", ...c } : "degree" in c ? { type: "SET_CHORD", ...c } : { type: "PLAY_CHORD", ...c };
+
 /** Chord signs also steer the knobs with height and tilt while held. */
-export const isContinuous = (intent: Intent | undefined) => intent?.type === "SET_CHORD" || intent?.type === "PLAY_CHORD";
+export const isContinuous = (intent: Intent | undefined) => isChord(intent);
 
 /** What each chord change is called on screen. */
 export const CHANGE_LABELS: Record<ChordChange, string> = {
@@ -149,6 +179,8 @@ export function describeIntent(intent: Intent | undefined): string {
       return `chord ${ROMAN[intent.degree]}${changed(intent.change)}`;
     case "PLAY_CHORD":
       return `chord ${intent.quality === "major" ? TONICS[intent.root] : minorName(intent.root)}${changed(intent.change)}`;
+    case "PLAY_NOTES":
+      return `chord ${exactChord(intent).name} (exact notes)${changed(intent.change)}`;
     case "DRONE_NOTE":
       return `drone on ${TONICS[intent.note]}`;
     case "CHORD_OFF":
@@ -173,6 +205,10 @@ export function describeIntent(intent: Intent | undefined): string {
       return `chord loop on/off: ${romanProgression(intent.progression)}`;
     case "LOUDNESS":
       return intent.by < 0 ? "quieter" : "louder";
+    case "LOOP_THAT":
+      return intent.bars ? `loop the last ${barCount(intent.bars)}` : "loop what I just played";
+    case "LOOP_LESS":
+      return "take off the last loop layer";
     case "RHYTHM_STOP":
       return "stop rhythms";
     case "STOP_FOR":

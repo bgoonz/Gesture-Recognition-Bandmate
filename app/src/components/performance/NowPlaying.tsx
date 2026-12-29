@@ -5,6 +5,7 @@ import { NO_CHORD, useActiveVocabulary, useAppStore } from "../../state/store";
 import { BeatRow } from "../BeatRow";
 import { Caption } from "../KazooOverlays";
 import { KnobMeters } from "../KnobMeters";
+import { LoopMeter } from "../LoopControls";
 
 /** The chord as large as fits, what comes next, and what the last sign did. */
 export function NowPlaying() {
@@ -25,6 +26,7 @@ export function NowPlaying() {
       )}
       <Message />
       {phase !== "idle" && <BeatRow />}
+      <LoopMeter />
       {steering && <KnobMeters />}
     </section>
   );

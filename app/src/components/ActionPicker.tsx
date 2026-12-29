@@ -1,9 +1,10 @@
 // What a sign plays, in two steps: the kind of thing first, then only that kind's choices.
 import { useState } from "react";
-import { CHOICE_MENUS, describeIntent, sameIntent, type ChoiceGroup, type ChoiceMenu, type Intent } from "../core/intents/intents";
+import { CHOICE_MENUS, describeIntent, isChord, sameIntent, type ChoiceGroup, type ChoiceMenu, type Intent } from "../core/intents/intents";
 import { diatonicChord, ROMAN, TONICS, type Mode } from "../core/music/theory";
 import { ACTION_KINDS, actionKind } from "../core/signs/kinds";
 import { useAppStore } from "../state/store";
+import { ChordEditor } from "./ChordEditor";
 
 /** Looking at another kind changes nothing: the sign keeps what it plays until a choice is picked. */
 export function ActionPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Intent) => void }) {
@@ -25,6 +26,7 @@ export function ActionPicker({ intent, onPick }: { intent: Intent; onPick: (inte
           {kind === "chord" ? <ChordPicker intent={intent} onPick={onPick} /> : <Choices kind={kind} intent={intent} onPick={onPick} />}
         </>
       )}
+      {kind === "chord" && <ChordEditor intent={intent} onPick={onPick} />}
       <div className="hint" role="status">
         {intent.type === "NONE" ? "Plays nothing yet." : `${kind === current ? "Plays" : "Still plays"}: ${describeIntent(intent)}${kind === current ? "" : ". Pick one above to change it."}`}
       </div>
@@ -62,7 +64,7 @@ function ChordPicker({ intent, onPick }: { intent: Intent; onPick: (intent: Inte
   const diatonic = diatonicPref ?? (intent.type === "SET_CHORD" ? true : intent.type === "PLAY_CHORD" ? false : true);
   const q = intent.type === "PLAY_CHORD" ? intent.quality : quality;
   const value = diatonic ? (intent.type === "SET_CHORD" ? String(intent.degree) : "") : intent.type === "PLAY_CHORD" ? String(intent.root) : "";
-  const chosen = intent.type === "SET_CHORD" || intent.type === "PLAY_CHORD";
+  const chosen = isChord(intent);
   const pick = (v: string) => {
     if (v === "") return;
     if (diatonic) onPick({ type: "SET_CHORD", degree: Number(v) });

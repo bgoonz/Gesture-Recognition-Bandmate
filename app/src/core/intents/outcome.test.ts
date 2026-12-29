@@ -4,7 +4,7 @@ import type { Part } from "../rhythm/part";
 import type { Intent } from "./intents";
 import { outcomeOf, type OutcomeContext } from "./outcome";
 
-const music = (p: Partial<Playing> = {}): Playing => ({ chord: null, progression: null, drone: false, droneNote: null, rhythms: [], parts: [], ...p });
+const music = (p: Partial<Playing> = {}): Playing => ({ chord: null, progression: null, drone: false, droneNote: null, rhythms: [], parts: [], loop: [], ...p });
 const say = (intent: Intent, c: Partial<OutcomeContext> = {}) => outcomeOf(intent, { before: null, after: null, chord: null, wasPaused: false, isPaused: false, ...c });
 const part = (name: string): Part => ({ id: name, name, kind: "drums", meter: "4/4", code: "", request: "" });
 

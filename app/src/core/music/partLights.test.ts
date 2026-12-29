@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { partLights, type PlayingLayer } from "./partLights";
+import { describe, expect, it } from "vitest";
+import { heaviest, partLights, waitingLight, type PlayingLayer } from "./partLights";
 
 const lit = (layers: PlayingLayer[]) => Object.fromEntries(partLights({ drone: "off", loop: "off", layers }).filter((l) => l.state !== "off").map((l) => [l.label, l.state]));
 
@@ -16,4 +16,12 @@ it("lights built-in rhythms and written parts in their places", () => {
 it("shows the change that is coming when one bass replaces another, and stays on when one of two leaves", () => {
   expect(lit([{ kind: "bass", pattern: "bassGroove", state: "leaving" }, { kind: "bass", pattern: null, state: "coming" }])).toEqual({ Bass: "coming" });
   expect(lit([{ kind: "percussion", pattern: null, state: "leaving" }, { kind: "drums", pattern: null, state: "on" }])).toEqual({ Drums: "on" });
+});
+
+describe("the one place for loops", () => {
+  it("shows whichever loop is changing, or playing", () => {
+    expect(heaviest(waitingLight(null, false), waitingLight("starts", true))).toBe("coming");
+    expect(heaviest(waitingLight("stops", true), waitingLight(null, true))).toBe("on");
+    expect(heaviest(waitingLight(null, false), waitingLight("stops", false))).toBe("leaving");
+  });
 });

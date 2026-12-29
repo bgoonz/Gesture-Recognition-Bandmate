@@ -136,7 +136,8 @@ export class Diagnostics implements MidiSink {
     const { app } = this;
     const t = now();
     const { held } = app.engine;
-    const stuckNotes = this.stuck.check(this.notes.sounding(t), { [channelOf("pad")]: held.pad, [channelOf("keys")]: held.keys, [channelOf("bass")]: held.bass, [channelOf("drone")]: held.drone }, t).length;
+    const loop = app.loops.player.held;
+    const stuckNotes = this.stuck.check(this.notes.sounding(t), { [channelOf("pad")]: [...held.pad, ...loop.pad], [channelOf("keys")]: [...held.keys, ...loop.keys], [channelOf("bass")]: [...held.bass, ...loop.bass], [channelOf("drone")]: held.drone }, t).length;
     const clockJitterMs = app.clock.following ? app.midiClock.jitterMs : null;
     const facts: Facts = { ...app.healthFacts(), stuckNotes, clockJitterMs };
     const stats = this.monitor.stats(t);

@@ -44,14 +44,14 @@ Bryan (Dec 21): **keep the performer's cognitive load as low as possible.** They
 
 | # | Feature | Seen in | Why it matters | Decision |
 |---|---|---|---|---|
-| B1 | **Chord editor** (piano roll) per sign, saved with the song | AirChords | Pick exact voicings without code | **Later** |
+| B1 | **Chord editor** (piano roll) per sign, saved with the song | AirChords | Pick exact voicings without code | **Built**: [plan](looper-chord-editor-plan.md) |
 | B2 | **Continuous controls**: hand height or pinch → filter, intensity, reverb | airsynth, CamMIDI, Handmate | Swells and builds, not just on/off | **MVP, Bryan's version**: the sign picks the chord, and *how high the hand holds it* sets intensity/volume (raise the 1-finger sign higher = bigger swell). Height tracks while the sign is held, sent as the intensity macro (CC 20). No separate knob gesture. **Latching:** when the hand drops back to the drums, intensity stays where it was. To change it again, show the current chord's sign again (it doesn't re-attack the chord) and move it up or down. Moves are *relative* to where the hand reappears, so the level never jumps (like "soft takeover" on MIDI controllers). |
 | B3 | **Scale + root lock** for anything continuous (melody/theremin) | Wavr | Can't hit a wrong note | **Skip** (only needed for the skipped melody voice) |
 | B4 | **Glide / portamento** between notes | Wavr | Smoother drones and bass | **Already planned**: set glide/portamento on the Logic instrument; no app work |
 | B5 | **Melody / lead voice** from hand position | gesture.live, Wavr | A second musical part | **Skip** |
 | B6 | **Spawn a rhythm**: a sign starts a bass/drum/percussion pattern, not just a chord | gesture.live | More "band" than "pad" | **Wanted** (Bryan, Dec 21) |
 | B7 | **Sound "sculpt" mode**: one sign switches the other hand into timbre control | gesture.live | Expressive without more signs | **MVP, Bryan's version (no mode)**: the *tilt angle* of the held sign (rotating the hand) controls a second knob, alongside height = intensity. What height and tilt control (intensity, brightness, space, texture, movement) is **chosen in the UI**, not by signs. Same latching and relative moves as height. Note: recognition must tolerate tilt, so normalize hand rotation and record training samples at a few angles. |
-| B8 | **Looper**: record a phrase and keep it repeating | common in live-looping tools | Build layers solo | **Later** |
+| B8 | **Looper**: record a phrase and keep it repeating | common in live-looping tools | Build layers solo | **Built**: [plan](looper-chord-editor-plan.md) |
 | B9 | **AI-directed mode**: the bandmate suggests or chooses the next chord/section | project vision (README) | The long-term "bandmate" idea | **Skip**: the AI only follows commands (B11) |
 | B11 | **Talk to the AI bandmate**: speak an instruction ("half-time", "go to the bridge", "darker"), an LLM via OpenRouter turns it into calls to preset functions (set_chord, start_rhythm, launch_scene, set_macro...) | Bryan's idea; LLM tool calling | Hands-free control in plain words | **Wanted** (Bryan, Dec 21) |
 | B12 | **Pattern library of liked phrases**: when Kazoo is asked for a phrase, it first picks a saved favorite deterministically (local match on name and tags, no AI call). Saying the "from scratch" key phrase, either after a match you don't like or at the start of the request, makes the AI write a new pattern instead. A "keep this" command (or button) saves the current pattern with tags. | Bryan's idea | Reuses phrases you already liked: more reliable, instant, and no tokens spent on a hit | **Planned, not yet implemented** (Bryan, Dec 21). Details in [kazoo-voice-plan.md](kazoo-voice-plan.md#pattern-library-planned-not-yet-implemented) |
@@ -126,5 +126,5 @@ Guiding rule: lowest possible cognitive load for the performer.
 - Built-in browser synth fallback (D4)
 - On failure: say what went wrong on screen, fade out the held chord, and keep trying to reconnect (D5)
 
-**Later:** motion gestures (A3), drum-hit triggers (A9), chord editor (B1), looper (B8), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6), Kazoo pattern library with "from scratch" and "keep this" (B12).
+**Later:** motion gestures (A3), drum-hit triggers (A9), listen-zone setting (F3), installable desktop app sharing the website's React codebase (D6), Kazoo pattern library with "from scratch" and "keep this" (B12).
 **Skipped:** default signs, arm sign, face/head controls, melody voice, scale lock, AI autopilot, setlists.

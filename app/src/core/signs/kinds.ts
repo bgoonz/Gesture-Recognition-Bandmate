@@ -19,6 +19,7 @@ export const ACTION_KINDS: readonly { id: ChoiceMenu; label: string; heading: st
 export function actionKind(intent: Intent): ChoiceMenu | null {
   if (intent.type === "PLAY_SECTION") return "scene";
   if (intent.type === "LOUDNESS") return "volume";
+  if (intent.type === "LOOP_THAT" || intent.type === "LOOP_LESS") return "loop";
   return kindOf(intent);
 }
 
@@ -36,6 +37,7 @@ export function shortAction(intent: Intent, { tonic, mode, sevenths }: Key): str
       return `${numeral}, ${name}`;
     }
     case "PLAY_CHORD":
+    case "PLAY_NOTES":
       return describeIntent(intent).replace(/^chord /, "");
     case "PLAY_SECTION":
       return intent.name;

@@ -6,6 +6,7 @@ import { PATTERNS } from "../core/rhythm/player";
 import { REST_ID, sampleCount } from "../core/signs/types";
 import { describeChange, modifiersFor } from "../core/signs/modifiers";
 import { useActiveVocabulary, useAppStore } from "../state/store";
+import { LoopButtons } from "./LoopControls";
 
 export function PlayPanel() {
   const bandmate = useBandmate();
@@ -20,6 +21,9 @@ export function PlayPanel() {
     switch (i.type) {
       case "SET_CHORD": return `${chord(i.degree).name}: ch1+2+3`;
       case "PLAY_CHORD": return `${describeIntent(i).slice(6)}: ch1+2+3`;
+      case "PLAY_NOTES": return i.bass === null ? "your notes: ch1+2" : "your notes: ch1+2+3";
+      case "LOOP_THAT": return "ch1+2+3 again, next bar";
+      case "LOOP_LESS": return "one layer less, next bar";
       case "DRONE_NOTE": return "ch4 note + 8ve";
       case "PAUSE": return "note offs, rhythms stop; again: back next bar";
       case "CHORD_OFF": return "note offs ch1–3";
@@ -76,7 +80,8 @@ export function PlayPanel() {
           <button key={id} onClick={() => bandmate.perform({ type: "RHYTHM_TOGGLE", pattern: id }, "button")}>{PATTERN_LABELS[id]}</button>
         ))}
       </div>
-      <p className="kbd" style={{ margin: "8px 0 0" }}>No camera? Keys 1–7 chords · 0 chord off · D drone · T tap tempo · V talk · Esc panic</p>
+      <LoopButtons />
+      <p className="kbd" style={{ margin: "8px 0 0" }}>No camera? Keys 1–7 chords · 0 chord off · D drone · L loop that · T tap tempo · V talk · Esc panic</p>
       <p className="status">
         While you hold a chord sign, <b>raising</b> it and <b>tilting</b> it turn two knobs (choose which in Settings). Drop your hand and they stay put; show the sign again to move them from there.
       </p>

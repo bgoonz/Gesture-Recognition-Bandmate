@@ -1,6 +1,7 @@
 // Changes that take several bars: drop out and come back in, build up, fade out.
 import { barCount as bars, KNOBS, PATTERN_IDS, type PatternId } from "../core/intents/intents";
 import type { HeldChord } from "../core/midi/engine";
+import type { LoopLayer } from "../core/looper/phrase";
 import type { Progression } from "../core/music/progression";
 import type { Part } from "../core/rhythm/part";
 import { METER_BEATS } from "../core/music/meter";
@@ -13,6 +14,7 @@ interface Playing {
   drone: boolean;
   rhythms: PatternId[];
   parts: Part[];
+  loop: readonly LoopLayer[];
 }
 
 export class Arranger {
@@ -28,8 +30,8 @@ export class Arranger {
 
   private playing(): Playing | null {
     const { app } = this;
-    const p = { chord: app.engine.chord, progression: app.progression.current, drone: app.droneOn, rhythms: app.player.list(), parts: app.player.parts() };
-    return p.chord !== null || p.progression || p.drone || p.rhythms.length || p.parts.length ? p : null;
+    const p = { chord: app.engine.chord, progression: app.progression.current, drone: app.droneOn, rhythms: app.player.list(), parts: app.player.parts(), loop: app.loops.layers };
+    return p.loop.length || p.chord !== null || p.progression || p.drone || p.rhythms.length || p.parts.length ? p : null;
   }
 
   private atBar(n: number, what: string, fn: (at: number) => void) {
@@ -63,6 +65,7 @@ export class Arranger {
     const { app } = this;
     this.saved = this.playing() ?? this.saved;
     app.progression.release();
+    app.loops.player.stop(at);
     app.engine.playChordAt(null, at);
     if (app.droneOn) app.engine.droneOff(at);
     app.droneOn = false;
@@ -79,6 +82,7 @@ export class Arranger {
       app.engine.droneOn(at);
       app.droneOn = true;
     }
+    if (saved.loop.length) app.loops.play(saved.loop);
     saved.parts.forEach((p) => app.player.startPart(p));
     PATTERN_IDS.filter((id) => saved.rhythms.includes(id)).forEach((id) => app.player.start(id));
   }

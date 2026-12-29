@@ -5,6 +5,7 @@ import type { Undoable } from "../core/controls/undo";
 import type { PatternId } from "../core/intents/intents";
 import type { HeldChord } from "../core/midi/engine";
 import type { Levels, Section } from "../core/music/playing";
+import type { LoopLayer } from "../core/looper/phrase";
 import type { Progression } from "../core/music/progression";
 import type { Part } from "../core/rhythm/part";
 import { describeIntent } from "../core/intents/intents";
@@ -21,6 +22,7 @@ export interface Music {
   rhythms: PatternId[];
   parts: Part[];
   levels: Levels;
+  loop: readonly LoopLayer[];
 }
 
 /** `set`: the sign set it is in. Signs in two sets can have the same id. */

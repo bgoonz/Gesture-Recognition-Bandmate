@@ -18,7 +18,7 @@ export class Sections {
 
   load() {
     const saved = loadJson<Section[]>(SECTIONS_KEY) ?? [];
-    useAppStore.setState({ sections: saved.map((s) => ({ ...s, music: { ...s.music, parts: s.music.parts.map(upgradePart) } })) });
+    useAppStore.setState({ sections: saved.map((s) => ({ ...s, music: { ...s.music, parts: s.music.parts.map(upgradePart), loop: s.music.loop ?? [] } })) });
   }
 
   all = (): readonly Section[] => useAppStore.getState().sections;
@@ -74,6 +74,7 @@ export class Sections {
           if (next.chord) progression.release();
           else progression.stopAtBar();
         } else if (now.chord && !next.chord && !next.progression) engine.chordOff();
+        if (now.loop.length && !next.loop.length) app.loops.play([]);
         if (now.drone && (!next.drone || now.droneNote !== next.droneNote)) app.stopDrone();
       }
       app.resume(next);

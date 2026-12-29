@@ -15,10 +15,10 @@ import type { Bandmate } from "./Bandmate";
 const FIRST_RUN_KEY = "bandmate.firstRun.v1";
 /** How long a sign's sound plays when it is shown after recording. */
 const PREVIEW_MS = 3000;
-const NOTHING: Playing = { chord: null, progression: null, drone: false, droneNote: null, rhythms: [], parts: [] };
+const NOTHING: Playing = { chord: null, progression: null, drone: false, droneNote: null, rhythms: [], parts: [], loop: [] };
 
 /** Actions that start a sound of their own. The rest stop, mute or switch something, so there is nothing to hear. */
-const SOUNDS: ReadonlySet<Intent["type"]> = new Set(["SET_CHORD", "PLAY_CHORD", "DRONE_NOTE", "DRONE_TOGGLE", "RHYTHM_TOGGLE", "PART_TOGGLE", "PROGRESSION_TOGGLE"]);
+const SOUNDS: ReadonlySet<Intent["type"]> = new Set(["SET_CHORD", "PLAY_CHORD", "PLAY_NOTES", "DRONE_NOTE", "DRONE_TOGGLE", "RHYTHM_TOGGLE", "PART_TOGGLE", "PROGRESSION_TOGGLE"]);
 
 export class Training {
   private readonly prompter = new Prompter();

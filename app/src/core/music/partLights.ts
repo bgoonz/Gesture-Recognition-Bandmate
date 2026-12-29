@@ -36,6 +36,13 @@ const PLACE_OF_PART: Record<PartKind, PlaceId> = { drums: "drums", percussion: "
 const PLACE_OF_PATTERN: Record<PatternId, PlaceId> = { shaker: "shaker", congas: "congas", bassGroove: "bass", arp: "arp" };
 /** When a place holds two things: a change that is coming matters most, one that leaves the other playing least. */
 const WEIGHT: Record<LightState, number> = { coming: 3, on: 2, leaving: 1, off: 0 };
+export const heaviest = (a: LightState, b: LightState): LightState => (WEIGHT[a] >= WEIGHT[b] ? a : b);
+
+/** The light of a loop, from what it waits for. */
+export function waitingLight(pending: "starts" | "changes" | "stops" | null, playing: boolean): LightState {
+  if (pending === "stops") return "leaving";
+  return pending ? "coming" : playing ? "on" : "off";
+}
 
 export function partLights(o: { drone: LightState; loop: LightState; layers: readonly PlayingLayer[] }): PartLight[] {
   const here = (id: PlaceId) => o.layers.filter((l) => (l.pattern ? PLACE_OF_PATTERN[l.pattern] : PLACE_OF_PART[l.kind]) === id).sort((a, b) => WEIGHT[b.state] - WEIGHT[a.state]);

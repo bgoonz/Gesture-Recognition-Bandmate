@@ -34,6 +34,7 @@ export class Layers {
     if (!now) return false;
     now.rhythms.forEach((id) => player.stop(id));
     now.parts.forEach((p) => player.stopParts(p.kind));
+    if (now.loop.length) this.app.loops.play([]);
     if (now.progression) progression.stopAtBar();
     else if (now.chord) this.app.runIntent({ type: "CHORD_OFF" }, "Mute");
     return true;

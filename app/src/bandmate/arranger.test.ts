@@ -13,6 +13,7 @@ function setUp() {
     clock: { running: true, beatsPerBar: 4, bpm: 240, epoch: 0, position: (t: number) => t / 250, timeAt: (p: number) => p * 250 },
     bars: new BarGrid(),
     progression: { current: null, release: () => {} },
+    loops: { layers: [], player: { stop: () => {} } },
     player: { currentMeter: "4/4", list: () => [], parts: () => [], stopAllAtBar: () => {} },
     droneOn: false,
     renderNow: () => {},

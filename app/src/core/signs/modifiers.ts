@@ -1,6 +1,6 @@
 // What modifiers do: which ones fit a sign, and what the sign does once modified. The choices
 // always follow from what the sign itself does: a chord sign offers chord changes, a stop other stops.
-import { barCount, CHANGE_LABELS, CHOICE_MENUS, describeIntent, INTENT_CHOICES, sameIntent, type Intent, type RhythmIntent, type StopIntent } from "../intents/intents";
+import { barCount, CHANGE_LABELS, CHOICE_MENUS, describeIntent, INTENT_CHOICES, isChord, sameIntent, type Intent, type RhythmIntent, type StopIntent } from "../intents/intents";
 import { CHORD_CHANGES, type ChordChange } from "../music/theory";
 import { newId, REST_ID, type Modifier, type Sign } from "./types";
 
@@ -28,6 +28,7 @@ export function kindOf(intent: Intent): SignKind | null {
       return "rhythm";
     case "SET_CHORD":
     case "PLAY_CHORD":
+    case "PLAY_NOTES":
       return "chord";
     case "DRONE_NOTE":
     case "DRONE_TOGGLE":
@@ -84,7 +85,7 @@ export const sameChange = (a: Change, b: Change) => JSON.stringify(a) === JSON.s
 export function modifiedIntent(intent: Intent, change: Change): Intent | null {
   switch (change.type) {
     case "CHORD":
-      return intent.type === "SET_CHORD" || intent.type === "PLAY_CHORD" ? { ...intent, change: change.to } : null;
+      return isChord(intent) ? { ...intent, change: change.to } : null;
     case "ONLY":
       return isRhythm(intent) ? { type: "PLAY_ONLY", what: intent } : null;
     case "BACK_IN": // "for good" can't come back

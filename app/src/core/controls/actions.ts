@@ -3,6 +3,7 @@
 import { KNOBS, LAYERS, PATTERN_IDS } from "../intents/intents";
 import { METERS } from "../music/meter";
 import { MAX_BARS_PER_CHORD, MAX_STEPS, PROGRESSION_NAMES } from "../music/progression";
+import { MAX_LOOP_BARS } from "../looper/phrase";
 import { TONICS } from "../music/theory";
 import { PART_KINDS } from "../rhythm/part";
 import { CHORD_SIGNS } from "../settings";
@@ -66,7 +67,7 @@ const setting = listOf("settings", "it's in Settings", "always");
 const sign = listOf("signs", "on the sign itself, in Train", "train");
 const app = listOf("app", "with its own button on screen", "always");
 
-export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing", "layer", "section"] as const;
+export const SIGN_ACTIONS = ["last_change", "chord", "chord_off", "progression", "drone", "rhythm", "stop_rhythms", "scene", "stop_all", "nothing", "layer", "section", "loop_that", "remove_loop_layer"] as const;
 export type SignAction = (typeof SIGN_ACTIONS)[number];
 
 export const ACTIONS: readonly Action[] = [
@@ -78,6 +79,12 @@ export const ACTIONS: readonly Action[] = [
   music("chord_off", "Stop the held chord (pad, keys, bass).", args(), { examples: ["chord off"] }),
   playing("drone", "Turn the drone (root + fifth of the key) on or off.", args({ on: ON }, ["on"]), { examples: ["drone on", "drone off"], asks: about("drone") }),
   music("remove_last_chord", "Take the last chord out of the loop.", args(), { examples: ["take out the last chord"] }),
+
+  // ----- the looper: what the player just played, going round -----
+  playing("loop_that", "Repeat the chords the player just played by hand, from the next bar, as a loop; while that loop plays, add what they played over it as another layer. It has already been heard, so nothing needs to be recorded first. bars: only when they say how many of the last bars; otherwise the app works out the phrase. To loop chords that are named, use play_progression.",
+    args({ bars: whole(1, MAX_LOOP_BARS) }), { examples: ["loop that", "loop the last four bars"], where: "with “Loop that” in Play" }),
+  music("remove_loop_layer", "Take the newest layer off the player's loop.", args(), { examples: ["take off the last layer"], where: "with its button in Play" }),
+  music("stop_loop", "Stop the player's loop at the next bar.", args(), { examples: ["stop the loop"], where: "with its button in Play" }),
 
   // ----- rhythms, drums and written parts -----
   playing("rhythm", "Start or stop a rhythm pattern: shaker, congas, bassGroove (bass line following the chord), arp (arpeggio of the chord), or all.", args({ pattern: oneOf([...PATTERN_IDS, "all"]), on: ON }, ["pattern", "on"]), { examples: ["bring in the congas", "stop the shaker"], asks: about("rhythms?|congas|shaker|arpeggio|percussion") }),
@@ -114,7 +121,7 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   }),
 
   // ----- layers and sections -----
-  playing("mute_layer", "Mute one layer at the next bar, or bring back exactly what it was playing when it was muted or stopped. chords = the held chord or the chord loop. drums also covers percussion, shaker and congas.",
+  playing("mute_layer", "Mute one layer at the next bar, or bring back exactly what it was playing when it was muted or stopped. chords = the held chord or the chord loop. loop = what the player looped with loop_that. drums also covers percussion, shaker and congas.",
     args({ layer: oneOf(LAYERS), muted: ON }, ["layer", "muted"]), { examples: ["mute the bass", "bring back the bass"] }),
   music("layer_level", "Make ONE layer louder or quieter than the others: percent to set it (100 = as written, up to 150) or change to nudge it (25 is a normal nudge). For the chords, or for everything at once, use set_knob Intensity.",
     args({ layer: oneOf(PART_KINDS), percent: whole(0, 150), change: whole(-150, 150) }, ["layer"], 2), { examples: ["make the bass quieter", "turn the drums up"] }),
@@ -144,10 +151,10 @@ Examples: funky drums stack(s("bd ~ ~ bd ~ ~ bd ~ ~ ~ bd ~ ~ ~ ~ ~"), s("~ sd ~ 
   // ----- signs: all of these go through bandmate/signActions.ts -----
   sign("use_vocabulary", "Switch to another of the user's saved sign vocabularies.", args({ name: text("its name") }, ["name"]), { examples: ["use the jazz signs"], asks: about("sign sets?"), where: "with the Sign set menu in Train" }),
   sign("rename_sign", "Give one of the user's recorded hand signs a new name. Its old names keep working.", args({ sign: text("the sign's current name"), name: text("the new name") }, ["sign", "name"]), { examples: ["sign one is called verse"], asks: /^(?:re)?name (?:signs?|sign \w+)$/ }),
-  sign("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; layer mutes a layer and brings it back; section goes to a saved section. Give pattern, degree, scene, chords, name, layer or section when the action needs them. sign \"this sign\" = the one being shown to the camera. The built-in Stop sign can't be changed.",
+  sign("assign_sign", "Change what one of the user's recorded hand signs does. last_change = the last thing Kazoo added (\"put that on sign two\"). rhythm, drone and progression become on/off switches; layer mutes a layer and brings it back; section goes to a saved section; loop_that repeats what was just played. Give pattern, degree, scene, chords, name, layer, section or bars when the action needs them. sign \"this sign\" = the one being shown to the camera. The built-in Stop sign can't be changed.",
     args({
       sign: text("the sign's name"), action: oneOf(SIGN_ACTIONS), pattern: oneOf(PATTERN_IDS), degree: DEGREE, scene: whole(1, 8), chords: CHORDS, name: oneOf(PROGRESSION_NAMES),
-      layer: oneOf(LAYERS), section: text("the section's name"),
+      layer: oneOf(LAYERS), section: text("the section's name"), bars: whole(1, MAX_LOOP_BARS),
     }, ["sign", "action"]), { examples: ["put the congas on sign one", "put that on sign two", "sign two mutes the bass"], asks: about("signs?|sign \\w+") }),
   sign("change_modifier", "Change what the recorded modifier of a sign does (a modifier is a move that starts from the sign). change is in words, e.g. minor, seventh, only this one, back in after 4 bars.",
     args({ sign: text("the sign's name"), change: text("what the modifier should do"), modifier: MODIFIER }, ["sign", "change"]), { examples: ["the modifier on sign one should be minor"], asks: about("modifiers?") }),

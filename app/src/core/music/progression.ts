@@ -1,9 +1,10 @@
 // Chord progressions: a list of scale degrees that loops, changing chord on bar lines.
 import { BarLines, type BarSource } from "../scheduler/barLines";
+import type { ExactNotes } from "./exactChord";
 import type { Mode } from "./theory";
 
-/** A chord in a loop: a scale degree (0 = I … 6 = VII) that follows the key, or a chord by name that stays the same. */
-export type LoopChord = { degree: number } | { root: number; quality: Mode };
+/** A chord in a loop: a scale degree (0 = I … 6 = VII) that follows the key, or a chord by name or by its notes, which stays the same. */
+export type LoopChord = { degree: number } | { root: number; quality: Mode } | ExactNotes;
 export type ProgressionStep = LoopChord & { bars: number };
 export type Progression = readonly ProgressionStep[];
 
@@ -28,7 +29,7 @@ export type ProgressionName = keyof typeof NAMED_PROGRESSIONS;
 export const PROGRESSION_NAMES = Object.keys(NAMED_PROGRESSIONS) as ProgressionName[];
 
 export const sameChord = (a: LoopChord | null, b: LoopChord | null) =>
-  !a || !b ? a === b : "degree" in a ? "degree" in b && a.degree === b.degree : "root" in b && a.root === b.root && a.quality === b.quality;
+  !a || !b ? a === b : "notes" in a ? "notes" in b && a.bass === b.bass && String(a.notes) === String(b.notes) : "degree" in a ? "degree" in b && a.degree === b.degree : "root" in b && a.root === b.root && a.quality === b.quality;
 
 export const sameProgression = (a: Progression | null, b: Progression | null) => JSON.stringify(a) === JSON.stringify(b);
 

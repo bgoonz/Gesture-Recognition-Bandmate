@@ -6,6 +6,7 @@ import { BeatRow } from "./BeatRow";
 import { HealthLight } from "./HealthLight";
 import { Caption, KazooBadge, MicQuestion } from "./KazooOverlays";
 import { KnobMeters } from "./KnobMeters";
+import { LoopMeter } from "./LoopControls";
 import { SignCheckCard } from "./SignCheckCard";
 import { useLive } from "./useLive";
 
@@ -66,6 +67,7 @@ export function Stage({ small }: { small: boolean }) {
               <SignBadge />
               <NowPanel />
               <BeatRow />
+              <LoopMeter />
               <HealthLight />
               <KazooBadge />
               <MicQuestion />
