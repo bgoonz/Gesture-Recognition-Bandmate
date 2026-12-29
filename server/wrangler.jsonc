@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bandmate-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Nothing is logged: requests hold what people say to Kazoo.
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }],
+  // None of these is secret. The secrets are set with `wrangler secret put`: see README.md.
+  "vars": {
+    // The addresses the app is opened at.
+    "ALLOWED_ORIGINS": "https://gesture-bandmate.pages.dev,http://127.0.0.1:5174",
+    // AI requests per person.
+    "AI_PER_MINUTE": "20",
+    "AI_PER_DAY": "300"
+  }
+}

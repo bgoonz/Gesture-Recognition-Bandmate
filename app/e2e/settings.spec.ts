@@ -51,6 +51,13 @@ test("undoing an earlier Kazoo command after choosing Logic doesn't unmute this 
   expect(await saved(page)).toMatchObject({ midiOut: "IAC Driver Bandmate", mute: true });
 });
 
+test("without a server there is no sign-in, only the key", async ({ page }) => {
+  const settings = await openSettings(page);
+  await expect(settings.getByLabel("Kazoo's AI key (OpenRouter)")).toBeVisible();
+  await expect(settings).toContainText("Optional: “louder” or “bring in the congas” work without it.");
+  await expect(settings).not.toContainText(/sign in|account/i);
+});
+
 test("asks which port when it isn't clear", async ({ page }) => {
   await fakeMidi(page, ["Bus 1", "Bus 2"]);
   const settings = await openSettings(page);

@@ -48,8 +48,10 @@ Listening to the drummer (`src/core/drummer`, off by default) runs in an audio w
 
 ## Offline and updates
 
-`npm run build` also writes `dist/sw.js` (`build/offline.ts`), a service worker with a list of every file in the build. It keeps them on the computer (`src/core/offline/shelf.ts`). A new version is downloaded beside the one in use and waits until the player presses “New version: update”, offered only before Start. On `localhost` and `127.0.0.1` the page itself comes from the server while it runs, so an old build never hides the one you are working on. There is no service worker in `npm run dev`.
+`npm run build` also writes `dist/sw.js` (`build/offline.ts`), a service worker with a list of every file in the build, except the speech models of Kazoo's own hearing, which are kept once that is turned on. It keeps them on the computer (`src/core/offline/shelf.ts`). A new version is downloaded beside the one in use and waits until the player presses “New version: update”, offered only before Start. On `localhost` and `127.0.0.1` the page itself comes from the server while it runs, so an old build never hides the one you are working on. There is no service worker in `npm run dev`.
 
-There is no server; if one is needed later (e.g. to hold the OpenRouter key), add it as a sibling `server/` package.
+## Accounts
+
+The app needs no server. An optional one, in [`../server/`](../server/README.md), adds sign-in, signs that follow you between computers, and the AI without a key. It is used only when `VITE_BANDMATE_SERVER` is set at build time; `npm run dev:accounts` tries it locally. What to do about each saved item is decided in `src/core/sync`, and `src/bandmate/account.ts` makes sure none of it happens while playing.
 
 MIDI contract: `src/core/midi/contract.ts`, documented in `docs/integrations/logic-integration.md`.

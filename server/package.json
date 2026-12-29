@@ -1,0 +1,25 @@
+{
+  "name": "bandmate-server",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Optional server for Bandmate: GitHub sign-in, saved signs, and Kazoo's AI without handing out the key",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "node dev/run.mjs",
+    "typecheck": "tsc && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.20.8",
+    "typescript": "~5.8.3",
+    "vitest": "^3.2.7",
+    "wrangler": "^4.177.0"
+  }
+}

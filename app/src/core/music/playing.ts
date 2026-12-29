@@ -2,7 +2,7 @@
 // section of the song.
 import { PATTERN_LAYER, type Intent, type Layer, type PatternId, type StopIntent } from "../intents/intents";
 import type { LoopLayer } from "../looper/phrase";
-import type { Part, PartKind } from "../rhythm/part";
+import { upgradePart, type Part, type PartKind } from "../rhythm/part";
 import type { Meter } from "./meter";
 import type { Progression } from "./progression";
 
@@ -64,3 +64,6 @@ export function layerOf(p: Playing, layer: Layer): Playing | null {
   };
   return of.chord || of.progression || of.rhythms.length || of.parts.length || of.loop.length ? of : null;
 }
+
+/** A section saved by an earlier version of the app. */
+export const upgradeSection = (s: Section): Section => ({ ...s, music: { ...s.music, parts: s.music.parts.map(upgradePart), loop: s.music.loop ?? [] } });

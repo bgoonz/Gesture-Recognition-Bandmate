@@ -1,8 +1,8 @@
 // Sections of the song: "save this as the chorus", "go to the chorus". Saved in this browser.
 import type { Quantize } from "../core/clock/clock";
-import type { Playing, Section } from "../core/music/playing";
+import { upgradeSection, type Playing, type Section } from "../core/music/playing";
 import { findSaved, newName } from "../core/music/savedNames";
-import { upgradePart, type PartKind } from "../core/rhythm/part";
+import type { PartKind } from "../core/rhythm/part";
 import { newId } from "../core/signs/types";
 import { loadJson, saveJson } from "../services/storage";
 import { useAppStore } from "../state/store";
@@ -21,7 +21,7 @@ export class Sections {
 
   load() {
     const saved = loadJson<Section[]>(SECTIONS_KEY) ?? [];
-    useAppStore.setState({ sections: saved.map((s) => ({ ...s, music: { ...s.music, parts: s.music.parts.map(upgradePart), loop: s.music.loop ?? [] } })) });
+    useAppStore.setState({ sections: saved.map(upgradeSection) });
   }
 
   all = (): readonly Section[] => useAppStore.getState().sections;

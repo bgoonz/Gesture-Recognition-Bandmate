@@ -47,7 +47,8 @@ import { WorkerHandTracker } from "../services/workerHandTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { OfflineApp } from "../services/offline";
-import { getAiKey, openRouter, setAiKey } from "../services/openrouter";
+import { AccountApi, SERVER_URL } from "../services/accountApi";
+import { askOpenRouter, getAiKey, metered, setAiKey } from "../services/openrouter";
 import { hearingSupported, listen, prepareHearing } from "../services/listen";
 import { listMics } from "../services/microphone";
 import { findSign, renameSign } from "../core/signs/names";
@@ -68,6 +69,8 @@ import { ScreenAwake } from "../services/wakeLock";
 import { useLiveStore, type LiveState } from "../state/live";
 import type { KazooLogEntry, KazooLogKind } from "../core/ai/kazooLog";
 import { NO_CHORD, useAppStore, type AppState, type LogEntry, type Mode } from "../state/store";
+import type { Saved } from "../core/sync/saved";
+import { Account } from "./account";
 import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
@@ -142,6 +145,8 @@ export class Bandmate {
   readonly offline = new OfflineApp((offline) => this.set({ offline }));
   readonly drummer: Drummer;
   private readonly lessons = new Lessons();
+  /** Null when the app was built without a server: then everything stays in this browser. */
+  readonly account = SERVER_URL ? new Account(this, new AccountApi(SERVER_URL)) : null;
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -328,8 +333,8 @@ export class Bandmate {
       this.renderNow();
     };
     this.assistant = new Assistant({
-      complete: openRouter(getAiKey, this.diagnostics.aiUsed),
-      hasKey: () => !!getAiKey(),
+      complete: metered((request) => (getAiKey() || !this.account ? askOpenRouter(getAiKey(), request) : this.account.api.complete(request)), this.diagnostics.aiUsed),
+      hasKey: () => this.canAskAI,
       model: () => this.settings.aiModel,
       execute: (name, args, run) => {
         this.beforeRequest ??= this.snapshot(); // not when it was asked: what is played while the AI thinks isn't Kazoo's to undo
@@ -383,7 +388,7 @@ export class Bandmate {
       void kvSet(LIBRARY_KEY, lib);
     }
     const main = V.mainVocabulary(lib);
-    this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
+    this.set({ library: lib, activeId: main.id, hasAiKey: this.canAskAI, settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
     this.sections.load();
     await this.keeper.load(lib);
     await this.soundcheck.load();
@@ -412,6 +417,7 @@ export class Bandmate {
       if (this.started && !this.cameraOk) void this.startCamera();
       void this.findMics();
     });
+    void this.account?.start(); // the app is ready without it
   }
 
   /**
@@ -421,6 +427,7 @@ export class Bandmate {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.account?.dispose();
     this.panic();
     this.training.dispose();
     this.diagnostics.dispose();
@@ -444,7 +451,7 @@ export class Bandmate {
     clearTimeout(this.outcomeTimer);
     this.screenAwake.release();
     cancelAnimationFrame(this.frameRequest);
-    this.saveLibrary();
+    void this.saveLibrary();
     this.vision.reset();
     if (this.video) closeCamera(this.video);
     this.synth.dispose();
@@ -584,9 +591,18 @@ export class Bandmate {
     if (bpm) this.controls.set("tempo", bpm);
   }
 
+  /** With a key saved here, or through an account. */
+  private get canAskAI() {
+    return !!getAiKey() || !!this.account?.hasAI;
+  }
+
+  checkAI() {
+    if (this.state.hasAiKey !== this.canAskAI) this.set({ hasAiKey: this.canAskAI });
+  }
+
   setAiKey(key: string) {
     setAiKey(key.trim());
-    this.set({ hasAiKey: !!key.trim() });
+    this.checkAI();
     this.info(key.trim() ? "OpenRouter key saved in this browser." : "OpenRouter key removed.");
   }
 
@@ -1330,17 +1346,53 @@ export class Bandmate {
     this.moves.setSigns(active.signs);
     this.unsaved = library;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.saveLibrary(), 250);
+    this.saveTimer = setTimeout(() => void this.saveLibrary(), 250);
   }
 
-  private saveLibrary() {
+  private async saveLibrary(): Promise<boolean> {
     clearTimeout(this.saveTimer);
     const library = this.unsaved;
     this.unsaved = null;
-    if (library) kvSet(LIBRARY_KEY, library).then(() => this.solved("save"), (e) => {
-      this.setStatus(`Could not save signs: ${e.message}`, true);
+    try {
+      if (library) await kvSet(LIBRARY_KEY, library);
+      this.solved("save");
+      return true;
+    } catch (e) {
+      this.setStatus(`Could not save signs: ${(e as Error).message}`, true);
       this.problem({ id: "save", level: "later", text: "Your signs couldn't be saved", fix: "Use Save file in Train before closing this page, or the latest changes are lost." });
-    });
+      return false;
+    }
+  }
+
+  // ================= what an account keeps (./account.ts) =================
+
+  /** Nobody is playing, recording or setting up, so what is saved may change. */
+  get free(): boolean {
+    const { mode, phase } = this.state;
+    return !(mode === "play" && phase !== "idle") && !this.recording && !this.soundcheck.isOpen && !this.state.firstRun && !this.playing();
+  }
+
+  saved(): Saved {
+    const { library, sections, keptParts, settings } = this.state;
+    return { library, sections, parts: keptParts, settings };
+  }
+
+  async storeSaved() {
+    if (!(await this.saveLibrary())) throw new Error("this browser couldn't store your signs");
+  }
+
+  /** Takes effect at once; resolves when it is stored. */
+  async replaceSaved({ library, sections, parts, settings }: Saved) {
+    const now = this.saved();
+    if (settings !== now.settings) this.updateSettings(settings);
+    if (sections !== now.sections) this.sections.set([...sections]);
+    if (parts !== now.parts) this.setKeptParts([...parts]);
+    if (library !== now.library) {
+      this.keeper.keep(now.library); // in case something was deleted on the other computer
+      this.commitLibrary(library);
+      if (!this.signs.some((s) => s.id === this.state.selectedSignId)) this.set({ selectedSignId: null });
+    }
+    await this.storeSaved();
   }
 
   /** Save the active vocabulary's signs after a change. */

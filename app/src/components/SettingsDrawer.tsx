@@ -7,6 +7,7 @@ import { valueText } from "../core/controls/wording";
 import { shownFix } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
 import { useAppStore } from "../state/store";
+import { AccountSettings } from "./AccountSettings";
 import { ControlField, Opt } from "./ControlField";
 import { DrummerStatus } from "./DrummerStatus";
 import { Rehearsals } from "./Rehearsals";
@@ -34,6 +35,7 @@ export function SettingsDrawer() {
       <SoundSourceSetting />
       <ControlField id="recorded_instruments" />
       <SwitchSettings />
+      <AccountSettings />
       <KazooSetup />
       <h3>Fix a problem</h3>
       <FixAProblem />
@@ -64,13 +66,16 @@ function KazooSetup() {
   const toCome = useAppStore((s) => s.hearingToCome);
   const hasKey = useAppStore((s) => s.hasAiKey);
   const [key, setKey] = useState(getAiKey());
+  const throughAccount = useAppStore((s) => s.hasAiKey && !!s.account?.name) && !key.trim();
   return (
     <>
       <Opt label="Kazoo's AI key (OpenRouter)">
         <input type="password" placeholder="sk-or-…" autoComplete="off" style={{ width: 180 }} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => key !== getAiKey() && bandmate.setAiKey(key)} />
       </Opt>
       <p className="hint">
-        {hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.
+        {throughAccount
+          ? "Not needed while you are signed in: Kazoo understands your own wording through your account. That text goes to OpenRouter by way of Bandmate's server, which doesn't keep it."
+          : `${hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.`}
       </p>
       <ControlField id="hearing" />
       {toCome && <p className="hint" role="status">Getting “{valueText(control("hearing"), toCome)}” ready. Kazoo keeps hearing the old way until then.</p>}

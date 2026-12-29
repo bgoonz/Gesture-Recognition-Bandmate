@@ -11,7 +11,7 @@ import { SYSTEM_PROMPT, TOOLS } from "../../src/core/ai/tools";
 import { settingValues } from "../../src/core/controls/tools";
 import type { Call } from "../../src/core/controls/calls";
 import { DEFAULT_SETTINGS } from "../../src/core/settings";
-import { openRouter } from "../../src/services/openrouter";
+import { askOpenRouter, metered } from "../../src/services/openrouter";
 import { BAR, judge, summarize, type Result } from "./score";
 import { SENTENCES, STATE, type Sentence } from "./sentences";
 
@@ -77,7 +77,7 @@ async function ask(model: Model, sentence: Sentence): Promise<Result> {
   reserved += worst;
   const started = performance.now();
   try {
-    const complete = openRouter(() => key, ({ cost: said, promptTokens, answerTokens }) => {
+    const complete = metered((request) => askOpenRouter(key, request), ({ cost: said, promptTokens, answerTokens }) => {
       if (said !== undefined) cost = said;
       else if (promptTokens !== undefined) cost = price(model, { in: promptTokens, out: answerTokens ?? MAX_OUT });
     });

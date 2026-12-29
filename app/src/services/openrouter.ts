@@ -21,25 +21,29 @@ export interface AiUse {
   answerTokens?: number;
 }
 
-/** OpenRouter with this key, telling `onUse` what each call cost. */
-export const openRouter = (key: () => string, onUse: (use: AiUse) => void): Complete => async (request) => {
+/** The body of OpenRouter's answer, whoever asked it. */
+export interface Answer {
+  choices?: { message?: ChatMessage }[];
+  usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
+}
+type Request = Parameters<Complete>[0];
+
+/** Asks the AI with `ask`, telling `onUse` what each call cost. */
+export const metered = (ask: (request: Request) => Promise<Answer>, onUse: (use: AiUse) => void): Complete => async (request) => {
   const t0 = performance.now();
   let use: Partial<AiUse> = {};
   try {
-    const { message, usage } = await post(key(), request);
+    const { choices, usage } = await ask(request);
     use = { cost: usage?.cost, promptTokens: usage?.prompt_tokens, answerTokens: usage?.completion_tokens };
+    const message = choices?.[0]?.message;
+    if (!message) throw new Error("empty reply");
     return message;
   } finally {
     onUse({ model: request.model, ms: performance.now() - t0, ...use });
   }
 };
 
-interface Answer {
-  message: ChatMessage;
-  usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
-}
-
-async function post(key: string, { model, messages, tools, signal }: Parameters<Complete>[0]): Promise<Answer> {
+export async function askOpenRouter(key: string, { model, messages, tools, signal }: Request): Promise<Answer> {
   const res = await fetch(URL, {
     method: "POST",
     signal,
@@ -52,8 +56,5 @@ async function post(key: string, { model, messages, tools, signal }: Parameters<
       res.status === 401 ? "the OpenRouter key was rejected" : res.status === 402 ? "the OpenRouter account is out of credit" : `OpenRouter error ${res.status}: ${body.slice(0, 160)}`,
     );
   }
-  const data = await res.json();
-  const message = data.choices?.[0]?.message;
-  if (!message) throw new Error("empty reply");
-  return { message, usage: data.usage };
+  return (await res.json()) as Answer;
 }

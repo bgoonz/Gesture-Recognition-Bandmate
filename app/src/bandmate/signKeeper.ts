@@ -36,7 +36,7 @@ export class SignKeeper {
   }
 
   /** Keep this version, unless the newest backup already has all of it. */
-  private keep(library: Library) {
+  keep(library: Library) {
     const next = withBackup(this.backups, library, Date.now());
     if (next === this.backups) return;
     this.backups = next;

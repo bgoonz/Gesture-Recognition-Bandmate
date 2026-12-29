@@ -69,6 +69,8 @@ The key stays in that browser. The local copy and the live site store it separat
 
 ## If the server is needed later
 
+> Built since, but not turned on: see the [accounts plan](accounts-plan.md) and [server/README.md](../../server/README.md).
+
 A small Cloudflare Worker, in a `server/` folder beside `app/`, would hold the key. The partner signs in, the server checks a list, and it makes the OpenRouter call for them.
 
 - **Sign-in:** GitHub. It stores no passwords, needs no access to anyone's repos, and works for both the local copy and the live site. An email code through Cloudflare Access is the alternative, but its setup [asks for a payment card](https://developers.cloudflare.com/learning-paths/zero-trust-web-access/initial-setup/create-zero-trust-org/).
