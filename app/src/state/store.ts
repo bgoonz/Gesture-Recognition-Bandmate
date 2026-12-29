@@ -31,6 +31,13 @@ export interface Hud {
   fired: string | null;
 }
 
+/** Who is signed in, and how saving to their account is going. */
+export interface AccountView {
+  name: string | null;
+  note: string;
+  error: boolean;
+}
+
 export interface AppState {
   settings: Settings;
   mode: Mode;
@@ -59,7 +66,10 @@ export interface AppState {
   voiceText: string;
   /** Kazoo's debug log, newest first. */
   kazooLog: KazooLogEntry[];
+  /** Kazoo can ask the AI: with a key saved here, or through an account. */
   hasAiKey: boolean;
+  /** Null when the app was built without a server. */
+  account: AccountView | null;
   /** Parts Kazoo wrote that were kept. */
   keptParts: Part[];
   /** Sections of the song that were saved. */
@@ -97,6 +107,7 @@ export const useAppStore = create<AppState>()(() => ({
   voiceText: "",
   kazooLog: [],
   hasAiKey: false,
+  account: null,
   keptParts: [],
   sections: [],
   settingsOpen: false,

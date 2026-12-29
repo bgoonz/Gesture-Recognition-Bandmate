@@ -1,7 +1,7 @@
 // The full test suite, as the train runs it.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
@@ -12,17 +12,20 @@ const MINUTE = 60_000;
 // Checks in a stage run side by side. The browser tests go last, on their own: they are
 // sensitive to timing, and there is no point starting them if something quicker failed. For the same
 // reason they get normal priority, while everything else gives way to the app (see `run` in cli.mjs).
-// The build includes the type check. `onlyFor`: skipped when nothing under that path differs from main.
+// The build includes the type check. `onlyFor`: skipped when nothing under those paths differs from main.
 const STAGES = [
   [
     { name: "lint", dir: "app", command: "npm run lint" },
     // The longer timeout allows for the busy machine: importing modules inside a test can pass 5 s.
     { name: "unit tests", dir: "app", command: "npm test -- --maxWorkers=4 --minWorkers=1 --testTimeout=30000" },
     { name: "build", dir: "app", command: "npm run build" },
-    { name: "merge train tests", dir: ".", command: "node --test scripts/merge-train/test/run.test.mjs scripts/merge-train/test/land.test.mjs scripts/merge-train/test/checks.test.mjs", onlyFor: "scripts/merge-train" },
+    { name: "merge train tests", dir: ".", command: "node --test scripts/merge-train/test/run.test.mjs scripts/merge-train/test/land.test.mjs scripts/merge-train/test/checks.test.mjs", onlyFor: ["scripts/merge-train"] },
+    // The server's tests use the app's own requests, so a change to either can break them.
+    { name: "server", dir: "server", command: "npm run typecheck && npm test", onlyFor: ["server", "app/src"] },
   ],
   // Playwright retries just the tests that failed, so the check as a whole needs no second go.
   [{ name: "browser tests", dir: "app", command: "npm run e2e -- --retries=1", retriesItself: true, priority: constants.priority.PRIORITY_NORMAL }],
+  [{ name: "account browser tests", dir: "server", command: "npm run e2e -- --retries=1", retriesItself: true, priority: constants.priority.PRIORITY_NORMAL, onlyFor: ["server", "app/src"] }],
 ];
 
 function freePort() {
@@ -77,11 +80,10 @@ export function flakyTests(log) {
   return rest.slice(0, end < 0 ? undefined : end).map((line) => line.replace(/[\s─]+$/, "").trim());
 }
 
-/** Installs packages, only when the lockfile differs from what is installed. */
-async function prepare(repo, logDir) {
-  const app = join(repo.trainDir, "app");
-  const stamp = join(app, "node_modules", ".merge-train-lock");
-  const wanted = createHash("sha256").update(readFileSync(join(app, "package-lock.json"))).digest("hex");
+/** Installs a folder's packages, only when the lockfile differs from what is installed. */
+async function install(dir, log) {
+  const stamp = join(dir, "node_modules", ".merge-train-lock");
+  const wanted = createHash("sha256").update(readFileSync(join(dir, "package-lock.json"))).digest("hex");
   let installed;
   try {
     installed = readFileSync(stamp, "utf8");
@@ -89,15 +91,21 @@ async function prepare(repo, logDir) {
     /* first run, or an install that didn't finish */
   }
   if (installed !== wanted) {
-    const log = join(logDir, "install.log");
-    if (!(await run("npm ci --prefer-offline --no-audit --no-fund", app, log, { minutes: 40 }))) throw new Error(`Installing packages failed, see ${log}`);
+    if (!(await run("npm ci --prefer-offline --no-audit --no-fund", dir, log, { minutes: 40 }))) throw new Error(`Installing packages failed, see ${log}`);
     writeFileSync(stamp, wanted);
   }
+}
+
+async function prepare(repo, logDir) {
+  const app = join(repo.trainDir, "app");
+  const server = join(repo.trainDir, "server");
+  await install(app, join(logDir, "install.log"));
+  if (existsSync(server)) await install(server, join(logDir, "install-server.log"));
   // Fetched once here, so the build and the browser tests don't both try.
   await run("node scripts/fetch-assets.mjs", app, join(logDir, "assets.log"));
 }
 
-const isNeeded = (repo, sha, { onlyFor }) => !onlyFor || !gitOk(repo.root, "diff", "--quiet", MAIN, sha, "--", onlyFor);
+const isNeeded = (repo, sha, { onlyFor }) => !onlyFor || !gitOk(repo.root, "diff", "--quiet", MAIN, sha, "--", ...onlyFor);
 
 /** Makes the `check` function for runTrain. `skip` names checks to leave out. */
 export function createChecker(repo, say, skip = []) {
@@ -118,7 +126,7 @@ export function createChecker(repo, say, skip = []) {
     };
 
     for (const stage of STAGES) {
-      const wanted = stage.filter((c) => !skip.includes(c.name) && (names ? names.includes(c.name) : isNeeded(repo, sha, c)));
+      const wanted = stage.filter((c) => !skip.includes(c.name) && existsSync(join(repo.trainDir, c.dir)) && (names ? names.includes(c.name) : isNeeded(repo, sha, c)));
       const results = await Promise.all(wanted.map((c) => attempt(c)));
       const failed = [];
       for (const first of results.filter((r) => !r.ok)) {

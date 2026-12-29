@@ -62,6 +62,8 @@ Live at **https://gesture-bandmate.pages.dev** since Dec 21, 2026. The Pages pro
 
 ## Stage 2: accounts, sync and sharing
 
+> Built since, without Supabase and without sharing, but not turned on: see the [accounts plan](accounts-plan.md).
+
 Trigger: when you want the same trained signs on two machines, multiple users, or a library of shared presets / Logic templates.
 
 **Recommended: Supabase** (Postgres + auth + file storage, generous free tier, open source so it can be self-hosted later). **Firebase** is the equivalent on Google’s side and is also fine; pick whichever you already know.

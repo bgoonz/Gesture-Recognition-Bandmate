@@ -30,6 +30,6 @@ All musical timing goes through one `Scheduler` (`src/core/scheduler`). Quantize
 
 With "Mute browser sound" on and the MIDI port open, the browser synth is suspended completely.
 
-There is no server; if one is needed later (e.g. to hold the OpenRouter key), add it as a sibling `server/` package.
+The app needs no server. An optional one, in [`../server/`](../server/README.md), adds sign-in, signs that follow you between computers, and the AI without a key. It is used only when `VITE_BANDMATE_SERVER` is set at build time; `npm run dev:accounts` tries it locally. What to do about each saved item is decided in `src/core/sync`, and `src/bandmate/account.ts` makes sure none of it happens while playing.
 
 MIDI contract: `src/core/midi/contract.ts`, documented in `docs/integrations/logic-integration.md`.
