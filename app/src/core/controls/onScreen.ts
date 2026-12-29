@@ -59,6 +59,17 @@ export const METHODS: Record<string, Counterpart> = {
   releaseToTalk: not("this is asking Kazoo"),
 };
 
+/** The parts of teaching a sign around its recording (src/bandmate/training.ts). */
+export const TRAINING: Record<string, Counterpart> = {
+  beginFirstRun: does("start"),
+  teachFirstSign: RECORDING,
+  nextFirstRunStep: RECORDING,
+  recordPlaying: RECORDING,
+  endFirstRun: does("set_mode"),
+  teachNext: RECORDING,
+  closeCheck: RECORDING,
+};
+
 /** What the screen sets directly. */
 export const SCREEN_STATE: Record<string, Counterpart> = {
   settingsOpen: does("settings_panel"),
@@ -76,4 +87,4 @@ export const INTENTS: Record<string, Counterpart> = {
 };
 
 /** Methods that only read, or connect the screen to the app. */
-export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkMovement", "checkModifier", "describeProgression", "handleKey", "trained", "init", "dispose"];
+export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkModifier", "verdict", "soundOf", "describeProgression", "handleKey", "trained", "init", "dispose"];

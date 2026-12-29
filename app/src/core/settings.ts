@@ -6,9 +6,14 @@ import type { Instrument } from "./signs/instruments";
 export const CHORD_SIGNS = ["take over", "add", "swap"] as const;
 export type ChordSigns = (typeof CHORD_SIGNS)[number];
 
+/** What guides a recording, besides the words on the video. */
+export const RECORDING_PROMPTS = ["voice", "beeps", "off"] as const;
+export type RecordingPrompts = (typeof RECORDING_PROMPTS)[number];
+
 export interface Settings {
   /** What the player plays: training shows each sign with it in hand. */
   instrument: Instrument;
+  recordingPrompts: RecordingPrompts;
   tonic: string;
   mode: Mode;
   sevenths: boolean;
@@ -51,7 +56,7 @@ export interface Settings {
 export const SETTINGS_KEY = "bandmate.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
-  instrument: "drums",
+  instrument: "drums", recordingPrompts: "voice",
   tonic: "D", mode: "major", sevenths: false, quant: "none", bpm: 90, meter: "4/4", swing: 0, metro: false, mute: false,
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",

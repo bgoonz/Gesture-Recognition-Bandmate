@@ -1,5 +1,6 @@
 // Sections of the song: "save this as the chorus", "go to the chorus". Saved in this browser.
-import type { Section } from "../core/music/playing";
+import type { Quantize } from "../core/clock/clock";
+import type { Playing, Section } from "../core/music/playing";
 import { findSaved, newName } from "../core/music/savedNames";
 import { upgradePart, type PartKind } from "../core/rhythm/part";
 import { newId } from "../core/signs/types";
@@ -51,11 +52,20 @@ export class Sections {
   /** On the next bar, play this and nothing else. What is in both carries on. */
   play({ music: next, levels, meter }: Section) {
     const { app } = this;
-    const { player, engine, progression } = app;
+    const { player } = app;
     app.arranger.clear();
     app.layers.forget();
     if (meter !== app.settings.meter) app.updateSettings({ meter });
-    app.timed("bar", () => {
+    this.switchTo(next, "bar");
+    app.scheduler.schedule("bar", () => (Object.keys(levels) as PartKind[]).forEach((k) => (player.levels[k] = levels[k])));
+    app.lastDrums = next.parts.find((p) => p.kind === "drums") ?? app.lastDrums;
+  }
+
+  /** Play this and nothing else. What is in both carries on. */
+  switchTo(next: Playing, when: Quantize) {
+    const { app } = this;
+    const { player, engine, progression } = app;
+    app.timed(when, () => {
       const now = app.playing();
       if (now) {
         now.rhythms.filter((id) => !next.rhythms.includes(id)).forEach((id) => player.stop(id));
@@ -67,8 +77,6 @@ export class Sections {
         if (now.drone && (!next.drone || now.droneNote !== next.droneNote)) app.stopDrone();
       }
       app.resume(next);
-      app.scheduler.schedule("bar", () => (Object.keys(levels) as PartKind[]).forEach((k) => (player.levels[k] = levels[k])));
     });
-    app.lastDrums = next.parts.find((p) => p.kind === "drums") ?? app.lastDrums;
   }
 }

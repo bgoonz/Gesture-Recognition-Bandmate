@@ -21,6 +21,7 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 | `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
 | `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, OpenRouter, storage | Thin wrappers, no app logic. |
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
+| `src/bandmate/training.ts` | What surrounds a recording: beeps and spoken prompts, "now show it to me", the first run. The recorders are in `src/core/signs`; `handsFree.ts` wraps them all, so they wait for a hand. | |
 | `src/state/` | Zustand stores: `store.ts` is what the UI shows; `live.ts` holds per-frame values (dwell progress, knob meters, beat lights) that components read with `useLive` (refs, no re-render). | Never put per-frame data in React state. |
 | `src/components/` | React UI. Components read the store and call `Bandmate` methods. | No business logic. |
 

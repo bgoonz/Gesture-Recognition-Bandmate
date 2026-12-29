@@ -22,6 +22,7 @@ export function SettingsDrawer() {
       <Section name="everyday" />
       <h3>Set up once</h3>
       <ControlField id="instrument" />
+      <ControlField id="recording_prompts" />
       <SoundSourceSetting />
       <KazooSetup />
       <h3>Fix a problem</h3>

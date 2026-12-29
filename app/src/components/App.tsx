@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
+import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
@@ -15,6 +16,7 @@ export function App() {
   const bandmate = useBandmate();
   const mode = useAppStore((s) => s.mode);
   const details = useAppStore((s) => s.detailsOpen);
+  const firstRun = useAppStore((s) => s.firstRun);
   const hidden = useAppStore((s) => s.hidden);
 
   useEffect(() => {
@@ -52,17 +54,21 @@ export function App() {
     };
   }, [bandmate]);
 
-  const performing = mode === "play";
+  const performing = mode === "play" && !firstRun;
   return (
     <>
-      <Header />
+      {!firstRun && <Header />}
       {hidden && <p className="hidden-note" role="status">This window is hidden or covered: hand signs are paused, the music keeps playing. Keep it visible next to Logic.</p>}
-      <main className={performing ? `perform${details ? " with-details" : ""}` : undefined}>
+      <main className={firstRun ? "first-run" : performing ? `perform${details ? " with-details" : ""}` : undefined}>
         <section className="camera">
           <Stage small={performing} />
-          {!performing && <UnderVideo />}
+          {!performing && <UnderVideo firstRun={!!firstRun} />}
         </section>
-        {performing ? <PerformanceView /> : (
+        {firstRun ? (
+          <section className="side">
+            <FirstRun step={firstRun} />
+          </section>
+        ) : performing ? <PerformanceView /> : (
           <section className="side">
             <TrainPanel />
             <KazooPanel />
@@ -76,11 +82,11 @@ export function App() {
   );
 }
 
-function UnderVideo() {
+function UnderVideo({ firstRun }: { firstRun: boolean }) {
   const status = useAppStore((s) => s.status);
   return (
     <>
-      <CheatSheet />
+      {!firstRun && <CheatSheet />}
       <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
     </>
   );

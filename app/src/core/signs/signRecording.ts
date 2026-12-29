@@ -4,7 +4,7 @@ import type { Hand } from "./features";
 import type { Instrument } from "./instruments";
 import { movementSteps, MovementRecordingSession, PLAIN_TAKES } from "./motion/recording";
 import { busiest, Captures, trimTake } from "./motion/takes";
-import { RecordingSession, type Phase, type Recorder, type RecordingView } from "./recording";
+import { RecordingSession, secondsLeft, unquoted, type Phase, type Recorder, type StepNeeds } from "./recording";
 import type { Sign, Variant } from "./types";
 
 const READY_MS = 3000;
@@ -39,6 +39,13 @@ export class SignRecordingSession implements Recorder {
   get capturing() {
     return this.rest ? this.rest.capturing : this.capture;
   }
+  /** The first try may be a move, which can't pause halfway. */
+  get needs(): StepNeeds {
+    return this.rest ? this.rest.needs : { start: "still", pauseAfter: null };
+  }
+  interrupted() {
+    this.rest?.interrupted?.();
+  }
   get done() {
     return this.rest ? this.rest.done : this.skipped;
   }
@@ -48,7 +55,7 @@ export class SignRecordingSession implements Recorder {
     else this.skipped = true; // nothing to go on without the first try
   }
 
-  tick(now: number, hands: Hand[]): RecordingView {
+  tick(now: number, hands: Hand[]): ReturnType<Recorder["tick"]> {
     if (this.rest) {
       const view = this.rest.tick(now, hands);
       this.intro.step ||= view.step;
@@ -58,6 +65,7 @@ export class SignRecordingSession implements Recorder {
       step: `${this.sign.name} · first try`,
       title: `Do "${this.sign.name}" once`,
       sub: "Have your hand in view first. If the sign is a shape, just hold it. If it moves, make the whole move, then hold still.",
+      say: `${unquoted(`Do "${this.sign.name}" once`)}. If it's a shape, just hold it.`,
       canSkip: false,
     };
     if (!this.capture) {
@@ -67,13 +75,12 @@ export class SignRecordingSession implements Recorder {
         this.until = now + CAPTURE_MS;
         this.captures.reset();
       }
-      const n = Math.max(1, Math.ceil((this.until - now) / 1000));
-      return { ...view, capturing: false, progress: 0, count: `${this.note}Get ready… ${n}` };
+      return { ...view, capturing: false, progress: 0, countdown: this.capture ? 0 : secondsLeft(this.until, now), count: `${this.note}Get ready…` };
     }
     this.captures.add(hands, now);
     const progress = Math.min(1, (now - this.start) / CAPTURE_MS);
     if (now >= this.until) this.decide(now);
-    return { ...view, capturing: true, progress, count: `● recording${hands.length ? "" : " · no hand in view!"}` };
+    return { ...view, capturing: true, progress, countdown: 0, count: `● recording${hands.length ? "" : " · no hand in view!"}` };
   }
 
   private decide(now: number) {

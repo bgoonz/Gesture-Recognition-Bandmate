@@ -26,7 +26,8 @@ import { frameHands, type Hand, type HandReading, type Pose } from "../core/sign
 import { GestureGate, MotionMeter } from "../core/signs/gate";
 import { ClosestHand } from "../core/signs/hands";
 import { fixSigns, shownFix, undoFix, type SignProblem } from "../core/signs/tuning";
-import { phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
+import { HandsFree } from "../core/signs/handsFree";
+import { firstSignPhases, phasesFor, RecordingSession, type Recorder, type RecordingStep, type RecordingView } from "../core/signs/recording";
 import { ModifierRecordingSession, modifierSteps, movementSteps, MovementRecordingSession } from "../core/signs/motion/recording";
 import type { MotionFired } from "../core/signs/motion/spotter";
 import { canTakeBack, describeChange, isStop, modifiedIntent, newModifier, type Change } from "../core/signs/modifiers";
@@ -64,6 +65,7 @@ import { Controls } from "./controls";
 import { Layers } from "./layers";
 import { MotionSigns } from "./motionSigns";
 import { goTo, Sections } from "./sections";
+import { Training } from "./training";
 import { asTheyWere, sameMusic, signBack, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -116,6 +118,7 @@ export class Bandmate {
   readonly arranger: Arranger;
   readonly layers = new Layers(this);
   readonly sections = new Sections(this);
+  readonly training = new Training(this);
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -166,7 +169,7 @@ export class Bandmate {
   private askedAt = 0;
   /** The last held or moving sign that acted: a modifier may have to take it back. */
   private lastActed: { sign: string; at: number; before: Playing | null } | null = null;
-  private recording: Recorder | null = null;
+  private recording: HandsFree | null = null;
   private video: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private started = false;
@@ -346,6 +349,7 @@ export class Bandmate {
       this.info("Some signs have names but no recordings yet: record them in Train.");
     }
     this.set({ mode: this.trained().length ? "play" : "train" });
+    this.training.offerFirstRun();
     this.renderNow();
     this.info('Every MIDI message the app sends, exactly as the DAW gets it on the "Bandmate" port. Newest on top.');
     // Watchdog: a frozen camera (no new frames) counts as lost. A hidden window is not frozen.
@@ -370,6 +374,7 @@ export class Bandmate {
     if (this.disposed) return;
     this.disposed = true;
     this.panic();
+    this.training.dispose();
     this.scheduler.dispose();
     document.removeEventListener("visibilitychange", this.onVisibility);
     removeEventListener("pagehide", this.onPageHide);
@@ -709,6 +714,7 @@ export class Bandmate {
 
   runIntent(intent: Intent, source: string) {
     if (intent.type === "NONE") return;
+    this.training.musicChanged();
     if (isStop(intent)) this.comingBack = null;
     if (intent.type !== "PAUSE") this.paused = null; // playing something new: the Stop sign starts afresh
     if (this.state.showIntents) this.log({ kind: "intent", text: `● ${source} → ${describeIntent(intent)}` });
@@ -1346,20 +1352,32 @@ export class Bandmate {
     return false;
   }
 
-  startRecording(signId: string, variantId: string) {
+  get isRecording() {
+    return !!this.recording;
+  }
+
+  private record(recorder: Recorder, now: number) {
+    this.training.recordingStarted();
+    this.recording = new HandsFree(recorder, now);
+  }
+
+  /** `quick`: only one short step, for a first sign. `replace`: the new recording takes the place of the old one, once it's done. */
+  startRecording(signId: string, variantId: string, { quick = false, replace = false } = {}) {
     if (!this.canRecord()) return;
     const sign = this.signs.find((s) => s.id === signId);
-    const variant = sign?.variants.find((v) => v.id === variantId);
-    if (!sign || !variant) return;
+    const found = sign?.variants.find((v) => v.id === variantId);
+    if (!sign || !found) return;
+    const variant = replace ? { id: found.id, samples: [] } : found;
     if (this.state.mode !== "train") this.setMode("train");
     const { instrument } = this.settings;
     const knobs = { height: HAND_KNOBS[this.settings.heightKnob], tilt: HAND_KNOBS[this.settings.tiltKnob] };
     const phases = phasesFor(sign, instrument, knobs);
     const now = performance.now();
     // A first recording finds out whether the sign moves; after that, "record more" knows.
-    if (sign.id !== REST_ID && !variant.samples.length && !variant.takes?.length) this.recording = new SignRecordingSession(sign, variant, phases, instrument, now);
-    else if (isMovement(variant)) this.recording = new MovementRecordingSession(sign, variant, movementSteps(sign.name, instrument), now);
-    else this.recording = new RecordingSession(sign, variant, phases, now);
+    if (quick) this.record(new RecordingSession(sign, variant, firstSignPhases(), now), now);
+    else if (sign.id !== REST_ID && !variant.samples.length && !variant.takes?.length) this.record(new SignRecordingSession(sign, variant, phases, instrument, now), now);
+    else if (isMovement(variant)) this.record(new MovementRecordingSession(sign, variant, movementSteps(sign.name, instrument), now), now);
+    else this.record(new RecordingSession(sign, variant, phases, now), now);
   }
 
   startModifierRecording(signId: string, modifierId: string) {
@@ -1372,7 +1390,8 @@ export class Bandmate {
       return;
     }
     if (this.state.mode !== "train") this.setMode("train");
-    this.recording = new ModifierRecordingSession(sign, modifier, modifierSteps(sign.name, isMovement(sign.variants[0]), this.settings.instrument), performance.now());
+    const now = performance.now();
+    this.record(new ModifierRecordingSession(sign, modifier, modifierSteps(sign.name, isMovement(sign.variants[0]), this.settings.instrument), now), now);
   }
 
   skipRecordingStep() {
@@ -1391,6 +1410,7 @@ export class Bandmate {
     this.recording = null;
     this.set({ recording: null });
     const got = keep ? r.result() : null;
+    if (!got) this.training.recordingCancelled();
     if (got) {
       this.info(got.message);
       if ("modifier" in got) {
@@ -1400,6 +1420,7 @@ export class Bandmate {
       } else {
         this.replaceVariant(r.sign.id, got.variant.id, () => got.variant);
         if (isMovement(got.variant)) this.checkMovement(r.sign.id, got.variant.id)?.advice.forEach((a) => this.info(a));
+        this.training.recorded(r.sign.id, got.variant.id);
       }
     } else if (keep) this.info(`Nothing was recorded for "${r.sign.name}": was your hand in view?`);
     else this.info(`Recording of "${r.sign.name}" cancelled.`);
@@ -1409,6 +1430,7 @@ export class Bandmate {
 
   setMode(mode: Mode) {
     if (mode === "play" && this.recording) this.finishRecording(false);
+    if (mode === "play") this.training.closeCheck();
     this.gate.reset();
     this.moves.reset();
     this.set({ mode });
@@ -1432,7 +1454,10 @@ export class Bandmate {
     if (e.key === "Escape") {
       if (this.recording) this.cancelRecording();
       else if (this.state.settingsOpen) this.set({ settingsOpen: false });
-      else this.panic();
+      else {
+        this.training.closeCheck();
+        this.panic();
+      }
       return true;
     }
     const tag = (e.target as HTMLElement | null)?.tagName;
@@ -1832,6 +1857,7 @@ export class Bandmate {
       const wasLost = this.state.phase === "running";
       this.solved("camera");
       this.set({ phase: "running" });
+      this.training.cameraReady();
       if (wasLost) this.backInSight("Camera back");
       void this.screenAwake.hold();
       this.setStatus(`Running. Camera ${video.videoWidth}×${video.videoHeight}. Keys sound: ${this.synth.keysKind}.`);
@@ -1942,6 +1968,7 @@ export class Bandmate {
     let name = hands.length ? "" : "no hand";
     let detail = "";
     let steering: Hand | null = null;
+    let atRest = false;
     if (hands.length && !this.trained().length) name = "hand (no signs taught yet)";
     else if (moved.fired) {
       const { sign } = moved.fired;
@@ -1949,6 +1976,7 @@ export class Bandmate {
       detail = moved.fired.kind === "modifier" ? "" : describeIntent(sign.intent);
     } else if (still.length) {
       const r = this.recognize(still, matches);
+      atRest = r.anyRest;
       if (r.best) {
         const { c, h } = r.best;
         key = c.sign!.id;
@@ -1970,9 +1998,15 @@ export class Bandmate {
     }
     this.setLive({ progress, full: !!key && progress >= 1, detail });
 
+    // Just after a recording: did the sign that was shown work?
+    if (!this.recording) {
+      const firedNow = g.fired ?? (moved.fired?.kind === "sign" ? moved.fired.sign.id : null);
+      this.training.look(now, { hand: hands.length > 0, sign: key ?? (atRest ? REST_ID : null), fired: firedNow });
+    }
+
     if (g.fired) {
       const sign = this.signs.find((s) => s.id === g.fired);
-      this.set({ fireCount: this.state.fireCount + 1 });
+      if (this.state.signCheck?.stage !== "drop") this.set({ fireCount: this.state.fireCount + 1 }); // the hand still up from recording it
       this.moves.heldFired(now);
       if (mode === "play" && sign) {
         this.lastActed = { sign: sign.id, at: now, before: this.playing() };
@@ -1997,10 +2031,12 @@ export class Bandmate {
   }
 
   /** The guide's text changes a few times per phase (React); its progress and count change every frame (live). */
-  private publishRecording({ progress, count, ...step }: RecordingView) {
+  private publishRecording(view: RecordingView) {
+    this.training.recordingShown(view);
+    const { progress, count, countdown, ...step } = view;
     const shown = this.state.recording;
     if (!shown || (Object.keys(step) as (keyof RecordingStep)[]).some((k) => shown[k] !== step[k])) this.set({ recording: step });
-    this.setLive({ recordingProgress: progress, recordingCount: count });
+    this.setLive({ recordingProgress: progress, recordingCount: count, recordingCountdown: countdown });
   }
 
   private draw(readings: HandReading[]) {
