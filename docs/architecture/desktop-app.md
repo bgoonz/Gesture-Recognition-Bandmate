@@ -11,19 +11,25 @@ Bandmate as an app for Mac and Windows, made with Tauri. It is the same React ap
 
 | | Linux | Mac | Windows |
 |---|---|---|---|
-| Native code compiles | Yes | Type-checked only | Type-checked only |
-| Note timing, silencing | Tested | Not run | Not run |
+| Note timing, silencing | Tested | Tested | Tested |
 | The app in its window, with pretend MIDI ports | Tested | Not run | Not run |
-| Installer | Built (15 MB), not installed | Not built | Not built |
+| Installer | Built (15 MB), not installed | Built (31 MB) | Built (14 MB), installs, and the app starts |
 | Real MIDI ports, camera, Logic | Not run | Not run | Not run |
 
-The workflow `.github/workflows/desktop.yml` builds the Mac and Windows installers and runs the
-timing tests there, the first time the branch is on GitHub.
+The workflow `.github/workflows/desktop.yml` does all of this on GitHub's machines. The installers are
+at the bottom of a run's page.
 
 Measured on Linux through the whole chain, from the app's scheduler in the window to the pretend
 port: no note missing, and a shaker on every 16th within about 1 ms of its grid in the middle and
-7 ms at worst, both on the app's own tempo and following a pretend Logic. The native part alone was
-within 0.1 ms.
+7 ms at worst, both on the app's own tempo and following a pretend Logic. The native part alone,
+in the test that prints how late notes are:
+
+| | Middle | Worst |
+|---|---|---|
+| Linux | under 0.01 ms | 0.07 ms |
+| Windows | 0.005 ms | 0.6 ms |
+| Mac, as an ordinary thread | 2.3 ms | 50 ms |
+| Mac, as the kind of thread that plays sound (`midi/src/priority.rs`) | 0.005 ms | 0.14 ms |
 
 ## Why Tauri, and not Electron
 

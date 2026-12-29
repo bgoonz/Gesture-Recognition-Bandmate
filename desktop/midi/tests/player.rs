@@ -80,13 +80,13 @@ fn right_away_keeps_the_order() {
 #[test]
 fn silence_drops_what_waits_and_stops_what_sounds() {
     let (player, sent) = player();
-    player.play(vec![now(ON), at(now_ms() + 80.0, [0x99, 36, 90])]).unwrap();
+    player.play(vec![now(ON), at(now_ms() + 1000.0, [0x99, 36, 90])]).unwrap(); // far enough for a busy machine that oversleeps
     ms(30);
     assert!(player.silence());
     let after = bytes(&sent);
     assert_eq!(after[..2], [ON, OFF]);
     assert_eq!(after.len(), 2 + 16, "and All Notes Off on every channel");
-    ms(100);
+    ms(1100);
     assert_eq!(sent.lock().unwrap().len(), after.len(), "the waiting drum never plays");
     assert!(!player.is_playing());
     assert!(!player.silence(), "nothing left to stop");

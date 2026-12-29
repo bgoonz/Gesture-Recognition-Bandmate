@@ -61,7 +61,7 @@ jobs:
       matrix:
         include:
           - name: Mac
-            os: macos-latest
+            os: macos-15-intel # it makes the app for Apple chips too, and is easier to get than an Apple one
             target: universal-apple-darwin
             bundle: dmg
           - name: Windows
