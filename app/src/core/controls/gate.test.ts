@@ -92,7 +92,7 @@ describe("refusals change nothing", () => {
     expect(ask(set("tempo", 100), { followingLogic: true }).reply).toBe("I can't do that: the tempo is following Logic.");
     expect(ask(set("sound_source", "logic"), { logic: "none" }).reply).toBe("I can't do that: no connection to Logic was found.");
     expect(ask(set("sound_source", "computer"), { logic: "none", settings: { midiOut: "x" } }).ok).toBe(true);
-    expect(ask(set("local_speech", true), { localSpeechSupported: false }).ok).toBe(false);
+    expect(ask(set("hearing", "browser here"), { hearing: ["browser", "own"] }).ok).toBe(false);
   });
 
   it("what voice may touch: always, only in Train, or never", () => {

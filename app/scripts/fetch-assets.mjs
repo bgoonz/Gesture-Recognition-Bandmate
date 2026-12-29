@@ -7,6 +7,7 @@
 import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchHearing } from "./fetch-hearing.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
@@ -57,4 +58,12 @@ if (missing.length) {
   } catch (e) {
     failed("the piano samples", e, "the keys will use the electric piano sound.");
   }
+}
+
+// Kazoo's own hearing is an option that is off by default, so a failed download never fails a build:
+// choosing it then says that its files are missing.
+try {
+  if (await fetchHearing(join(root, "public"))) console.log("fetch-assets: downloaded the speech models");
+} catch (e) {
+  console.warn(`fetch-assets: could not download the speech models (${e.message}); Kazoo's own hearing can't be turned on.`);
 }

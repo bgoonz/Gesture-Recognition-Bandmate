@@ -78,6 +78,11 @@ export class WakeParser {
     return this.awakeUntil > 0;
   }
 
+  /** Whether words count without the name now. */
+  attentive(now: number) {
+    return this.talking || !!this.held || now <= this.awakeUntil;
+  }
+
   /** Half a command is waiting for the rest. */
   get waiting() {
     return !!this.held;

@@ -6,6 +6,10 @@ import type { Instrument } from "./signs/instruments";
 export const CHORD_SIGNS = ["take over", "add", "swap"] as const;
 export type ChordSigns = (typeof CHORD_SIGNS)[number];
 
+/** Who turns speech into words: the browser online, the browser on this computer, or Kazoo itself on this computer. */
+export const HEARING = ["browser", "browser here", "own"] as const;
+export type Hearing = (typeof HEARING)[number];
+
 export interface Settings {
   /** What the player plays: training shows each sign with it in hand. */
   instrument: Instrument;
@@ -43,8 +47,9 @@ export interface Settings {
   kazoo: boolean;
   /** The microphone question has been answered. */
   micAsked: boolean;
-  /** Recognize speech on this computer (browsers that can) instead of in the cloud. */
-  localSpeech: boolean;
+  hearing: Hearing;
+  /** The microphone Kazoo listens to, by the browser's id for it ("" = the computer's usual one). */
+  mic: string;
 }
 
 // Same storage key as the earlier test page, so saved settings carry over.
@@ -56,5 +61,5 @@ export const DEFAULT_SETTINGS: Settings = {
   dwell: 200, strict: 1, bothHands: false, motion: 3, midiOut: "", clockIn: "auto", heightKnob: 0, tiltKnob: 1, knobGain: 1,
   aiModel: "anthropic/claude-haiku-5.5",
   chordSigns: "take over",
-  kazoo: true, micAsked: false, localSpeech: false,
+  kazoo: true, micAsked: false, hearing: "browser", mic: "",
 };

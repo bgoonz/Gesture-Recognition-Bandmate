@@ -113,6 +113,8 @@ describe("misheard", () =>
     ["scene for", "launch_scene 4"],
     ["paws", "pause true"],
     ["undue that", "undo"],
+    ["and do that", "undo"], // Kazoo's own hearing
+    ["bring in the condos", "rhythm congas true"],
     ["clear the mini log", "clear_log midi"],
     ["open the setting", "settings_panel true"],
   ]));

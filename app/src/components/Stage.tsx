@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { HAND_KNOBS } from "../core/intents/intents";
 import type { LiveState } from "../state/live";
-import { speechSupported } from "../services/speech";
+import { hearingSupported } from "../services/listen";
 import { useAppStore } from "../state/store";
 import { useLive } from "./useLive";
 
@@ -140,14 +140,19 @@ function Alert() {
 function MicQuestion() {
   const bandmate = useBandmate();
   const ask = useAppStore((s) => s.phase !== "idle" && !s.settings.micAsked);
-  if (!ask || !speechSupported()) return null;
+  const ways = hearingSupported();
+  if (!ask || !ways.length) return null;
   return (
     <div className="mic-question" role="dialog" aria-label="Talk to Kazoo?">
       <b>Want to talk to Kazoo?</b>
-      <span>While it listens, your browser sends what the microphone hears to Google (Chrome) or Microsoft (Edge) to turn it into text.</span>
       <span>
-        <button className="primary" onClick={() => bandmate.answerMic(true)}>Yes, listen</button>{" "}
-        <button onClick={() => bandmate.answerMic(false)}>Not now</button>
+        {ways.includes("browser")
+          ? "While it listens, your browser sends what the microphone hears to Google (Chrome) or Microsoft (Edge) to turn it into text."
+          : "This browser can't recognize speech, so Kazoo downloads its own hearing once (about 65 MB). What the microphone hears stays on this computer."}
+      </span>
+      <span>
+        <button className="primary" onClick={() => void bandmate.answerMic(true)}>Yes, listen</button>{" "}
+        <button onClick={() => void bandmate.answerMic(false)}>Not now</button>
       </span>
     </div>
   );

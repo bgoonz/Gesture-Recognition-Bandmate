@@ -1,5 +1,5 @@
 // For tests: an app with nothing but its settings.
-import { DEFAULT_SETTINGS, type Settings } from "../settings";
+import { DEFAULT_SETTINGS, HEARING, type Settings } from "../settings";
 import { sanitizeSettings } from "./sanitize";
 import type { ControlContext } from "./types";
 
@@ -16,7 +16,7 @@ export function fakeApp(settings: Partial<Settings> = {}, rest: Partial<Omit<Con
     mode: "train",
     followingLogic: false,
     logic: "found",
-    localSpeechSupported: true,
+    hearing: HEARING,
     started: true,
     dawConnected: true,
     hasAiKey: true,
@@ -32,7 +32,7 @@ export function fakeApp(settings: Partial<Settings> = {}, rest: Partial<Omit<Con
       app.did.push(`sound: ${source}`);
       app.update(source === "logic" ? { midiOut: "Logic", clockIn: "auto", mute: true } : { midiOut: "", mute: false });
     },
-    setLocalSpeech: (localSpeech) => app.update({ localSpeech }),
+    setHearing: (hearing) => app.update({ hearing }),
     ...rest,
   };
   return app;

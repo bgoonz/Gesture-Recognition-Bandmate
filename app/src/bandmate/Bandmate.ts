@@ -16,7 +16,7 @@ import { PatternPlayer } from "../core/rhythm/player";
 import { BarTimer } from "../core/scheduler/barLines";
 import type { Quantize } from "../core/clock/clock";
 import { Scheduler, type Schedule } from "../core/scheduler/scheduler";
-import { SETTINGS_KEY, type ChordSigns, type Settings } from "../core/settings";
+import { SETTINGS_KEY, type ChordSigns, type Hearing, type Settings } from "../core/settings";
 import { sanitizeSettings } from "../core/controls/sanitize";
 import { putBack } from "../core/controls/undo";
 import { SignClassifier, type Match } from "../core/signs/classifier";
@@ -32,12 +32,13 @@ import { SignRecordingSession } from "../core/signs/signRecording";
 import { HAND_CONNECTIONS, isBuiltIn, isMovement, newId, REST_ID, sampleCount, STOP_ID, type Modifier, type Sign, type Variant } from "../core/signs/types";
 import * as V from "../core/vocab/vocabulary";
 import { BrowserSynth } from "../services/browserSynth";
-import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from "../services/camera";
+import { closeCamera, describeCameraError, onDevicesChanged, openCamera } from "../services/camera";
 import { WorkerHandTracker } from "../services/workerHandTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
-import { listenContinuously, prepareLocalSpeech } from "../services/speech";
+import { hearingSupported, listen, prepareHearing } from "../services/listen";
+import { listMics } from "../services/microphone";
 import { renameSign } from "../core/signs/names";
 import { silencedBy, spared, type Playing } from "../core/music/playing";
 import { findSaved, newName } from "../core/music/savedNames";
@@ -169,7 +170,7 @@ export class Bandmate {
   private frameRequest = 0;
   private disposed = false;
   private unsaved: V.Library | null = null;
-  private stopWatchingCameras: (() => void) | null = null;
+  private stopWatchingDevices: (() => void) | null = null;
   private lastVideoTime = -1;
   private lastFrameAt = 0;
   private lastDrawAt = 0;
@@ -338,8 +339,9 @@ export class Bandmate {
     document.addEventListener("visibilitychange", this.onVisibility);
     addEventListener("pagehide", this.onPageHide);
     this.onVisibility();
-    this.stopWatchingCameras = onCameraPlugged(() => {
+    this.stopWatchingDevices = onDevicesChanged(() => {
       if (this.started && !this.cameraOk) void this.startCamera();
+      void this.findMics();
     });
   }
 
@@ -354,7 +356,7 @@ export class Bandmate {
     this.scheduler.dispose();
     document.removeEventListener("visibilitychange", this.onVisibility);
     removeEventListener("pagehide", this.onPageHide);
-    this.stopWatchingCameras?.();
+    this.stopWatchingDevices?.();
     this.stopListening?.();
     clearTimeout(this.awakeTimer);
     clearTimeout(this.stopTimer);
@@ -456,7 +458,7 @@ export class Bandmate {
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
     if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
-    if (prev && prev.localSpeech !== s.localSpeech) this.restartListening();
+    if (prev && (prev.hearing !== s.hearing || prev.mic !== s.mic)) this.restartListening();
     else if (prev && (prev.kazoo !== s.kazoo || prev.micAsked !== s.micAsked)) this.syncListening();
     if (s.chordSigns !== "add") this.loopFromNextChord = false;
     this.set({ settings: s });
@@ -1507,14 +1509,20 @@ export class Bandmate {
     const want = ((this.settings.kazoo && this.settings.micAsked) || this.talking) && this.started && !this.disposed;
     if (want && !this.stopListening) {
       this.setVoice("listening");
-      this.stopListening = listenContinuously({
+      this.stopListening = listen({
         onResult: (text, isFinal) => this.onSpeech(text, isFinal),
         onError: (message, fatal) => {
           if (fatal) this.stopListening = null;
           this.setVoice("error", message); // cleared by the next words heard
           this.kazooLog("error", message);
         },
-      }, { local: this.settings.localSpeech, phrases: this.expectedWords() });
+      }, {
+        hearing: this.settings.hearing,
+        mic: this.settings.mic,
+        phrases: this.expectedWords(),
+        attentive: () => this.conversation.waiting || this.wake.attentive(performance.now()),
+      });
+      void this.findMics();
       this.info('Kazoo is listening: say "Kazoo, …" and then what you want.');
     } else if (!want && this.stopListening) {
       this.stopListening();
@@ -1537,23 +1545,42 @@ export class Bandmate {
   }
 
   /** The answer to "Want to talk to Kazoo?" */
-  answerMic(yes: boolean) {
-    this.updateSettings({ micAsked: true, kazoo: yes });
+  async answerMic(yes: boolean) {
+    const canHear = hearingSupported().includes(this.settings.hearing);
+    this.updateSettings({ micAsked: true, kazoo: yes && canHear });
+    if (!yes || canHear) return;
+    await this.setHearing("own");
+    this.updateSettings({ kazoo: true });
   }
 
-  /** Recognize speech on this computer. Downloads the language first; stays online if that fails. */
-  async setLocalSpeech(on: boolean) {
-    if (on) {
-      this.info("Getting speech recognition for this computer (a one-time download)…");
+  /** Change what turns speech into words. It keeps the way it was until a download is done, and if that fails. */
+  async setHearing(hearing: Hearing) {
+    this.set({ hearingToCome: hearing === "browser" ? null : hearing });
+    if (hearing !== "browser") {
+      this.setStatus("Getting speech recognition for this computer (downloaded only the first time)…");
       try {
-        await prepareLocalSpeech();
+        await prepareHearing(hearing);
       } catch (e) {
-        this.setStatus(`Can't switch: ${(e as Error).message}.`, true);
+        if (this.state.hearingToCome !== hearing) return;
+        this.set({ hearingToCome: null });
+        this.setStatus(`Kazoo's hearing stays as it was: ${(e as Error).message}.`, true);
         return;
       }
+      if (this.state.hearingToCome !== hearing || this.disposed) return; // something else was chosen meanwhile
+      this.set({ hearingToCome: null });
     }
-    this.updateSettings({ localSpeech: on });
-    this.info(on ? "Kazoo now listens on this computer: no audio is sent anywhere." : "Kazoo uses the browser's online speech recognition.");
+    this.updateSettings({ hearing });
+    this.setStatus(hearing === "browser" ? "Kazoo uses the browser's online speech recognition." : "Kazoo now listens on this computer: no audio is sent anywhere.");
+  }
+
+  /** The microphones to choose from. When the chosen one comes or goes, listening starts again with what is there. */
+  async findMics() {
+    const before = this.state.mics;
+    const mics = await listMics();
+    if (this.disposed) return;
+    this.set({ mics });
+    const there = (list: typeof mics) => list.some((m) => m.id === this.settings.mic);
+    if (this.settings.mic && before.length && this.stopListening && there(before) !== there(mics)) this.restartListening();
   }
 
   /** Hold K: everything said is for Kazoo, no name needed. Works with listening off too. */

@@ -7,8 +7,9 @@ import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
 import type { SignFix } from "../core/signs/tuning";
-import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
+import { DEFAULT_SETTINGS, type Hearing, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
+import type { Mic } from "../services/microphone";
 import type { PortInfo } from "../services/midi";
 
 export type Mode = "train" | "play";
@@ -60,6 +61,10 @@ export interface AppState {
   /** Kazoo's debug log, newest first. */
   kazooLog: KazooLogEntry[];
   hasAiKey: boolean;
+  /** The microphones to choose from; empty until the browser may use one. */
+  mics: Mic[];
+  /** A way of hearing that is being downloaded. */
+  hearingToCome: Hearing | null;
   /** Parts Kazoo wrote that were kept. */
   keptParts: Part[];
   /** Sections of the song that were saved. */
@@ -97,6 +102,8 @@ export const useAppStore = create<AppState>()(() => ({
   voiceText: "",
   kazooLog: [],
   hasAiKey: false,
+  mics: [],
+  hearingToCome: null,
   keptParts: [],
   sections: [],
   settingsOpen: false,

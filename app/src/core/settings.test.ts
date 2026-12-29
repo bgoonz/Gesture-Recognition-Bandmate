@@ -17,4 +17,13 @@ describe("settings saved by an earlier version", () => {
       expect(saved({ ...DEFAULT_SETTINGS, ...x })).toMatchObject(x);
     }
   });
+
+  it("recognizing speech on this computer stays on under its new name, and the rest starts with the browser's own", () => {
+    expect(saved({ localSpeech: true }).hearing).toBe("browser here");
+    expect(saved({ localSpeech: false }).hearing).toBe("browser");
+    expect(saved({ localSpeech: true, hearing: "own" }).hearing).toBe("own");
+    expect(saved({ localSpeech: true })).not.toHaveProperty("localSpeech");
+    expect(saved({}).hearing).toBe("browser");
+    expect(saved({ hearing: "a trumpet" }).hearing).toBe("browser");
+  });
 });

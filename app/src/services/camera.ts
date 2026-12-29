@@ -24,8 +24,8 @@ export async function openCamera(video: HTMLVideoElement, onEnded: () => void): 
   stream.getVideoTracks()[0]?.addEventListener("ended", onEnded);
 }
 
-/** Calls fn when a camera is plugged in or removed. Returns a function that stops listening. */
-export function onCameraPlugged(fn: () => void): () => void {
+/** Calls fn when a camera or microphone is plugged in or removed. Returns a function that stops listening. */
+export function onDevicesChanged(fn: () => void): () => void {
   navigator.mediaDevices?.addEventListener?.("devicechange", fn);
   return () => navigator.mediaDevices?.removeEventListener?.("devicechange", fn);
 }
