@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { isBuiltIn, sampleCount } from "../core/signs/types";
 import type { Vocabulary } from "../core/vocab/vocabulary";
+import { askFirst } from "../services/askFirst";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 
 /** Sign sets (vocabularies), at the top of Train: a picker once there are two, and small links to add and manage them. */
@@ -94,7 +95,7 @@ function SignSet({ set, isMain, inUse }: { set: Vocabulary; isMain: boolean; inU
         {!isMain && <button className="small" onClick={() => bandmate.setMainVocabulary(set.id)}>Make Main</button>}
         <button className="small" onClick={() => setDraft(set.name)}>Rename</button>
         {!isMain && (
-          <button className="small danger" onClick={() => confirm(`Delete the set "${set.name}" and all its signs?`) && bandmate.deleteVocabulary(set.id)}>Delete</button>
+          <button className="small danger" onClick={async () => (await askFirst(`Delete the set "${set.name}" and all its signs?`)) && bandmate.deleteVocabulary(set.id)}>Delete</button>
         )}
       </div>
     </div>

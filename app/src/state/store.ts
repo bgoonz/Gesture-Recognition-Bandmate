@@ -10,6 +10,7 @@ import type { SignFix } from "../core/signs/tuning";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
 import type { PortInfo } from "../services/midi";
+import { installed } from "../services/platform";
 
 export type Mode = "train" | "play";
 
@@ -81,7 +82,7 @@ export const useAppStore = create<AppState>()(() => ({
   selectedSignId: null,
   shownModifier: null,
   phase: "idle",
-  status: { text: "Needs Chrome or Edge. The camera image never leaves this computer. Talking to Kazoo is optional, and asks first.", error: false },
+  status: { text: `${installed ? "" : "Needs Chrome or Edge. "}The camera image never leaves this computer. Talking to Kazoo is optional, and asks first.`, error: false },
   alert: null,
   hidden: false,
   caption: null,

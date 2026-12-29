@@ -41,6 +41,7 @@ Put each doc in one of these folders, not directly in `docs/`, name it in lowerc
 | Doc | What it covers |
 |---|---|
 | [Performance architecture](architecture/performance-architecture.md) | How the app should be built so nothing lands late, sticks or freezes: vision, audio, MIDI timing, React, testing |
+| [The installed app](architecture/desktop-app.md) | Bandmate as a Mac and Windows app: how its MIDI works, what happens to Kazoo, and what is still untested |
 | [Voice control architecture](architecture/voice-control-architecture.md) | How Kazoo should turn speech into changes to any control: one catalogue of controls, checked JSON commands, local rules before the AI, and which AI model to test |
 
 The original stack comparison and MVP design is [research 07](research/07-architecture-and-mvp.md).

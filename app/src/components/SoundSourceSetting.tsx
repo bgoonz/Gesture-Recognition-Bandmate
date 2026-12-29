@@ -2,6 +2,7 @@ import { useBandmate } from "../bandmate/context";
 import { control } from "../core/controls/catalogue";
 import type { ChoiceControl } from "../core/controls/types";
 import { describeCustom, soundSource } from "../core/midi/soundSource";
+import { installed } from "../services/platform";
 import { useAppStore } from "../state/store";
 
 const SOURCE = control("sound_source") as ChoiceControl;
@@ -46,7 +47,9 @@ export function SoundSourceSetting() {
       )}
       {problem?.kind === "blocked" && (
         <p className="hint warn" role="alert">
-          This browser won't let Bandmate use MIDI, so nothing was changed. Use Chrome or Edge, allow MIDI for this page, then reload it.
+          {installed
+            ? "Bandmate can't use MIDI on this computer, so nothing was changed. Close Bandmate, open it again, then press Logic again."
+            : "This browser won't let Bandmate use MIDI, so nothing was changed. Use Chrome or Edge, allow MIDI for this page, then reload it."}
         </p>
       )}
     </>

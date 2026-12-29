@@ -1,0 +1,17 @@
+{
+  "name": "bandmate-desktop",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Bandmate as an installed app for Mac and Windows",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon icon.svg --output src-tauri/icons",
+    "test": "cargo test --package bandmate-midi --all-features -- --nocapture",
+    "test:window": "tauri build --debug --no-bundle --features fake-midi && xvfb-run -a dbus-run-session -- node --test test/window.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

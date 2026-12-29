@@ -4,6 +4,7 @@ import { CONTROLS } from "../core/controls/catalogue";
 import type { Control } from "../core/controls/types";
 import { shownFix } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
+import { installed, platform, SPEECH_SERVICE } from "../services/platform";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
@@ -48,15 +49,15 @@ function KazooSetup() {
         <input type="password" placeholder="sk-or-…" autoComplete="off" style={{ width: 180 }} value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => key !== getAiKey() && bandmate.setAiKey(key)} />
       </Opt>
       <p className="hint">
-        {hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.
+        {hasKey ? `A key is saved, only in this ${installed ? "app" : "browser"}.` : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.
       </p>
       {localSpeechSupported() && <ControlField id="local_speech" />}
       <p className="hint">
         {!speechSupported()
-          ? "This browser has no speech recognition, so Kazoo can't listen. Use Chrome or Edge."
+          ? `${installed ? "The installed app has no speech recognition on this computer, so Kazoo can't listen here. You can still type to Kazoo on the Train screen, or use the website in" : "This browser has no speech recognition, so Kazoo can't listen. Use"} Chrome or Edge.`
           : localSpeech
             ? "No audio leaves this computer, and it works offline. If “Kazoo, stop” feels slow, turn this off."
-            : `While Kazoo listens, the browser sends the microphone's sound to Google (Chrome) or Microsoft (Edge).${localSpeechSupported() ? " Turn this on to keep it here; it downloads the language once (about 60 MB)." : ""} The Kazoo button at the top turns listening on and off.`}
+            : `While Kazoo listens, ${installed ? "Bandmate" : "the browser"} sends the microphone's sound to ${SPEECH_SERVICE[platform]}.${localSpeechSupported() ? " Turn this on to keep it here; it downloads the language once (about 60 MB)." : ""} The Kazoo button at the top turns listening on and off.`}
       </p>
     </>
   );

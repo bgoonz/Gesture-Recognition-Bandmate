@@ -1,21 +1,29 @@
 // Web MIDI: the output to the DAW ("Bandmate" IAC bus on the Mac) and the DAW's clock input
 // ("Bandmate Clock"). Ports are remembered by name, so they come back after a replug.
-// Web MIDI needs Chrome or Edge (Safari has none).
+// Web MIDI needs Chrome or Edge (Safari has none). The desktop app brings its own (native/).
+import { installed } from "./platform";
+import { WorkerTicker } from "./ticker";
 
 export interface PortInfo {
   id: string;
   name: string;
 }
 
+/** Loaded only when needed: the website has no use for it. */
+async function openInstalled(): Promise<MIDIAccess> {
+  const [{ openNativeMidi }, { midiBridge }] = await Promise.all([import("./native/midiAccess"), import("./native/bridge")]);
+  return openNativeMidi({ bridge: midiBridge, ticker: (ms) => new WorkerTicker(ms) });
+}
+
 export class MidiPorts {
   access: MIDIAccess | null = null;
-  supported = typeof navigator !== "undefined" && "requestMIDIAccess" in navigator;
+  supported = installed || (typeof navigator !== "undefined" && "requestMIDIAccess" in navigator);
   onChange: (() => void) | null = null;
 
   async init(): Promise<boolean> {
     if (!this.supported) return false;
     try {
-      this.access = await navigator.requestMIDIAccess();
+      this.access = await (installed ? openInstalled() : navigator.requestMIDIAccess());
       this.access.onstatechange = () => this.onChange?.();
       return true;
     } catch {

@@ -1,0 +1,16 @@
+[package]
+name = "bandmate-midi"
+description = "Plays MIDI at the exact time asked for, and never leaves a note hanging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Pretend ports that write what they are sent to a file, for tests on computers without MIDI.
+fake = []
+
+[dependencies]
+midir = "0.11"
+serde = { version = "1", features = ["derive"] }
+thread-priority = "3"

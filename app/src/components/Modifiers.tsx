@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useBandmate } from "../bandmate/context";
+import { askFirst } from "../services/askFirst";
 import { canShare, changesFor, describeChange, kindOf, modifiedIntent, modifiersFor, sameChange } from "../core/signs/modifiers";
 import type { Modifier, Sign } from "../core/signs/types";
 import { useActiveVocabulary, useAppStore } from "../state/store";
@@ -61,8 +62,8 @@ function ModifierRow({ sign, modifier }: { sign: Sign; modifier: Modifier }) {
       )}
       <span className="spacer" />
       <button className="rec small" disabled={recording} onClick={() => bandmate.startModifierRecording(sign.id, id)}>{takes.length ? "● Record more" : "● Record"}</button>
-      {takes.length > 0 && <button className="small" onClick={() => confirm("Clear what was recorded for this modifier?") && update({ takes: [], leaving: [] })}>Clear</button>}
-      <button className="small" title="Remove this modifier" aria-label="Remove modifier" onClick={() => (!takes.length || confirm(`Remove the modifier "${describeChange(change)}"?`)) && bandmate.removeModifier(sign.id, id)}>✕</button>
+      {takes.length > 0 && <button className="small" onClick={async () => (await askFirst("Clear what was recorded for this modifier?")) && update({ takes: [], leaving: [] })}>Clear</button>}
+      <button className="small" title="Remove this modifier" aria-label="Remove modifier" onClick={async () => (!takes.length || (await askFirst(`Remove the modifier "${describeChange(change)}"?`))) && bandmate.removeModifier(sign.id, id)}>✕</button>
       {works ? (
         check && <ul className={`check ${check.ok ? "ok" : "warn"}`}>{check.advice.map((a) => <li key={a}>{a}</li>)}</ul>
       ) : (

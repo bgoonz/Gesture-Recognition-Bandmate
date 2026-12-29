@@ -90,6 +90,8 @@ Cost: Workers free tier covers 100k requests/day; LLM usage is the real cost and
 
 ## Stage 4: an installable desktop app
 
+**Built, Dec 29, 2026, not yet tried on a Mac or Windows:** see [the installed app](../architecture/desktop-app.md).
+
 **Decided (Bryan, Dec 21): this is planned future work.** Build the website first; once the first version works, ship an installable desktop app alongside it. Both share one React codebase, and the heavy work (hand tracking, sound) runs on the drummer's machine either way. **Tauri is preferred over Electron** because it is much lighter on memory and CPU, which matters while video and audio are running.
 
 What the installed app adds, mainly stage reliability:

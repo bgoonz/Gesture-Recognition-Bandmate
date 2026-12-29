@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Bandmate",
+  "version": "../../app/package.json",
+  "identifier": "dev.pages.gesture-bandmate",
+  "build": {
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../../app" },
+    "devUrl": "http://127.0.0.1:5174",
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../../app" },
+    "frontendDist": "../../app/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob: ipc: http://ipc.localhost https://openrouter.ai"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "deb"],
+    "category": "Music",
+    "copyright": "GNU AGPL, version 3 or later",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
+    },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

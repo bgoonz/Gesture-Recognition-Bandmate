@@ -4,6 +4,9 @@
 // Trade-off: Chrome and Edge transcribe in the cloud, so while listening is on the audio is
 // streamed to Google (Chrome) or Microsoft (Edge), and it needs the internet. Newer Chrome can do
 // it on this computer instead (`local`), after a one-time language download.
+// The installed app has what its window has: Apple's service on a Mac, Microsoft's on Windows, where
+// it doesn't always answer (docs/architecture/desktop-app.md).
+import { installed } from "./platform";
 
 interface Alternative {
   transcript: string;
@@ -109,10 +112,10 @@ export function listenContinuously(h: ListenHandlers, { local = false, phrases =
         h.onError("Speech recognition on this computer stopped working. Turn it off in Settings to use the browser's online one.", true);
       } else if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         stopped = true;
-        h.onError("The microphone is blocked: allow it in the address bar, then turn Kazoo listening back on.", true);
+        h.onError(installed ? "Kazoo can't listen: allow Bandmate to use the microphone and speech recognition in this computer's privacy settings, then turn Kazoo listening back on." : "The microphone is blocked: allow it in the address bar, then turn Kazoo listening back on.", true);
       } else if (e.error === "network") {
         delay = Math.min(10000, delay * 4);
-        h.onError("Kazoo can't reach the speech service (no internet?). Retrying…", false);
+        h.onError(`Kazoo can't reach the speech service (no internet?). ${installed ? "You can type to Kazoo on the Train screen. " : ""}Retrying…`, false);
       } else if (e.error === "audio-capture") {
         delay = 3000;
         h.onError("No microphone found. Plug one in; Kazoo keeps trying.", false);

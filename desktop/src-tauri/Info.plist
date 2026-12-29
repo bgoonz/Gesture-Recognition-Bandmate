@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Bandmate watches your hands for the signs you taught it. The picture never leaves this computer.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Bandmate listens for “Kazoo” when you turn that on.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Bandmate turns what you say to Kazoo into text. macOS may send the sound to Apple to do that.</string>
+</dict>
+</plist>

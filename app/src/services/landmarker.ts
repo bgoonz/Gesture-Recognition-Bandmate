@@ -21,6 +21,12 @@ function warmUp(landmarker: HandLandmarker) {
   landmarker.detectForVideo(blank, 0);
 }
 
+/** A canvas on the page, for windows that can't do 3D graphics on one off it (the installed app on Linux). Otherwise MediaPipe makes its own. */
+function canvasOnPage() {
+  const canvas = new OffscreenCanvas(1, 1).getContext("webgl2") ? undefined : document.createElement("canvas");
+  return canvas && { canvas };
+}
+
 /** The model, on the graphics card or else the CPU. `site` is the app's own address, ending in a slash. Throws if neither the local files nor the internet work. */
 export async function loadLandmarker(site: string, where: "page" | "worker"): Promise<HandLandmarker> {
   const inWorker = where === "worker"; // a module worker needs the module build of the runtime
@@ -32,6 +38,7 @@ export async function loadLandmarker(site: string, where: "page" | "worker"): Pr
   const make = async (delegate: "GPU" | "CPU") => {
     const landmarker = await HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath, delegate },
+      ...(!inWorker && canvasOnPage()),
       runningMode: "VIDEO",
       numHands: 2,
       minHandDetectionConfidence: 0.6,

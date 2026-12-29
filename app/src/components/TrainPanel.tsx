@@ -3,6 +3,8 @@ import { useBandmate } from "../bandmate/context";
 import { describeIntent } from "../core/intents/intents";
 import { canShare, kindOf } from "../core/signs/modifiers";
 import { isBuiltIn, isMovement, REST_ID, sampleCount, STOP_ID, usesBothHands, type Sign, type Variant } from "../core/signs/types";
+import { askFirst } from "../services/askFirst";
+import { installed } from "../services/platform";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 import { ActionMenus } from "./ActionMenus";
 import { SignNameCell, SignNameField } from "./SignName";
@@ -19,10 +21,10 @@ export function TrainPanel() {
   const selected = vocab.signs.find((s) => s.id === selectedId) ?? null;
   const userSigns = vocab.signs.filter((s) => !isBuiltIn(s.id));
 
-  const remove = (s: Sign) => {
+  const remove = async (s: Sign) => {
     if (isBuiltIn(s.id)) {
-      if (sampleCount(s) && confirm(`Clear the ${sampleCount(s)} "${s.name}" samples?`)) bandmate.deleteSign(s.id);
-    } else if (confirm(deleteQuestion(s))) bandmate.deleteSign(s.id);
+      if (sampleCount(s) && (await askFirst(`Clear the ${sampleCount(s)} "${s.name}" samples?`))) bandmate.deleteSign(s.id);
+    } else if (await askFirst(deleteQuestion(s))) bandmate.deleteSign(s.id);
   };
 
   return (
@@ -46,7 +48,7 @@ export function TrainPanel() {
           <button
             className="danger"
             disabled={!userSigns.length && !sampleCount(vocab.signs[0])}
-            onClick={() => confirm(`Delete every sign in "${vocab.name}"? This can't be undone (Save to file first to keep a copy).`) && bandmate.clearAllSigns()}
+            onClick={async () => (await askFirst(`Delete every sign in "${vocab.name}"? This can't be undone (Save to file first to keep a copy).`)) && bandmate.clearAllSigns()}
           >
             Clear all
           </button>
@@ -98,7 +100,7 @@ export function TrainPanel() {
         </tbody>
       </table>
       {selected && <SignEditor sign={selected} />}
-      <p className="status">Signs save in this browser automatically. While training, the label on the video shows what it recognizes, so you can test a sign before playing.</p>
+      <p className="status">Signs save in this {installed ? "app" : "browser"} automatically. While training, the label on the video shows what it recognizes, so you can test a sign before playing.</p>
     </div>
   );
 }
@@ -135,10 +137,10 @@ function SignEditor({ sign }: { sign: Sign }) {
               {v.samples.length || v.takes?.length ? "● Record more" : "● Record"}
             </button>
             {(v.samples.length > 0 || !!v.takes?.length) && (
-              <button className="small" onClick={() => confirm(`Clear what was recorded for ${shapeName(i)}?`) && bandmate.clearVariant(sign.id, v.id)}>Clear</button>
+              <button className="small" onClick={async () => (await askFirst(`Clear what was recorded for ${shapeName(i)}?`)) && bandmate.clearVariant(sign.id, v.id)}>Clear</button>
             )}
             {sign.variants.length > 1 && (
-              <button className="small" title="Remove this way of making the sign" onClick={() => (!(v.samples.length || v.takes?.length) || confirm(`Remove ${shapeName(i)} of "${sign.name}"?`)) && bandmate.removeVariant(sign.id, v.id)}>✕</button>
+              <button className="small" title="Remove this way of making the sign" onClick={async () => (!(v.samples.length || v.takes?.length) || (await askFirst(`Remove ${shapeName(i)} of "${sign.name}"?`))) && bandmate.removeVariant(sign.id, v.id)}>✕</button>
             )}
             {isMovement(v) && !!v.takes!.length && <MovementCheck sign={sign} variant={v} />}
           </div>
@@ -149,7 +151,7 @@ function SignEditor({ sign }: { sign: Sign }) {
         <div className="row">
           <button onClick={() => bandmate.addSynonym(sign.id)} title="Another way to make this sign">+ Add synonym</button>
           <button onClick={() => bandmate.addModifier(sign.id)} disabled={!kindOf(sign.intent)} title={kindOf(sign.intent) ? "A move that starts from this sign and changes what it does" : "Choose what the sign plays first"}>+ Add modifier</button>
-          {!builtIn && <button className="danger" onClick={() => confirm(deleteQuestion(sign)) && bandmate.deleteSign(sign.id)}>Delete sign</button>}
+          {!builtIn && <button className="danger" onClick={async () => (await askFirst(deleteQuestion(sign))) && bandmate.deleteSign(sign.id)}>Delete sign</button>}
         </div>
       )}
     </div>

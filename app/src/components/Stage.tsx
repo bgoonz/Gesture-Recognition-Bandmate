@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { HAND_KNOBS } from "../core/intents/intents";
 import type { LiveState } from "../state/live";
+import { installed, platform, SPEECH_SERVICE } from "../services/platform";
 import { speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { useLive } from "./useLive";
@@ -144,7 +145,7 @@ function MicQuestion() {
   return (
     <div className="mic-question" role="dialog" aria-label="Talk to Kazoo?">
       <b>Want to talk to Kazoo?</b>
-      <span>While it listens, your browser sends what the microphone hears to Google (Chrome) or Microsoft (Edge) to turn it into text.</span>
+      <span>While it listens, {installed ? "Bandmate" : "your browser"} sends what the microphone hears to {SPEECH_SERVICE[platform]} to turn it into text.</span>
       <span>
         <button className="primary" onClick={() => bandmate.answerMic(true)}>Yes, listen</button>{" "}
         <button onClick={() => bandmate.answerMic(false)}>Not now</button>
