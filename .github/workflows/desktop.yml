@@ -86,3 +86,32 @@ jobs:
           name: Bandmate for ${{ matrix.name }}
           path: desktop/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/Bandmate*.*
           if-no-files-found: error
+      # Uploaded first, so that there is something to look at if one of these fails.
+      - name: Install it and see that it starts
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/bandmate desktop/target/${{ matrix.target }}/release/bundle/dmg/Bandmate*.dmg
+          cp -R /tmp/bandmate/Bandmate.app /Applications/
+          codesign --verify --deep --strict --verbose=2 /Applications/Bandmate.app
+          codesign --display --entitlements - /Applications/Bandmate.app
+          lipo -archs /Applications/Bandmate.app/Contents/MacOS/bandmate
+          open /Applications/Bandmate.app
+          sleep 20
+          pgrep -x bandmate
+          screencapture -x started.png || true
+          swift desktop/test/mac-ports.swift
+      - name: Install it and see that it starts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item desktop/target/${{ matrix.target }}/release/bundle/nsis/Bandmate*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          Start-Process "$env:LOCALAPPDATA/Bandmate/bandmate.exe"
+          Start-Sleep 20
+          Get-Process bandmate
+      - if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Screenshot from the Mac
+          path: started.png
+          if-no-files-found: ignore
