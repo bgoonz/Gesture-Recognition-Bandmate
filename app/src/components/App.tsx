@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useBandmate } from "../bandmate/context";
 import { useAppStore } from "../state/store";
 import { CheatSheet } from "./CheatSheet";
+import { FirstRun } from "./FirstRun";
 import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
@@ -15,6 +16,7 @@ export function App() {
   const bandmate = useBandmate();
   const mode = useAppStore((s) => s.mode);
   const status = useAppStore((s) => s.status);
+  const firstRun = useAppStore((s) => s.firstRun);
   const hidden = useAppStore((s) => s.hidden);
 
   useEffect(() => {
@@ -50,19 +52,25 @@ export function App() {
 
   return (
     <>
-      <Header />
+      {!firstRun && <Header />}
       {hidden && <p className="hidden-note" role="status">This window is hidden or covered: hand signs are paused, the music keeps playing. Keep it visible next to Logic.</p>}
-      <main>
+      <main className={firstRun ? "first-run" : undefined}>
         <section>
           <Stage />
-          <CheatSheet />
+          {!firstRun && <CheatSheet />}
           <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
         </section>
         <section className="side">
-          {mode === "train" ? <TrainPanel /> : <PlayPanel />}
-          {mode === "train" && <KazooPanel />}
-          <KazooLog />
-          <MidiLog />
+          {firstRun ? (
+            <FirstRun step={firstRun} />
+          ) : (
+            <>
+              {mode === "train" ? <TrainPanel /> : <PlayPanel />}
+              {mode === "train" && <KazooPanel />}
+              <KazooLog />
+              <MidiLog />
+            </>
+          )}
         </section>
       </main>
       <SettingsDrawer />

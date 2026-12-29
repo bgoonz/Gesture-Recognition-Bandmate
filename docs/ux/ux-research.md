@@ -2,6 +2,15 @@
 
 Dec 21, 2026. Research only: nothing here is built or decided yet.
 
+**Built since (branch `easier-training`, Dec 29, 2026):** items 2, 3 and 7. How each open choice was settled:
+
+- One sign is recorded before "Just playing". The first run can't reach Play until both are done, unless it is skipped.
+- The countdown before "Just playing" is 10 seconds with an instrument, and 4 with "No instrument".
+- Steps wait for a hand and pause without one. A single move is never paused halfway, because it can't be continued.
+- Prompts are spoken only with a voice that is on this computer, since online voices would send sign names away. Without one, there are only beeps. Settings, "Recording prompts", changes this.
+- A sign with only its first step recorded counts as Weak.
+- Not built: a check after recording a modifier (it keeps its written advice), and the warning about having more than nine signs.
+
 **Rule used to judge everything:** in Play, the drummer should have to look, think and remember as little as possible. Train and Settings may ask for more if that makes Play simpler.
 
 **What was reviewed:** the manual's screenshots, the manual's text, and the code in `app/src`, including the always-listening Kazoo work that was still uncommitted on Dec 21. The screenshots are older than that Kazoo work. No one was watched using the app, so the problems below come from inspection. The last section describes a short test with the drummer to check them.

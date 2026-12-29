@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL: url,
     launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
     permissions: ["camera"],
+    // Tests start in the whole app. first-run.spec.ts is the one that starts as a new player does.
+    storageState: { cookies: [], origins: [{ origin: url, localStorage: [{ name: "bandmate.firstRun.v1", value: "true" }] }] },
   },
   webServer: { command: "npm run dev", url, reuseExistingServer: !process.env.BANDMATE_PORT, timeout: 120_000 },
 });

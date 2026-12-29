@@ -6,6 +6,8 @@ import type { LogicPort } from "../core/midi/soundSource";
 import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
+import type { Verdict } from "../core/signs/shapeCheck";
+import type { ShowStage } from "../core/signs/showBack";
 import type { SignFix } from "../core/signs/tuning";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings";
 import { createLibrary, type Library } from "../core/vocab/vocabulary";
@@ -24,6 +26,17 @@ export interface LogEntry {
 
 /** Kazoo's ears: off, waiting for its name, or heard its name and waiting for the command. */
 export type VoiceState = "off" | "listening" | "awake" | "thinking" | "error";
+
+/** "Now show it to me", after a recording. */
+export interface SignCheck {
+  signId: string;
+  variantId: string;
+  stage: ShowStage;
+  verdict: Verdict;
+}
+
+/** The first run, one thing at a time: teach a shape, show it again, teach what playing looks like. */
+export type FirstRunStep = "welcome" | "shape" | "again" | "playing" | "ready";
 
 export interface Hud {
   sign: string;
@@ -51,6 +64,9 @@ export interface AppState {
   now: { chord: string; sub: string; next: string };
   knobLive: boolean;
   recording: RecordingStep | null;
+  signCheck: SignCheck | null;
+  /** null: the whole app shows. */
+  firstRun: FirstRunStep | null;
   midi: { supported: boolean; ready: boolean; connected: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
   log: LogEntry[];
   showIntents: boolean;
@@ -90,6 +106,8 @@ export const useAppStore = create<AppState>()(() => ({
   now: { chord: "—", sub: "silent", next: "" },
   knobLive: false,
   recording: null,
+  signCheck: null,
+  firstRun: null,
   midi: { supported: true, ready: false, connected: false, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
   log: [],
   showIntents: true,

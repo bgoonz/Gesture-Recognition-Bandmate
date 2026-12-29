@@ -155,7 +155,7 @@ test("the instrument: drums at first, and no instrument skips the step with it i
       app.updateSettings({ instrument });
       app.commitSigns([...app.signs, { id: "s", name: "One", intent: { type: "SET_CHORD", degree: 0 }, variants: [{ id: "v", samples: [Array(63).fill(0)] }] }]);
       app.startRecording("s", "v");
-      return app.recording.phases.at(-1).title as string;
+      return app.recording.inner.phases.at(-1).title as string;
     }, instrument);
   expect(await lastStep("guitar")).toBe("Now hold it with your guitar in your hands");
   expect(await lastStep("none")).toBe("Now raise and lower it");

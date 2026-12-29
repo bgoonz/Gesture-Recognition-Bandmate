@@ -157,6 +157,14 @@ export const CONTROLS: readonly Control[] = [
       return `${inHand ? `Training also asks for each sign ${inHand}.` : "Training skips the steps that need an instrument."} Signs you've already taught keep working.`;
     },
   }),
+  choice("recordingPrompts", [
+    { value: "voice", label: "Voice and beeps", says: ["voice", "spoken"] },
+    { value: "beeps", label: "Beeps only", says: ["beeps", "only beeps"] },
+    { value: "off", label: "Silent", says: ["silent", "off", "none"] },
+  ], {
+    id: "recording_prompts", label: "Recording prompts", says: ["recording prompts", "training prompts"], plural: true, section: "set up once", voice: "always", where: SETUP,
+    help: "How recording a sign guides you, so you don't have to look at the screen.",
+  }),
   soundComesFrom,
   onOff("localSpeech", {
     id: "local_speech", label: "Recognize speech on this computer", says: ["recognize speech on this computer", "speech on this computer", "local speech"], section: "set up once", voice: "train", where: SETUP,

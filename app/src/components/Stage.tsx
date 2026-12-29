@@ -4,6 +4,7 @@ import { HAND_KNOBS } from "../core/intents/intents";
 import type { LiveState } from "../state/live";
 import { speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
+import { SignCheckCard } from "./SignCheckCard";
 import { useLive } from "./useLive";
 
 // What the live store (per-frame values) does to the DOM, without React re-rendering.
@@ -15,6 +16,8 @@ const showDetail = (el: HTMLElement, s: LiveState) => void (el.textContent = s.d
 const showRecordingProgress = (el: HTMLElement, s: LiveState) => void (el.style.width = `${Math.round(s.recordingProgress * 100)}%`);
 const showRecordingCount = (el: HTMLElement, s: LiveState) => void (el.textContent = s.recordingCount);
 
+const showCountdown = (el: HTMLElement, s: LiveState) => void (el.textContent = s.recordingCountdown ? String(s.recordingCountdown) : "");
+
 /** The camera view with everything the performer needs to see at a glance. */
 export function Stage() {
   const bandmate = useBandmate();
@@ -23,6 +26,7 @@ export function Stage() {
   const mode = useAppStore((s) => s.mode);
   const phase = useAppStore((s) => s.phase);
   const recording = useAppStore((s) => s.recording);
+  const firstRun = useAppStore((s) => s.firstRun);
 
   useEffect(() => {
     bandmate.attachView(videoRef.current, canvasRef.current);
@@ -34,7 +38,7 @@ export function Stage() {
     <div className={cls}>
       <video ref={videoRef} playsInline muted />
       <canvas ref={canvasRef} className="overlay" />
-      {phase !== "running" && (
+      {phase !== "running" && !firstRun && (
         <div className="placeholder">
           <div>
             Press <b>Start camera + sound</b> and allow the camera.
@@ -44,14 +48,19 @@ export function Stage() {
           </div>
         </div>
       )}
-      <SignBadge />
       <Check />
-      <NowPanel />
-      <Beats />
+      {!firstRun && (
+        <>
+          <SignBadge />
+          <NowPanel />
+          <Beats />
+          <KazooBadge />
+          <MicQuestion />
+          <SignCheckCard />
+        </>
+      )}
       <Alert />
       <Caption />
-      <KazooBadge />
-      <MicQuestion />
       {recording && <RecordingGuide />}
     </div>
   );
@@ -188,15 +197,20 @@ function Caption() {
   );
 }
 
+const WAITING = { hand: "Show me your hand", still: "Hold it still", paused: "I can't see your hand" } as const;
+
 function RecordingGuide() {
   const bandmate = useBandmate();
   const r = useAppStore((s) => s.recording)!;
   const progress = useLive<HTMLDivElement>(showRecordingProgress);
   const count = useLive<HTMLSpanElement>(showRecordingCount);
+  const countdown = useLive<HTMLDivElement>(showCountdown);
   return (
-    <div className={`guide show${r.capturing ? " capture" : ""}`}>
+    <div className={`guide show${r.capturing ? " capture" : ""}${r.waiting ? " waiting" : ""}`}>
+      <div className="countdown" ref={countdown} aria-hidden />
       <div className="step">{r.step}</div>
       <div className="title">{r.title}</div>
+      {r.waiting && <div className="wait" role="status">{WAITING[r.waiting]}</div>}
       <div className="sub">{r.sub}</div>
       <div className="bar"><div ref={progress} /></div>
       <div className="row">

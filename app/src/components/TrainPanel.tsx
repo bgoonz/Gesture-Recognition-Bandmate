@@ -8,6 +8,7 @@ import { ActionMenus } from "./ActionMenus";
 import { SignNameCell, SignNameField } from "./SignName";
 import { Modifiers } from "./Modifiers";
 import { SignSets } from "./SignSets";
+import { VerdictWord } from "./SignCheckCard";
 
 export function TrainPanel() {
   const bandmate = useBandmate();
@@ -128,7 +129,7 @@ function SignEditor({ sign }: { sign: Sign }) {
         {sign.variants.map((v, i) => (
           <div className="variant" key={v.id}>
             <span className="vname">{shapeName(i)}</span>
-            <span className="kbd">{isMovement(v) ? `moves · done ${v.takes!.length} time${v.takes!.length === 1 ? "" : "s"}` : v.samples.length ? `${isRest ? "" : "holds still · "}${v.samples.length} samples` : "not recorded yet"}{isRest && v.takes?.length ? ` · ${Math.round(playingSeconds(v))} s of playing` : ""}{!isRest && usesBothHands(v) ? " · both hands" : ""}</span>
+            <span className="kbd">{isMovement(v) ? `moves · done ${v.takes!.length} time${v.takes!.length === 1 ? "" : "s"}` : v.samples.length ? isRest ? "recorded" : "holds still" : "not recorded yet"}{isRest && v.takes?.length ? ` · ${Math.round(playingSeconds(v))} s of playing` : ""}{!isRest && usesBothHands(v) ? " · both hands" : ""}</span>
             {!isRest && !bothHands && usesBothHands(v) && <span className="hint">Turn on “Use both hands for signs” in Settings to use this.</span>}
             <span className="spacer" />
             <button className="rec small" disabled={recording} onClick={() => bandmate.startRecording(sign.id, v.id)}>
@@ -140,7 +141,7 @@ function SignEditor({ sign }: { sign: Sign }) {
             {sign.variants.length > 1 && (
               <button className="small" title="Remove this way of making the sign" onClick={() => (!(v.samples.length || v.takes?.length) || confirm(`Remove ${shapeName(i)} of "${sign.name}"?`)) && bandmate.removeVariant(sign.id, v.id)}>✕</button>
             )}
-            {isMovement(v) && !!v.takes!.length && <MovementCheck sign={sign} variant={v} />}
+            {!isRest && !!(v.samples.length || v.takes?.length) && <VariantCheck sign={sign} variant={v} />}
           </div>
         ))}
       </div>
@@ -158,15 +159,16 @@ function SignEditor({ sign }: { sign: Sign }) {
 
 const playingSeconds = (v: Variant) => (v.takes ?? []).reduce((s, t) => s + (t.frames.length > 1 ? t.frames[t.frames.length - 1].t - t.frames[0].t : 0), 0) / 1000;
 
-/** The plain answer for a sign that moves: recognized, safe from drumming, or what to change. */
-function MovementCheck({ sign, variant }: { sign: Sign; variant: Variant }) {
+/** The plain answer for one way of making a sign: Strong, Weak or Clashes, and what to change. */
+function VariantCheck({ sign, variant }: { sign: Sign; variant: Variant }) {
   const bandmate = useBandmate();
   const vocab = useActiveVocabulary(); // re-check when anything in the vocabulary changes
-  const check = useMemo(() => (vocab.signs.length ? bandmate.checkMovement(sign.id, variant.id) : null), [bandmate, sign.id, variant.id, vocab]);
-  if (!check) return null;
+  const verdict = useMemo(() => (vocab.signs.length ? bandmate.training.verdict(sign, variant.id) : null), [bandmate, sign, variant.id, vocab]);
+  if (!verdict) return null;
   return (
-    <ul className={`check ${check.ok ? "ok" : "warn"}`}>
-      {check.advice.map((a) => <li key={a}>{a}</li>)}
+    <ul className={`check ${verdict.word === "Strong" ? "ok" : "warn"}`}>
+      <li><VerdictWord verdict={verdict} /></li>
+      {verdict.advice.map((a) => <li key={a}>{a}</li>)}
     </ul>
   );
 }

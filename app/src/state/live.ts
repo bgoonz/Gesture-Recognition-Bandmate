@@ -17,6 +17,8 @@ export interface LiveState {
   /** Progress of the current recording phase, 0..1, and its status line. */
   recordingProgress: number;
   recordingCount: string;
+  /** Seconds until the recording starts, 0 for none. */
+  recordingCountdown: number;
 }
 
 export const useLiveStore = create<LiveState>()(() => ({
@@ -27,4 +29,5 @@ export const useLiveStore = create<LiveState>()(() => ({
   beat: -1,
   recordingProgress: 0,
   recordingCount: "",
+  recordingCountdown: 0,
 }));

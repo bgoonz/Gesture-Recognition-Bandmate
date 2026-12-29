@@ -25,6 +25,7 @@ async function launch(fakeCam = true) {
   // A stand-in for the browser's speech recognition, so the Kazoo pictures need no voice:
   // window.__say(text, final) "hears" text.
   await page.addInitScript(() => {
+    localStorage.setItem("bandmate.firstRun.v1", "true"); // the pictures are of the whole app, past the first run
     const recs = [];
     class FakeSpeech {
       constructor() { recs.push(this); this.results = []; }

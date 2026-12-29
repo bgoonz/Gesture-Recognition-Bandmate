@@ -4,7 +4,7 @@
 // end with leaving the sign, which must not set them off.
 import type { Hand } from "../features";
 import { INSTRUMENT_WORDS, type Instrument } from "../instruments";
-import type { Recorder, RecordingView } from "../recording";
+import { secondsLeft, unquoted, type Recorder, type StepNeeds } from "../recording";
 import type { Modifier, Sign, Variant } from "../types";
 import { bestSegment, limitForTakes } from "./classifier";
 import { shapeOf, type MotionTake } from "./frames";
@@ -77,6 +77,9 @@ export class MovementRecordingSession implements Recorder {
   get capturing() {
     return this.stage === "capture";
   }
+  get needs(): StepNeeds {
+    return { start: this.steps[this.i]?.kind === "groove" ? "now" : "hand", pauseAfter: null };
+  }
 
   /** Skip: an instrument or groove take skips the rest of its group; a plain take skips just itself. */
   next(now: number) {
@@ -95,13 +98,14 @@ export class MovementRecordingSession implements Recorder {
     this.until = now + this.steps[this.i].ready;
   }
 
-  tick(now: number, hands: Hand[]): RecordingView {
+  tick(now: number, hands: Hand[]) {
     const st = this.steps[this.i];
     const plainCount = this.steps.filter((s) => s.kind === "plain").length;
     const view = {
       step: `${this.sign.name} · take ${this.i + 1} of ${this.steps.length}`,
       title: st.title,
       sub: st.sub,
+      say: this.spoken(st),
       canSkip: true,
     };
     if (this.stage === "ready") {
@@ -111,8 +115,8 @@ export class MovementRecordingSession implements Recorder {
         this.until = now + st.ms;
         this.captures.reset();
       }
-      const n = Math.max(1, Math.ceil((this.until - now) / 1000));
-      return { ...view, title: st.kind === "groove" ? `Keep playing… ${n}` : view.title, capturing: false, progress: 0, count: `${this.note ? `${this.note} · ` : ""}Get ready… ${n}` };
+      const countdown = this.capturing ? 0 : secondsLeft(this.until, now);
+      return { ...view, title: st.kind === "groove" ? "Keep playing…" : view.title, capturing: false, progress: 0, countdown, count: `${this.note ? `${this.note} · ` : ""}Get ready…` };
     }
     this.captures.add(hands, now);
     if (now >= this.until) {
@@ -121,7 +125,13 @@ export class MovementRecordingSession implements Recorder {
       this.begin(now);
     }
     const progress = Math.min(1, (now - this.start) / st.ms);
-    return { ...view, title: st.kind === "groove" ? `Now! "${this.sign.name}"` : view.title, capturing: true, progress, count: `● ${this.takes.length} take${this.takes.length === 1 ? "" : "s"} kept${hands.length ? "" : " · no hand in view!"}` };
+    return { ...view, title: st.kind === "groove" ? `Now! "${this.sign.name}"` : view.title, capturing: true, progress, countdown: 0, count: `● ${this.takes.length} take${this.takes.length === 1 ? "" : "s"} kept${hands.length ? "" : " · no hand in view!"}` };
+  }
+
+  /** The first take of a kind is explained; for the rest, the beeps are enough. */
+  private spoken({ kind, title }: Step) {
+    if (kind === "groove") return this.capturing ? "Now!" : `Keep playing, and do ${this.sign.name} when I say now`;
+    return this.steps[this.i - 1]?.kind === kind ? "Again" : unquoted(title);
   }
 
   private keep(kind: Kind, plainCount: number) {
@@ -183,6 +193,9 @@ export class ModifierRecordingSession implements Recorder {
   }
   get capturing() {
     return this.moves.capturing;
+  }
+  get needs() {
+    return this.moves.needs;
   }
   next(now: number) {
     this.moves.next(now);
