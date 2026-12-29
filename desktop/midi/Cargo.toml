@@ -13,4 +13,9 @@ fake = []
 [dependencies]
 midir = "0.11"
 serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 thread-priority = "3"

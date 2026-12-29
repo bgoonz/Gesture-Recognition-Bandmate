@@ -4,6 +4,7 @@
 
 mod notes;
 mod player;
+mod priority;
 mod queue;
 mod system;
 mod time;

@@ -38,7 +38,7 @@ jobs:
 
   window:
     name: Window test (Linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the newest one with webkit2gtk-driver
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7

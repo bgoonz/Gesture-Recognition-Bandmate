@@ -135,8 +135,7 @@ impl Drop for Player {
 }
 
 fn run(shared: &Shared) {
-    // Best effort: without it the thread still runs, only behind other work on a busy computer.
-    let _ = thread_priority::set_current_thread_priority(thread_priority::ThreadPriority::Max);
+    crate::priority::raise();
     let mut state = shared.lock();
     while !state.closing {
         while let Some(bytes) = state.queue.take_due(now_ms()) {

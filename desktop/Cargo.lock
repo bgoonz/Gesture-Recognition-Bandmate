@@ -273,6 +273,7 @@ dependencies = [
 name = "bandmate-midi"
 version = "0.2.0"
 dependencies = [
+ "libc",
  "midir",
  "serde",
  "thread-priority",
