@@ -1,15 +1,15 @@
 // Moving hands at run time: follows each hand, matches its moves against the signs that move
 // and the modifiers, and says which hands are still finishing one (so their end shape isn't
 // read as a held sign). Kept apart from Bandmate so the frame loop only asks one question.
-import type { SignClassifier } from "../core/signs/classifier";
-import type { Hand } from "../core/signs/features";
-import { checkMovement, type MovementCheck } from "../core/signs/motion/checks";
-import { MotionClassifier } from "../core/signs/motion/classifier";
-import { checkModifier, type ModifierCheck } from "../core/signs/motion/modifierChecks";
-import { ModifierClassifier } from "../core/signs/motion/modifierClassifier";
-import { MotionSpotter, type MotionFired } from "../core/signs/motion/spotter";
-import { HandTracks } from "../core/signs/motion/tracks";
-import type { Sign } from "../core/signs/types";
+import type { SignClassifier } from "./classifier";
+import type { Hand } from "./features";
+import { checkMovement, type MovementCheck } from "./motion/checks";
+import { MotionClassifier } from "./motion/classifier";
+import { checkModifier, type ModifierCheck } from "./motion/modifierChecks";
+import { ModifierClassifier } from "./motion/modifierClassifier";
+import { MotionSpotter, type MotionFired } from "./motion/spotter";
+import { HandTracks } from "./motion/tracks";
+import type { Sign } from "./types";
 
 export class MotionSigns {
   readonly classifier: MotionClassifier;

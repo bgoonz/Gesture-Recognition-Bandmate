@@ -1,6 +1,7 @@
 // Guided recording: prompts walk through phases (steady, tilt, raise/lower, with the instrument in hand).
 // Each phase has a "get ready" countdown, then captures. Samples are kept only at the end.
 import { isContinuous } from "../intents/intents";
+import type { HandsFile } from "../replay/handsFile";
 import type { Hand } from "./features";
 import { INSTRUMENT_WORDS, type Instrument } from "./instruments";
 import type { MotionTake } from "./motion/frames";
@@ -30,8 +31,8 @@ export interface RecordingView extends RecordingStep {
   count: string;
 }
 
-/** What a recording made: the variant or the modifier with the new takes added. */
-export type Recorded = { variant: Variant; message: string } | { modifier: Modifier; message: string };
+/** What a recording made: the variant or the modifier with the new takes added, or hands to test the signs on. */
+export type Recorded = { hands: HandsFile; message: string } | { variant: Variant; message: string } | { modifier: Modifier; message: string };
 
 /** A guided recording of one way to show a sign, or of a modifier. */
 export interface Recorder {

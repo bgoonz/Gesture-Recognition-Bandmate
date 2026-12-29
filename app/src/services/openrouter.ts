@@ -1,6 +1,6 @@
 // OpenRouter chat completions with tool calling. The key is the user's own, typed into
 // Settings and kept only in this browser.
-import type { Complete } from "../core/ai/assistant";
+import type { ChatMessage, Complete } from "../core/ai/assistant";
 
 const URL = "https://openrouter.ai/api/v1/chat/completions";
 export const AI_KEY_STORAGE = "bandmate.openrouterKey"; // same key as the earlier test page
@@ -11,7 +11,35 @@ export const setAiKey = (key: string) => (key ? localStorage.setItem(AI_KEY_STOR
 /** Thinking first would take longer than a player can wait. Models that can't switch it off get the least of it. */
 const EFFORT: Record<string, "none" | "low"> = { "anthropic/claude-haiku-5.5": "none" };
 
-export const openRouterComplete: Complete = async ({ model, messages, tools, signal }) => {
+/** What one call used, as OpenRouter reports it with every answer. Without a cost, the call failed or was cut off. */
+export interface AiUse {
+  model: string;
+  ms: number;
+  /** US dollars. */
+  cost?: number;
+  promptTokens?: number;
+  answerTokens?: number;
+}
+
+/** OpenRouter, telling `onUse` what each call cost. */
+export const openRouter = (onUse: (use: AiUse) => void): Complete => async (request) => {
+  const t0 = performance.now();
+  let use: Partial<AiUse> = {};
+  try {
+    const { message, usage } = await post(request);
+    use = { cost: usage?.cost, promptTokens: usage?.prompt_tokens, answerTokens: usage?.completion_tokens };
+    return message;
+  } finally {
+    onUse({ model: request.model, ms: performance.now() - t0, ...use });
+  }
+};
+
+interface Answer {
+  message: ChatMessage;
+  usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number };
+}
+
+async function post({ model, messages, tools, signal }: Parameters<Complete>[0]): Promise<Answer> {
   const res = await fetch(URL, {
     method: "POST",
     signal,
@@ -25,7 +53,7 @@ export const openRouterComplete: Complete = async ({ model, messages, tools, sig
     );
   }
   const data = await res.json();
-  const msg = data.choices?.[0]?.message;
-  if (!msg) throw new Error("empty reply");
-  return msg;
-};
+  const message = data.choices?.[0]?.message;
+  if (!message) throw new Error("empty reply");
+  return { message, usage: data.usage };
+}

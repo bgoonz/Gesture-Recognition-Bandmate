@@ -257,3 +257,25 @@ button.timing.instant { border-color: var(--warn); color: var(--warn); }
 .chord-pair:not(.diatonic) label:nth-child(3) select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .chord-pair.chosen select { color: var(--text); border-color: var(--accent); }
 .menu-grid label.chosen select { color: var(--text); border-color: var(--accent); }
+
+/* The health light on the video, and the numbers behind it (key H) */
+.health { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+.health i { width: 14px; height: 14px; border-radius: 50%; background: var(--good); }
+.health span { padding: 3px 10px; border-radius: 8px; background: rgba(10,12,16,.85); }
+.health.amber { color: var(--warn); }
+.health.amber i { background: var(--warn); }
+.health.red { color: var(--bad); }
+.health.red i { background: var(--bad); width: 22px; height: 22px; }
+.numbers { position: fixed; left: 12px; bottom: 12px; z-index: 11; width: min(430px, calc(100% - 24px)); padding: 10px 12px; background: rgba(10,12,16,.94); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.numbers h2 { font-size: 13px; margin: 0 0 6px; }
+.numbers dl { margin: 0 0 8px; }
+.numbers dl div { display: grid; grid-template-columns: 130px 1fr; gap: 8px; }
+.numbers dt { color: var(--muted); }
+.numbers dd { margin: 0; font-variant-numeric: tabular-nums; }
+.numbers .row { margin: 0; }
+
+/* Rehearsal log and sign test, in Settings */
+.rehearsal { border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.test-result ul { margin: 4px 0 10px; padding-left: 18px; font-size: 13px; }
+.test-result .good { color: var(--good); }
+.test-result .poor { color: var(--warn); }

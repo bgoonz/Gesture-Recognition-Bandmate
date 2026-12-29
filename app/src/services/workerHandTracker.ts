@@ -11,12 +11,17 @@ const ANSWER_MS = 30_000;
 export class WorkerHandTracker implements VisionService {
   private worker: Worker | null = null;
   private loaded = false;
+  private delegate = "";
   /** Used instead of the worker once the worker has failed to load. */
   private onPage: HandTracker | null = null;
   private abort: ((e: Error) => void) | null = null;
 
   get ready() {
     return this.onPage?.ready ?? this.loaded;
+  }
+
+  get runsOn() {
+    return this.onPage?.runsOn ?? (this.loaded ? `${this.delegate}, own thread` : "");
   }
 
   async load() {
@@ -56,7 +61,11 @@ export class WorkerHandTracker implements VisionService {
     return new Promise<HandReading[]>((resolve, reject) => {
       timer = setTimeout(() => reject(new Error("hand tracking stopped answering")), ANSWER_MS);
       this.abort = reject;
-      worker.onmessage = (e: MessageEvent<VisionAnswer>) => (e.data.ok ? resolve(e.data.hands) : reject(new Error(e.data.error)));
+      worker.onmessage = ({ data }: MessageEvent<VisionAnswer>) => {
+        if (!data.ok) return reject(new Error(data.error));
+        this.delegate = data.delegate ?? "";
+        resolve(data.hands);
+      };
       worker.onerror = (e) => reject(new Error(e.message || "the worker didn't start"));
       worker.postMessage(request, transfer);
     }).finally(() => clearTimeout(timer));

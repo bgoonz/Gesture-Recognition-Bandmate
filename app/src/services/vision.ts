@@ -5,6 +5,8 @@ import type { HandReading } from "../core/signs/features";
 
 export interface VisionService {
   readonly ready: boolean;
+  /** Where it runs, such as "GPU, own thread"; empty until loaded. */
+  readonly runsOn: string;
   /** Load the model. Throws if it can't be loaded; safe to call again. */
   load(): Promise<void>;
   /** The hands in the camera's current picture (empty when there are none). Rejects if tracking breaks. */

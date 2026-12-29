@@ -32,6 +32,12 @@ export class MidiClock implements Clock {
     return 60000 / (this.tickMs * 24);
   }
 
+  /** How unevenly the ticks arrive: the spread (standard deviation, ms) of the gaps between them. */
+  get jitterMs() {
+    const mean = this.tickMs;
+    return Math.sqrt(this.intervals.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, this.intervals.length));
+  }
+
   /** True while the DAW's clock or transport messages are arriving (Logic sends clock only while it plays). */
   get alive() {
     return this.lastSeen !== null && this.now() - this.lastSeen < 500;

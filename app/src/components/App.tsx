@@ -6,6 +6,7 @@ import { Header } from "./Header";
 import { KazooPanel } from "./KazooPanel";
 import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
+import { PerformanceNumbers } from "./PerformanceNumbers";
 import { PlayPanel } from "./PlayPanel";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { Stage } from "./Stage";
@@ -66,6 +67,7 @@ export function App() {
         </section>
       </main>
       <SettingsDrawer />
+      <PerformanceNumbers />
     </>
   );
 }

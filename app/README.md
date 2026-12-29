@@ -10,6 +10,8 @@ npm test         # unit tests for src/core
 npm run lint
 npm run build
 npm run e2e       # Playwright smoke test (once: npx playwright install chromium)
+npm run replay-hands -- test.json   # how well signs were caught in a recording of hands (--demo: a drawn hand)
+npm run soak      # 30 minutes of playing by itself: memory, late notes, stuck notes
 ```
 
 Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetch-assets.mjs`, which puts the MediaPipe wasm, the hand model and the grand piano samples in `public/` so the app works offline (without the samples the keys use an electric piano sound).
@@ -18,11 +20,16 @@ Chrome or Edge (Web MIDI, speech). `npm run dev`/`build` first run `scripts/fetc
 
 | Folder | What | Rules |
 |---|---|---|
-| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
+| `src/core/` | Pure logic: theory, MIDI contract + engine, clocks (app clock, Logic MIDI clock, tap tempo), the scheduler, sign features/classifier/gate/recording, the replay of recorded hands, the health light's rules, the rehearsal log, rhythms, vocabularies, AI tools/router/assistant, settings, log ring buffer | No DOM. Unit-tested (`*.test.ts`). |
 | `src/services/` | Browser APIs: camera, hand tracking (behind the `VisionService` interface), Tone.js synth, Web MIDI, the worker tick, speech, OpenRouter, storage | Thin wrappers, no app logic. |
 | `src/bandmate/` | `Bandmate` runtime: wires core + services, owns the frame loop and real-time state, publishes to the store. `aiTools.ts` runs Kazoo's tool calls. | The only writer of the store. |
 | `src/state/` | Zustand stores: `store.ts` is what the UI shows; `live.ts` holds per-frame values (dwell progress, knob meters, beat lights) that components read with `useLive` (refs, no re-render). | Never put per-frame data in React state. |
+| `recordings/` | Hands recorded with "Test my signs", replayed by `npm test`. | Hand positions only, never pictures. |
 | `src/components/` | React UI. Components read the store and call `Bandmate` methods. | No business logic. |
+
+## When something goes wrong
+
+The light in the corner of the video is green, amber or red. H opens the numbers behind it, with "Save diagnostics". Settings has the log of each rehearsal, and "Test my signs". All of it stays in the browser until it is saved to a file.
 
 ## Timing
 

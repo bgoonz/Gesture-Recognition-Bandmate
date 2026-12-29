@@ -7,6 +7,8 @@ import { getAiKey } from "../services/openrouter";
 import { localSpeechSupported, speechSupported } from "../services/speech";
 import { useAppStore } from "../state/store";
 import { ControlField, Opt } from "./ControlField";
+import { Rehearsals } from "./Rehearsals";
+import { SignTest } from "./SignTest";
 import { SoundSourceSetting } from "./SoundSourceSetting";
 
 export function SettingsDrawer() {
@@ -27,6 +29,8 @@ export function SettingsDrawer() {
       <h3>Fix a problem</h3>
       <FixAProblem />
       <ExactNumbers />
+      <Rehearsals />
+      <SignTest />
       <p className="hint">
         Bandmate is open source under the GNU AGPL, version 3 or later: <a href="https://github.com/bgoonz/Gesture-Recognition-Bandmate" target="_blank" rel="noreferrer">source code</a>. Kazoo's patterns run on <a href="https://strudel.cc" target="_blank" rel="noreferrer">Strudel</a>.
       </p>

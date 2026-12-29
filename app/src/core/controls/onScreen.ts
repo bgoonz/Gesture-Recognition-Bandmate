@@ -52,6 +52,7 @@ export const METHODS: Record<string, Counterpart> = {
   removeVariant: does("delete"),
   clearVariant: does("delete"),
   deleteSign: does("delete"),
+  startHandsTest: not("testing signs is done by hand, in front of the camera"),
   selectSign: not("only shows a sign's details"),
   ask: not("this is asking Kazoo"),
   releaseToTalk: not("this is asking Kazoo"),
