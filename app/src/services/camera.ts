@@ -1,7 +1,15 @@
 // Webcam access with messages a performer can act on.
+import { installed, platform } from "./platform";
+
+const BLOCKED: [string, string] = !installed
+  ? ["The camera is blocked for this page.", "Click the camera icon in the address bar and choose Allow. It will connect by itself."]
+  : [
+      "Bandmate isn't allowed to use the camera.",
+      platform === "mac app" ? "In System Settings, under Privacy & Security, Camera, turn on Bandmate. Then open Bandmate again." : "In Windows Settings, under Privacy & security, Camera, let desktop apps use it. It will connect by itself.",
+    ];
 
 export const CAMERA_ERRORS: Record<string, [string, string]> = {
-  NotAllowedError: ["The camera is blocked for this page.", "Click the camera icon in the address bar and choose Allow. It will connect by itself."],
+  NotAllowedError: BLOCKED,
   NotFoundError: ["No camera found.", "Plug one in. It will connect by itself."],
   NotReadableError: ["The camera is busy in another app.", "Close the other app (Zoom, Teams, OBS…). It will connect by itself."],
   OverconstrainedError: ["The camera doesn't support the requested size.", "Retrying…"],

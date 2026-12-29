@@ -536,6 +536,8 @@ The plan was:
 
 ## 10. Tauri implications
 
+**Built since:** [the installed app](desktop-app.md) says what was found for the points marked unverified here.
+
 | Capability | Windows (WebView2, Chromium) | macOS (WKWebView, WebKit) |
 |---|---|---|
 | Camera `getUserMedia` | Works; handle permission in the host | Works with `NSCameraUsageDescription`; reports of repeated or double prompts (app + webview) in wry/Tauri issues **(check current status)** |

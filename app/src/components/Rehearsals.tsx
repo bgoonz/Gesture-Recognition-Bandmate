@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { dollars, summarize, type RehearsalSummary } from "../core/log/rehearsal";
+import { askFirst } from "../services/askFirst";
 import { listRehearsals, readRehearsal, type RehearsalInfo } from "../services/rehearsals";
 
 const FEW = 5;
@@ -45,7 +46,7 @@ function Rehearsal({ info, onDeleted }: { info: RehearsalInfo; onDeleted: () => 
         <b>{when}{now ? " (now)" : ""}</b>
         <span>
           <button className="small" onClick={() => void bandmate.diagnostics.saveRehearsal(info.id)}>Save to file</button>
-          {!now && <button className="small icon" aria-label={`Delete the rehearsal of ${when}`} onClick={() => confirm(`Delete the log of ${when}?`) && void bandmate.diagnostics.deleteRehearsal(info.id).then(onDeleted)}>🗑</button>}
+          {!now && <button className="small icon" aria-label={`Delete the rehearsal of ${when}`} onClick={async () => (await askFirst(`Delete the log of ${when}?`)) && void bandmate.diagnostics.deleteRehearsal(info.id).then(onDeleted)}>🗑</button>}
         </span>
       </div>
       {summary && (

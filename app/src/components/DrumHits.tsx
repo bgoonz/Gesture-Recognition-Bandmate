@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useBandmate } from "../bandmate/context";
 import { EXAMPLES_WANTED, type HitTrigger } from "../core/drummer/triggers";
 import { describeIntent } from "../core/intents/intents";
+import { askFirst } from "../services/askFirst";
 import { useAppStore } from "../state/store";
 import { ActionPicker } from "./ActionPicker";
 import { ControlField } from "./ControlField";
@@ -69,7 +70,7 @@ function HitRow({ trigger: t }: { trigger: HitTrigger }) {
           <option value={1}>one hit</option>
           <option value={2}>two quick hits</option>
         </select>
-        <button className="small danger" onClick={() => (!taught || confirm(`Remove “${t.name}”?`)) && drummer.remove(t.id)}>Remove</button>
+        <button className="small danger" onClick={async () => (!taught || (await askFirst(`Remove “${t.name}”?`))) && drummer.remove(t.id)}>Remove</button>
       </div>
       <div className="row">
         {teaching ? (

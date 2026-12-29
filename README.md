@@ -16,6 +16,10 @@ npm run dev      # then open http://127.0.0.1:5174/ in Chrome or Edge
 
 Other scripts (all run in `app/`): `npm run typecheck`, `npm run lint`, `npm test` (unit tests), `npm run build`, `npm run e2e` (Playwright smoke test; the first time, run `npx playwright install chromium`). Layer rules and folder layout: [app/README.md](app/README.md).
 
+## The installed app: `desktop/`
+
+The same app for Mac and Windows, with native MIDI. See [desktop/README.md](desktop/README.md).
+
 ## Docs
 
 - [docs/user-manual/](docs/user-manual/README.md): for the drummer (setup, training, playing, Logic, troubleshooting).

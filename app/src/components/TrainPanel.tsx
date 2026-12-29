@@ -1,6 +1,7 @@
 import { useBandmate } from "../bandmate/context";
 import { describeIntent } from "../core/intents/intents";
 import { isBuiltIn, REST_ID, sampleCount, STOP_ID, type Sign } from "../core/signs/types";
+import { installed } from "../services/platform";
 import { useActiveVocabulary, useAppStore } from "../state/store";
 import { SignEditor } from "./SignEditor";
 import { FileReminder, SignFiles } from "./SignFiles";
@@ -51,7 +52,7 @@ export function TrainPanel() {
       </table>
       {selected && <SignEditor key={selected.id} sign={selected} />}
       <SignFiles />
-      <p className="status">Signs save in this browser automatically. While training, the label on the video shows what it recognizes, so you can test a sign before playing.</p>
+      <p className="status">Signs save in this {installed ? "app" : "browser"} automatically. While training, the label on the video shows what it recognizes, so you can test a sign before playing.</p>
       <UndoBar />
     </div>
   );

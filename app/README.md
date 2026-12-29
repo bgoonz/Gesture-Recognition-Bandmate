@@ -46,9 +46,11 @@ If Logic's clock goes silent mid-song, `ClockRouter` carries on with the app's c
 
 Listening to the drummer (`src/core/drummer`, off by default) runs in an audio worklet (`services/drumListener.worklet.ts`), which gets the microphone and the app's own sound and passes on only hits. See `docs/plans/drum-triggers-plan.md`.
 
+The installed app ([`../desktop`](../desktop/README.md)) is this same code in a window. `src/services/native/` is its MIDI, and `src/services/platform.ts` says which of the two is running.
+
 ## Offline and updates
 
-`npm run build` also writes `dist/sw.js` (`build/offline.ts`), a service worker with a list of every file in the build, except the speech models of Kazoo's own hearing, which are kept once that is turned on. It keeps them on the computer (`src/core/offline/shelf.ts`). A new version is downloaded beside the one in use and waits until the player presses “New version: update”, offered only before Start. On `localhost` and `127.0.0.1` the page itself comes from the server while it runs, so an old build never hides the one you are working on. There is no service worker in `npm run dev`.
+`npm run build` also writes `dist/sw.js` (`build/offline.ts`), a service worker with a list of every file in the build, except the speech models of Kazoo's own hearing, which are kept once that is turned on. It keeps them on the computer (`src/core/offline/shelf.ts`). A new version is downloaded beside the one in use and waits until the player presses “New version: update”, offered only before Start. On `localhost` and `127.0.0.1` the page itself comes from the server while it runs, so an old build never hides the one you are working on. There is no service worker in `npm run dev`, nor in the installed app, which has all its files inside.
 
 ## Accounts
 

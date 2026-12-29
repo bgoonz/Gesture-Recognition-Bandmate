@@ -1,9 +1,10 @@
 // Keeps the app on this computer: starts the service worker, says whether it can open with no
 // internet and whether a newer version is waiting, and offers the browser's "install".
 import { Shelf, SHELF } from "../core/offline/shelf";
+import { installed } from "./platform";
 
 export interface OfflineState {
-  /** off: a development copy, or a browser that can't. */
+  /** off: a development copy, a browser that can't, or the installed app, which has all its files inside. */
   state: "off" | "saving" | "ready" | "failed";
   /** A newer version is on this computer, not in use yet. */
   update: boolean;
@@ -21,7 +22,7 @@ const OPEN_WINDOW = "bandmate-window";
 export class OfflineApp {
   private now: OfflineState = { state: "off", update: false, canInstall: false };
   private installer: InstallEvent | null = null;
-  private readonly supported = import.meta.env.PROD && "serviceWorker" in navigator && "caches" in window && location.protocol.startsWith("http");
+  private readonly supported = import.meta.env.PROD && !installed && "serviceWorker" in navigator && "caches" in window && location.protocol.startsWith("http");
 
   constructor(private readonly onChange: (s: OfflineState) => void) {}
 

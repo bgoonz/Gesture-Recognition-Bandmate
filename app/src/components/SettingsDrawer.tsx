@@ -6,6 +6,7 @@ import type { Hearing } from "../core/settings";
 import { valueText } from "../core/controls/wording";
 import { shownFix } from "../core/signs/tuning";
 import { getAiKey } from "../services/openrouter";
+import { installed, platform, SPEECH_SERVICE } from "../services/platform";
 import { useAppStore } from "../state/store";
 import { AccountSettings } from "./AccountSettings";
 import { ControlField, Opt } from "./ControlField";
@@ -54,7 +55,7 @@ export function SettingsDrawer() {
 const Section = ({ name }: { name: Control["section"] }) => CONTROLS.filter((c) => c.section === name).map((c) => <ControlField key={c.id} id={c.id} />);
 
 const HEARS_WITH: Record<Hearing, string> = {
-  browser: "While Kazoo listens, the browser sends the microphone's sound to Google (Chrome) or Microsoft (Edge).",
+  browser: `While Kazoo listens, ${installed ? "Bandmate" : "the browser"} sends the microphone's sound to ${SPEECH_SERVICE[platform]}.`,
   "browser here": "No audio leaves this computer, and it works offline. The language is downloaded once (about 60 MB). Only newer browsers can do this.",
   own: "No audio leaves this computer, and it works offline, in any browser. It is downloaded once (about 65 MB). New: it may miss its name more often than the browser does.",
 };
@@ -75,7 +76,7 @@ function KazooSetup() {
       <p className="hint">
         {throughAccount
           ? "Not needed while you are signed in: Kazoo understands your own wording through your account. That text goes to OpenRouter by way of Bandmate's server, which doesn't keep it."
-          : `${hasKey ? "A key is saved, only in this browser." : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.`}
+          : `${hasKey ? `A key is saved, only in this ${installed ? "app" : "browser"}.` : "Optional: “louder” or “bring in the congas” work without it."} With a key, Kazoo also understands your own wording: that text is sent to OpenRouter, at most 300 times per session. Set a spending limit there too.`}
       </p>
       <ControlField id="hearing" />
       {toCome && <p className="hint" role="status">Getting “{valueText(control("hearing"), toCome)}” ready. Kazoo keeps hearing the old way until then.</p>}

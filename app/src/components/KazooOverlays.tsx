@@ -1,5 +1,6 @@
 import { useBandmate } from "../bandmate/context";
 import { hearingSupported } from "../services/listen";
+import { installed, platform, SPEECH_SERVICE } from "../services/platform";
 import { useAppStore } from "../state/store";
 
 /** Asked once, the first time the camera runs: the microphone is a separate choice. */
@@ -13,8 +14,8 @@ export function MicQuestion() {
       <b>Want to talk to Kazoo?</b>
       <span>
         {ways.includes("browser")
-          ? "While it listens, your browser sends what the microphone hears to Google (Chrome) or Microsoft (Edge) to turn it into text."
-          : "This browser can't recognize speech, so Kazoo downloads its own hearing once (about 65 MB). What the microphone hears stays on this computer."}
+          ? `While it listens, ${installed ? "Bandmate" : "your browser"} sends what the microphone hears to ${SPEECH_SERVICE[platform]} to turn it into text.`
+          : `${installed ? "The installed app" : "This browser"} can't recognize speech, so Kazoo downloads its own hearing once (about 65 MB). What the microphone hears stays on this computer.`}
       </span>
       <span>
         <button className="primary" onClick={() => void bandmate.answerMic(true)}>Yes, listen</button>{" "}
