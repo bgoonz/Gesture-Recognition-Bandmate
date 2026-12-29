@@ -35,8 +35,8 @@ Things to get right:
 - **HTTPS is required.** `getUserMedia` (camera) and Web MIDI only work in a secure context. All the hosts above give it by default. On the local network, `localhost` counts as secure; another machine’s IP does not.
 - **Browser support.** Web MIDI works in **Chrome and Edge**. Firefox gates it behind a site-permission add-on prompt. **Safari (and every browser on iPhone/iPad) has no Web MIDI.** So the Logic path needs Chrome or Edge on the Mac (not Safari); the Tone.js fallback engine covers everything else.
 - **Bundle the model files** (`hand_landmarker.task`, WASM) with the app instead of loading them from Google’s CDN, so the app works offline and isn’t hit by upstream changes.
-- **Make it a PWA** (a service worker that caches the app and models). The drummer installs it once from Chrome; at a gig with no Wi-Fi it still opens.
-- **Version pinning for gigs.** Keep production on a tagged release; test new features on preview URLs. A bad deploy right before a show is the main real-world risk here.
+- **Make it a PWA** (a service worker that caches the app and models). The drummer installs it once from Chrome; at a gig with no Wi-Fi it still opens. *Built on `gig-ready`.*
+- **Version pinning for gigs.** Keep production on a tagged release; test new features on preview URLs. A bad deploy right before a show is the main real-world risk here. *On `gig-ready` each computer pins its own version: a new one is downloaded, then waits until “New version: update” is pressed, which is only offered before Start.*
 - **Gesture data stays local** in IndexedDB at first. Add export/import of a gesture set as a JSON file so it can be backed up or moved between machines with no backend.
 
 Cost: $0. A custom domain is \~$10 to $15 a year if wanted.

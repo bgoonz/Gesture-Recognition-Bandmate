@@ -96,11 +96,12 @@ export class SwitchBoard {
     const role = SWITCH_ROLES.find((r) => same(this.o.switches()[r], sw));
     if (!role) return false;
     const program = sw.kind === "midi" && sw.message === "program"; // no release: each press switches over
-    const on = program ? !this.down[role] : down;
+    const again = down && this.down[role] && sw.kind === "midi" && sw.message === "note"; // a pad that never sends its release
+    const on = program ? !this.down[role] : down && !again;
     if (on === this.down[role]) return true; // a key repeating, or a pedal sending every position
     this.down[role] = on;
     if (role === "talk") this.o.talk(on);
-    else if (on || this.o.now() - this.panicAt > FOOT_OFF_MS) {
+    else if (on || again || this.o.now() - this.panicAt > FOOT_OFF_MS) {
       this.panicAt = this.o.now();
       this.o.panic();
     }

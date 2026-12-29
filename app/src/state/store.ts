@@ -3,6 +3,9 @@
 import type { KazooLogEntry } from "../core/ai/kazooLog";
 import { create } from "zustand";
 import type { LogicPort } from "../core/midi/soundSource";
+import type { Facts, Line } from "../core/soundcheck/soundcheck";
+import type { SwitchRole } from "../core/midi/switches";
+import type { OfflineState } from "../services/offline";
 import type { Section } from "../core/music/playing";
 import type { Part } from "../core/rhythm/part";
 import type { RecordingStep } from "../core/signs/recording";
@@ -51,7 +54,7 @@ export interface AppState {
   now: { chord: string; sub: string; next: string };
   knobLive: boolean;
   recording: RecordingStep | null;
-  midi: { supported: boolean; ready: boolean; connected: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockName: string; bpm: number };
+  midi: { supported: boolean; ready: boolean; connected: boolean; outputs: PortInfo[]; inputs: PortInfo[]; following: boolean; clockLost: boolean; clockName: string; bpm: number };
   log: LogEntry[];
   showIntents: boolean;
   voice: VoiceState;
@@ -65,6 +68,12 @@ export interface AppState {
   /** Sections of the song that were saved. */
   sections: Section[];
   settingsOpen: boolean;
+  /** The Soundcheck screen; null while it is closed. */
+  soundcheck: { lines: Line[]; signs: Facts["signs"] } | null;
+  /** The foot switch or pad that takes the next press. */
+  learningSwitch: SwitchRole | null;
+  /** Whether the app opens without internet, and whether a newer version waits. */
+  offline: OfflineState;
   /** What the last "Fix a problem" button did. */
   signFix: SignFix | null;
   /** Why "Sound comes from: Logic" couldn't be set yet: several ports, none, or no MIDI at all. */
@@ -90,7 +99,7 @@ export const useAppStore = create<AppState>()(() => ({
   now: { chord: "—", sub: "silent", next: "" },
   knobLive: false,
   recording: null,
-  midi: { supported: true, ready: false, connected: false, outputs: [], inputs: [], following: false, clockName: "", bpm: 90 },
+  midi: { supported: true, ready: false, connected: false, outputs: [], inputs: [], following: false, clockLost: false, clockName: "", bpm: 90 },
   log: [],
   showIntents: true,
   voice: "off",
@@ -100,6 +109,9 @@ export const useAppStore = create<AppState>()(() => ({
   keptParts: [],
   sections: [],
   settingsOpen: false,
+  soundcheck: null,
+  learningSwitch: null,
+  offline: { state: "off", update: false, canInstall: false },
   signFix: null,
   soundProblem: null,
 }));

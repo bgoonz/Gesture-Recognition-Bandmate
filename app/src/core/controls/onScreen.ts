@@ -54,7 +54,7 @@ export const METHODS: Record<string, Counterpart> = {
   deleteSign: does("delete"),
   selectSign: not("only shows a sign's details"),
   ask: not("this is asking Kazoo"),
-  releaseToTalk: not("this is asking Kazoo"),
+  updateApp: not("a new version is only taken before Start, by hand"),
 };
 
 /** What the screen sets directly. */
@@ -74,4 +74,4 @@ export const INTENTS: Record<string, Counterpart> = {
 };
 
 /** Methods that only read, or connect the screen to the app. */
-export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkMovement", "checkModifier", "describeProgression", "handleKey", "trained", "init", "dispose"];
+export const NOT_INTERACTIVE = ["suggestions", "attachView", "checkMovement", "checkModifier", "describeProgression", "handleKey", "handleKeyUp", "handleBlur", "trained", "init", "dispose"];

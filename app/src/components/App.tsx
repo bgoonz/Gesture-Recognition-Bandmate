@@ -8,6 +8,7 @@ import { KazooLog } from "./KazooLog";
 import { MidiLog } from "./MidiLog";
 import { PlayPanel } from "./PlayPanel";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { Soundcheck } from "./Soundcheck";
 import { Stage } from "./Stage";
 import { TrainPanel } from "./TrainPanel";
 
@@ -16,13 +17,14 @@ export function App() {
   const mode = useAppStore((s) => s.mode);
   const status = useAppStore((s) => s.status);
   const hidden = useAppStore((s) => s.hidden);
+  const soundcheck = useAppStore((s) => !!s.soundcheck);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (bandmate.handleKey(e)) e.preventDefault();
     };
-    const onKeyUp = (e: KeyboardEvent) => e.key.toLowerCase() === "k" && bandmate.releaseToTalk();
-    const onBlur = () => bandmate.releaseToTalk();
+    const onKeyUp = (e: KeyboardEvent) => bandmate.handleKeyUp(e);
+    const onBlur = () => bandmate.handleBlur();
     // A menu, checkbox or slider changed with the mouse would keep the keyboard, so the next
     // shortcut would change it again. Changed from the keyboard, it keeps its focus.
     let byPointer = false;
@@ -55,15 +57,17 @@ export function App() {
       <main>
         <section>
           <Stage />
-          <CheatSheet />
+          {!soundcheck && <CheatSheet />}
           <p className={`status${status.error ? " err" : ""}`}>{status.text}</p>
         </section>
-        <section className="side">
-          {mode === "train" ? <TrainPanel /> : <PlayPanel />}
-          {mode === "train" && <KazooPanel />}
-          <KazooLog />
-          <MidiLog />
-        </section>
+        {soundcheck ? <Soundcheck /> : (
+          <section className="side">
+            {mode === "train" ? <TrainPanel /> : <PlayPanel />}
+            {mode === "train" && <KazooPanel />}
+            <KazooLog />
+            <MidiLog />
+          </section>
+        )}
       </main>
       <SettingsDrawer />
     </>

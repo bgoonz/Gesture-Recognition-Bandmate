@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { appendFileSync, mkdirSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { offline } from "./build/offline";
 
 // Development only: the app POSTs each Kazoo log entry here and it is appended to
 // logs/kazoo.log (git-ignored), so it can be read while debugging. Not part of the build.
@@ -36,7 +37,7 @@ function kazooLogFile(): Plugin {
 const port = Number(process.env.BANDMATE_PORT ?? 5174);
 
 export default defineConfig({
-  plugins: [react(), kazooLogFile()],
+  plugins: [react(), kazooLogFile(), offline()],
   server: { host: "127.0.0.1", port, strictPort: true },
   preview: { host: "127.0.0.1", port: 5174, strictPort: true },
   worker: { format: "es" }, // hand tracking loads its runtime as a module

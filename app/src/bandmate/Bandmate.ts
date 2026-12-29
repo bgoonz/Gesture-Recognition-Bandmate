@@ -36,6 +36,7 @@ import { closeCamera, describeCameraError, onCameraPlugged, openCamera } from ".
 import { WorkerHandTracker } from "../services/workerHandTracker";
 import type { VisionService } from "../services/vision";
 import { MidiPorts } from "../services/midi";
+import { OfflineApp } from "../services/offline";
 import { getAiKey, openRouterComplete, setAiKey } from "../services/openrouter";
 import { listenContinuously, prepareLocalSpeech } from "../services/speech";
 import { renameSign } from "../core/signs/names";
@@ -58,8 +59,10 @@ import { Arranger } from "./arranger";
 import { executeTool, aiState } from "./aiTools";
 import { Controls } from "./controls";
 import { Layers } from "./layers";
+import { FootSwitches } from "./footSwitches";
 import { MotionSigns } from "./motionSigns";
 import { goTo, Sections } from "./sections";
+import { Soundcheck } from "./soundcheck";
 import { asTheyWere, sameMusic, signBack, undoFor, type Music, type Snapshot, type UndoEntry } from "./undo";
 
 const LIBRARY_KEY = "bandmate.vocabularies.v1";
@@ -108,6 +111,9 @@ export class Bandmate {
   readonly arranger: Arranger;
   readonly layers = new Layers(this);
   readonly sections = new Sections(this);
+  readonly soundcheck = new Soundcheck(this);
+  readonly footSwitches = new FootSwitches(this);
+  readonly offline = new OfflineApp((offline) => this.set({ offline }));
   /** "Add my chords" with no loop playing: the next chord sign starts one. */
   private loopFromNextChord = false;
   readonly gate = new GestureGate({ dwellMs: this.settings.dwell, cooldownMs: 300, releaseMs: 300 });
@@ -183,8 +189,9 @@ export class Bandmate {
   private stopListening: (() => void) | null = null;
   private lastHeard = "";
   private readonly wake = new WakeParser({ isAnswer: (text) => this.conversation.answers(text) });
-  /** K is held (or was a moment ago). */
+  /** K or the foot switch is held (or was a moment ago). */
   private talking = false;
+  private talkingWith: "key" | "switch" | null = null;
   private talkTimer: ReturnType<typeof setTimeout> | undefined;
   private lastBeat = { epoch: -1, at: 0 };
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
@@ -193,7 +200,8 @@ export class Bandmate {
 
   /** One output for the engine and the patterns: the browser synth, the DAW port and the log. */
   private readonly out: MidiSink = {
-    send: (bytes, ts) => {
+    send: (bytes, time) => {
+      const ts = time === undefined ? undefined : time + this.settings.nudge;
       this.synth.send(bytes, ts);
       if (this.midiOut) {
         try {
@@ -214,7 +222,6 @@ export class Bandmate {
       bars: this.bars,
       ticker: new WorkerTicker(),
       onRebase: () => {
-        if (!this.clock.following && this.midiClock.running) this.info("The DAW's clock stopped arriving: on the app's own clock.");
         this.publishMidi();
         this.renderNow();
       },
@@ -259,6 +266,7 @@ export class Bandmate {
     this.scheduler.addSource(() => this.arranger.tick());
     this.scheduler.addSource(() => this.progression.tick()); // before the patterns, which follow its chord
     this.scheduler.addSource(() => this.player.tick());
+    this.clock.onLost = (lost) => queueMicrotask(() => this.clockLost(lost)); // it is noticed in the middle of keeping time
     this.midiClock.onTransport = (state) => {
       this.info(state === "stop" ? "DAW transport stopped: back on the app's own clock." : "DAW transport playing: following its clock.");
       this.publishMidi();
@@ -321,6 +329,8 @@ export class Bandmate {
     const main = V.mainVocabulary(lib);
     this.set({ library: lib, activeId: main.id, hasAiKey: !!getAiKey(), settings: this.settings, keptParts: (loadJson<Part[]>(PARTS_KEY) ?? []).map(upgradePart) });
     this.sections.load();
+    await this.soundcheck.load();
+    void this.offline.start();
     this.classifier.setSigns(main.signs);
     this.moves.setSigns(main.signs);
     if (main.signs.some((s) => s.id !== REST_ID && !sampleCount(s)) && !this.trained().length) {
@@ -361,6 +371,7 @@ export class Bandmate {
     clearTimeout(this.voiceTextTimer);
     clearTimeout(this.kazooTimer);
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
+    this.soundcheck.close();
     this.midi.dispose();
     clearInterval(this.watchdog);
     clearTimeout(this.retryTimer);
@@ -405,7 +416,7 @@ export class Bandmate {
       this.syncSynth();
       this.internalClock.start();
       this.scheduler.start();
-      if (!this.midi.access) await this.setupMidi(); // Settings may have opened it already
+      await this.openMidi(); // Settings may have opened it already
       this.macroVals.forEach((v, k) => this.engine.setMacro(k, v)); // synth and DAW start from the same knob positions
     }
     this.syncListening();
@@ -447,7 +458,7 @@ export class Bandmate {
     this.engine.setKey(s.tonic, s.mode);
     this.engine.sevenths = s.sevenths;
     this.engine.quantize = this.quantize;
-    this.internalClock.setBpm(s.bpm);
+    if (!prev || prev.bpm !== s.bpm) this.internalClock.setBpm(s.bpm);
     this.player.setMeter(s.meter);
     this.gate.dwellMs = s.dwell;
     this.classifier.strictness = s.strict;
@@ -455,7 +466,10 @@ export class Bandmate {
     if (prev && prev.bothHands !== s.bothHands) this.moves.reset();
     if (!prev || prev.mute !== s.mute) this.syncSynth();
     if (prev && prev.midiOut !== s.midiOut) this.pickOutput(true);
-    if (prev && prev.clockIn !== s.clockIn) this.pickClockInput();
+    if (prev && prev.clockIn !== s.clockIn) {
+      this.midiClock.reset(); // another port is another clock
+      this.pickClockInput();
+    }
     if (prev && prev.localSpeech !== s.localSpeech) this.restartListening();
     else if (prev && (prev.kazoo !== s.kazoo || prev.micAsked !== s.micAsked)) this.syncListening();
     if (s.chordSigns !== "add") this.loopFromNextChord = false;
@@ -500,7 +514,7 @@ export class Bandmate {
 
   /** Send the sound to Logic: through `port`, or the one that is clearly meant. Without one, nothing changes. */
   async soundFromLogic(port?: string) {
-    if (!this.midi.access) await this.setupMidi(); // before Start, the ports aren't known yet
+    await this.openMidi(); // before Start, the ports aren't known yet
     if (!this.midi.access) return this.set({ soundProblem: { kind: "blocked" } });
     const found = logicPort(this.connectedOutputs(), port ?? this.settings.midiOut);
     if (found.kind !== "found") return this.set({ soundProblem: found });
@@ -513,6 +527,10 @@ export class Bandmate {
     return this.midi.outputs().map((p) => p.name).filter((n) => this.midi.output(n));
   }
 
+  async openMidi() {
+    if (!this.midi.access) await this.setupMidi();
+  }
+
   private async setupMidi() {
     if (!(await this.midi.init())) {
       this.set({ midi: { ...this.state.midi, supported: false } });
@@ -521,9 +539,11 @@ export class Bandmate {
     this.midi.onChange = () => {
       this.pickOutput(false);
       this.pickClockInput();
+      this.footSwitches.listen();
     };
     this.pickOutput(false);
     this.pickClockInput();
+    this.footSwitches.listen();
   }
 
   /** Re-pick the saved output by name; if it vanished, keep the sound going in the browser. */
@@ -536,15 +556,17 @@ export class Bandmate {
       this.droneOn = false;
     }
     this.midiOut = port;
+    this.syncSynth();
     if (userChanged) this.info(`MIDI out → ${port ? port.name : "browser sound only"}`);
     else if (name && !port && was) {
       this.info(`MIDI port "${name}" disconnected: playing in the browser until it's back.`);
       this.setStatus(`MIDI port "${name}" not found: browser sound is on until it comes back.`, true);
+      this.engine.resync(); // the browser synth was asleep, and knows nothing of what is sounding
     } else if (port && !was && name) {
       this.info(`MIDI port "${port.name}" connected.`);
+      this.setStatus(`MIDI port "${port.name}" connected.`);
       this.engine.resync(); // the port knows nothing of the notes we think are sounding
     }
-    this.syncSynth();
     this.publishMidi();
     this.renderNow();
   }
@@ -567,8 +589,21 @@ export class Bandmate {
     this.clockInput?.removeEventListener("midimessage", this.onClockMessage);
     this.clockInput = input;
     input?.addEventListener("midimessage", this.onClockMessage);
-    this.clock.external = input ? this.midiClock : null;
+    this.clock.external = this.settings.clockIn ? this.midiClock : null; // kept without its port: the beat carries on until it's back
     if (input) this.info(`Listening for the DAW's clock on "${input.name}". The app follows it while the DAW plays.`);
+    this.publishMidi();
+  }
+
+  /** Logic's clock went silent mid-song and the app keeps the beat, or it is back. */
+  private clockLost(lost: boolean) {
+    if (lost) {
+      const { bpm } = this.internalClock;
+      this.updateSettings({ bpm: Math.round(bpm) }); // the tempo in the top bar is the one that is playing
+      this.internalClock.setBpm(bpm);
+    }
+    const text = lost ? "Logic's clock stopped arriving: keeping its tempo and beat until it's back." : "Logic's clock is back: following it again.";
+    this.info(text);
+    this.setStatus(text, lost);
     this.publishMidi();
   }
 
@@ -581,6 +616,7 @@ export class Bandmate {
         outputs: this.midi.outputs(),
         inputs: this.midi.inputs(),
         following: this.clock.following,
+        clockLost: this.clock.lost,
         clockName: this.clockInput?.name ?? "",
         bpm: Math.round(this.clock.bpm),
       },
@@ -1233,6 +1269,7 @@ export class Bandmate {
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bandmate-${v.name.replace(/[^\w-]+/g, "-").toLowerCase()}.json` });
     a.click();
     URL.revokeObjectURL(a.href);
+    this.soundcheck.savedToFile(v);
   }
 
   /** Load a file as a new vocabulary, and switch to it. */
@@ -1321,6 +1358,7 @@ export class Bandmate {
 
   setMode(mode: Mode) {
     if (mode === "play" && this.recording) this.finishRecording(false);
+    this.soundcheck.close();
     this.gate.reset();
     this.moves.reset();
     this.set({ mode });
@@ -1338,11 +1376,13 @@ export class Bandmate {
   handleKey(e: KeyboardEvent): boolean {
     // Esc works wherever the keyboard focus is: it is the emergency stop.
     if (e.key === "Escape") {
+      if (this.footSwitches.cancel()) return true;
       if (this.recording) this.cancelRecording();
       else if (this.state.settingsOpen) this.set({ settingsOpen: false });
       else this.panic();
       return true;
     }
+    if (this.footSwitches.key(e, true)) return true;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return false;
     const k = e.key.toLowerCase();
@@ -1356,10 +1396,21 @@ export class Bandmate {
     else if (k === "d") this.runIntent({ type: "DRONE_TOGGLE" }, "key D");
     else if (k === "v" && !e.repeat) this.toggleListening();
     else if (k === "k") {
-      if (!e.repeat) this.pressToTalk();
+      if (!e.repeat) this.pressToTalk("key");
     } else if (k === "t" && !e.repeat) this.tap();
     else return false;
     return true;
+  }
+
+  handleKeyUp(e: KeyboardEvent) {
+    this.footSwitches.key(e, false);
+    if (e.key.toLowerCase() === "k") this.releaseToTalk("key");
+  }
+
+  /** The window lost the keyboard: no key will be seen coming up. A foot switch still will. */
+  handleBlur() {
+    this.footSwitches.keyboardGone();
+    this.releaseToTalk("key");
   }
 
   info(text: string) {
@@ -1556,9 +1607,10 @@ export class Bandmate {
     this.info(on ? "Kazoo now listens on this computer: no audio is sent anywhere." : "Kazoo uses the browser's online speech recognition.");
   }
 
-  /** Hold K: everything said is for Kazoo, no name needed. Works with listening off too. */
-  private pressToTalk() {
+  /** Hold K or the foot switch: everything said is for Kazoo, no name needed. Works with listening off too. */
+  pressToTalk(by: "key" | "switch") {
     if (this.talking || !this.started) return;
+    this.talkingWith = by;
     this.talking = true;
     clearTimeout(this.talkTimer);
     clearTimeout(this.awakeTimer);
@@ -1567,8 +1619,9 @@ export class Bandmate {
     this.setVoice("awake");
   }
 
-  releaseToTalk() {
-    if (!this.talking) return;
+  releaseToTalk(by: "key" | "switch") {
+    if (this.talkingWith !== by) return;
+    this.talkingWith = null;
     // The recognizer settles a moment after the last word.
     const grace = 3000;
     const command = this.wake.release(performance.now() + grace);
@@ -1635,6 +1688,7 @@ export class Bandmate {
     if (ev?.kind === "stopping" && this.stopTimer) return; // the same "stop" again: already counting
     clearTimeout(this.stopTimer); // more words came, or the sentence settled: that decides
     this.stopTimer = undefined;
+    if (words) this.soundcheck.voiceHeard();
     if (isFinal && words) this.kazooLog("heard", words);
     if (!ev) {
       if (this.wake.waiting) this.waitForRest(); // still talking
@@ -1821,6 +1875,7 @@ export class Bandmate {
     this.draw(everyHand ? inView : hands.flatMap((h) => (h.other ? [h, h.other] : [h])));
     const speeds = this.motion.update(hands, now);
     const mode = this.state.mode;
+    const playing = mode === "play" && !this.soundcheck.isOpen;
 
     if (this.recording) {
       this.publishRecording(this.recording.tick(now, everyHand ? withBoth(inView, hands) : hands));
@@ -1870,14 +1925,16 @@ export class Bandmate {
       const sign = this.signs.find((s) => s.id === g.fired);
       this.set({ fireCount: this.state.fireCount + 1 });
       this.moves.heldFired(now);
-      if (mode === "play" && sign) {
+      if (this.soundcheck.isOpen) this.soundcheck.signShown(g.fired);
+      if (playing && sign) {
         this.lastActed = { sign: sign.id, at: now, before: this.playing() };
         this.runIntent(sign.intent, sign.name);
       }
     }
     if (moved.fired) {
       this.set({ fireCount: this.state.fireCount + 1 });
-      if (mode === "play") {
+      if (this.soundcheck.isOpen) this.soundcheck.signShown(moved.fired.sign.id);
+      if (playing) {
         if (moved.fired.kind === "modifier") this.runModifier(moved.fired);
         else {
           this.lastActed = { sign: moved.fired.sign.id, at: now, before: this.playing() };
@@ -1888,7 +1945,7 @@ export class Bandmate {
 
     // Knobs: only while the sign that is playing is held.
     const held = steering && key === this.gate.lastFired ? this.signs.find((s) => s.id === key) : null;
-    if (mode === "play" && held && steering && isContinuous(held.intent)) this.steerKnobs(held, steering.pose, now);
+    if (playing && held && steering && isContinuous(held.intent)) this.steerKnobs(held, steering.pose, now);
     else this.releaseKnobs();
   }
 
@@ -1923,6 +1980,18 @@ export class Bandmate {
         ctx.fill();
       }
     }
+  }
+
+  /** Measure the camera's picture. */
+  brightness(measure: (video: HTMLVideoElement) => number | null): number | null {
+    return this.cameraOk && this.video ? measure(this.video) : null;
+  }
+
+  /** Open the newer version that is waiting. Only before Start: never while playing. */
+  async updateApp() {
+    if (this.started) return;
+    this.saveLibrary();
+    if (!(await this.offline.update())) this.setStatus("Close the other Bandmate windows first, then update.", true);
   }
 
   get dawConnected() {

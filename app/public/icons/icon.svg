@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- An open hand whose fingers are the bars of a level meter. -->
+  <rect width="512" height="512" fill="#0f1115"/>
+  <g stroke-linecap="round" stroke-width="44" fill="none">
+    <path d="M196 270V166" stroke="#6fdc8c"/>
+    <path d="M250 270V126" stroke="#7cc4ff"/>
+    <path d="M304 270V150" stroke="#ffcc66"/>
+    <path d="M356 280V200" stroke="#ff8fb1"/>
+    <path d="M190 330L128 268" stroke="#b48cff"/>
+  </g>
+  <path d="M174 262H378V312C378 366 334 402 278 402C218 402 174 366 174 312Z" fill="#e8eaf0"/>
+</svg>

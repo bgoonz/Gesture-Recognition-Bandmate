@@ -10,7 +10,7 @@ Guiding rule, as everywhere in this app: in Play, Kazoo asks nothing of the drum
 
 Built on Dec 21, 2026 and tested with unit tests and simulated speech, not yet with a real voice or hands: stage 1, stage 2, stage 3 (examples sit in the Train panel instead of a separate command sheet), stage 5, and from stage 6 "add my chords", swapping a slot, drop out / come back / fades and builds, and signs by name. From stage 4: the microphone question, holding K to talk, and on-device recognition as an option that is off until "Kazoo, stop" has been timed on real machines.
 
-Not built: stage 7.
+Not built: stage 7, except the foot switch and MIDI pad for panic and push-to-talk, which are on the branch `gig-ready`.
 
 **Dec 24, 2026: layers and sections.** Tested with unit tests and simulated speech, not yet with a real voice or hands. All of it works without the AI key, and "undo" takes each back.
 

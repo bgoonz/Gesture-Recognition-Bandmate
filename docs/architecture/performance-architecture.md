@@ -559,11 +559,11 @@ recognition, not the music.
 | Camera frozen (no frames) | Same as above, after a timeout | Done via the 1 s watchdog, **but it misfires when the page is hidden** |
 | Page hidden (Logic in front) | Keep music going; recognition pauses; show "app hidden" in the HUD, not "camera lost" | **Missing**: rAF stops → watchdog → fade out. Timers throttled |
 | Vision worker crash or GPU loss | Terminate, restart worker (GPU, then CPU), keep music | Main-thread version done (`tracker.reset()`); redo for the worker with `onerror` + a heartbeat |
-| MIDI port disappears | Switch to browser synth, tell him, resync on return | Mostly done in `pickOutput`; add panic + resync on return |
-| MIDI clock stops arriving mid-song | Fall back to internal clock at the last tempo | Router falls back only on a Stop message; add a "no ticks for 500 ms" fallback (`alive` exists but isn't used for routing) |
+| MIDI port disappears | Switch to browser synth, tell him, resync on return | Done (`gig-ready`): the chord, drone and knobs start again on this computer, and again in Logic when the port is back |
+| MIDI clock stops arriving mid-song | Fall back to internal clock at the last tempo | Done (`gig-ready`): after 500 ms without ticks the app's clock carries on at the same beat and tempo, and hands back after a beat of steady ticks. Nothing waiting for a bar notices. Ticks don't say where in the song they are, so after a long gap the bar line is only as good as the tempo measured before it: Stop and Play in Logic sets it exactly |
 | Long main-thread stall | Already-scheduled notes still play (timestamps); nothing new until it recovers | Only patterns are pre-scheduled today |
 | Exception in the frame loop | Catch, reset, continue | Done |
-| Network gone (gig) | Everything works | Mostly: MediaPipe assets are local; **piano samples are remote** and delay start by up to 15 s |
+| Network gone (gig) | Everything works | Mostly: MediaPipe assets are local; piano samples are local too. On `gig-ready` the whole app is kept on the computer by a service worker |
 
 **Hidden-page throttling, in more detail.** Chrome limits timers in hidden pages to about
 once per second, and after 5 minutes hidden can limit them further to about once a minute,
@@ -599,7 +599,8 @@ checklist and show a warning when `document.visibilityState` becomes `hidden`.
 - Vision worker with `ImageBitmap` transfer and one-frame backpressure; then consider
   `MediaStreamTrackProcessor`.
 - rVFC frame pump with capture timestamps; latency stats in the HUD.
-- MIDI clock line-fit predictor; loopback jitter benchmark; settle the tick off-by-one.
+- MIDI clock line-fit predictor (done on `gig-ready`: `core/clock/tickLine.ts`); loopback jitter benchmark.
+- Timing nudge (done on `gig-ready`: Settings, Exact numbers, 60 ms either way). An automatic offset from the synth's `outputLatency` is not built.
 - Perf HUD + health dot; LoAF observer; diagnostics export.
 - Landmark fixture recorder + replay tests; Playwright fake-camera e2e; soak test.
 - One Euro filter on knob values.

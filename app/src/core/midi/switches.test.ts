@@ -65,6 +65,15 @@ describe("foot switches and pads", () => {
     expect(did).toEqual(["panic", "panic", "panic"]);
   });
 
+  it("a pad that never sends its release still works at each press", () => {
+    const panic = board({ panic: pad });
+    for (let i = 0; i < 3; i++) panic.b.midi("Pads", [0x99, 36, 100]);
+    expect(panic.did).toEqual(["panic", "panic", "panic"]);
+    const talk = board({ talk: pad });
+    for (let i = 0; i < 2; i++) talk.b.midi("Pads", [0x99, 36, 100]);
+    expect(talk.did).toEqual(["talk", "done talking"]);
+  });
+
   it("a pedal that sends program changes: panic at each press, talk on and off", () => {
     const program: Switch = { kind: "midi", port: "Pedal", message: "program", channel: 0, number: 3 };
     const talk = board({ talk: program });
