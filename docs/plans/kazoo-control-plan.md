@@ -14,8 +14,9 @@ Dec 23, 2026. Build plan. It carries out [voice-control-architecture.md](../arch
 | 4. Stricter AI step, undo per command | Built, live; not yet tried with the real AI |
 | 5. Sentence tests | Built, live |
 | Modifiers by voice | Built on `kazoo-modifiers` |
-| 6. Model test | **Not done.** Needs Bryan's go-ahead and an OpenRouter key |
-| 7. Learned phrases, sign controls after the redesign | **Not done** |
+| 6. Model test | Ready on `kazoo-hearing`: `npm run compare-models`. **Not run.** Needs Bryan's go-ahead (about $2, never over $5) and an OpenRouter key |
+| 7. Learned phrases | Built on `kazoo-hearing` |
+| 7. Sign controls after the redesign | **Not done** |
 
 **Choices made while building stages 3 to 5** (all easy to change):
 
